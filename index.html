@@ -2509,7 +2509,7 @@ function wireEP(rec) {
   const cur = () => proyById(rec.id) || rec;
   const pinta = () => { const av = leerEP(), malo = Object.values(av).some(v => v < 0 || v > 100), E = epCalc(cur(), av);
     box.innerHTML = malo ? '<span class="warnt">El avance debe estar entre 0 y 100 %.</span>'
-      : `EP N° <b>${esc(E.num)}</b> · ejecutado ${uf(E.ej)} UF (${pc1(E.avAc)}) · anteriores ${uf(E.B)} UF · <b>a pagar ${uf(E.C)} UF ${E.isF ? 'neto' : 'bruto'}</b>${E.isF ? ` + IVA ${uf(E.ivaUF)} = <b>${uf(E.tot)} UF</b>` : ''}
+      : `EP N° <b>${esc(E.num)}</b> · ejecutado ${uf(E.ej)} UF (${pc1(E.avAc)}) · anteriores ${uf(E.B)} UF · <b>(C) ${E.isF ? 'neto' : 'bruto'} ${uf(E.C)} UF</b>${E.isF ? ` + IVA ${uf(E.ivaUF)} = <b>total ${uf(E.tot)} UF</b>` : ''}
          <span class="muted">≈ ${clp(E.tot * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}`; };
   document.querySelectorAll('.ep-pct').forEach(i => i.addEventListener('input', pinta)); pinta();
   const b100 = $('#ep100'); if (b100) b100.onclick = () => { document.querySelectorAll('.ep-pct').forEach(i => { i.value = '100'; i.dispatchEvent(new Event('input', {bubbles: true})); }); pinta(); };
@@ -2579,7 +2579,7 @@ async function epPDF(E) {
     {c: ['1', p.oc || '-', fdate(p.ocFecha) || '-', p.glosaFact || projName(p), uf(E.M)]},
     {b: true, f: LF, c: [{t: 'TOTAL CONTRATADO', span: 4, al: 'r'}, uf(E.M)]}]);
   const refs = [['HES', p.hes], ['HAS', p.has], ['WE', p.we]].filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
-  nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo al monto a pagar (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
+  nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
   st.y += 2.5;
   sec('3. ALCANCES Y ESTADO DE AVANCE');
   tabla([{w: 11, al: 'c'}, {w: 60}, {w: 21, al: 'r'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 23, al: 'r'}], [
@@ -2591,8 +2591,8 @@ async function epPDF(E) {
   const res = [{h: true, c: ['Concepto', `Monto ${nb} (UF)`]},
     {c: ['Monto total contratado', uf(E.M)]}, {c: ['Avance acumulado', {t: pc1(E.avAc), al: 'r'}]},
     {c: ['(A) Monto acumulado ejecutado', uf(E.ej)]}, {c: ['(B) Estados de pago anteriores', uf(E.B)]},
-    ...(E.isF ? [{b: true, f: LF, c: ['(C) A PAGAR NETO (A - B)', uf(E.C)]}, {c: [`IVA ${pct(E.iv)}`, uf(E.ivaUF)]}, {b: true, wt: true, f: BL, c: ['TOTAL A PAGAR (C + IVA)', uf(E.tot)]}]
-              : [{b: true, wt: true, f: BL, c: ['(C) A PAGAR BRUTO (A - B)', uf(E.C)]}, {c: [`Retención ${pct(E.r)}`, uf(E.ret)]}, {b: true, f: LF, c: ['LÍQUIDO A PAGAR', uf(E.liq)]}]),
+    ...(E.isF ? [{b: true, f: LF, c: ['(C) NETO (A - B)', uf(E.C)]}, {c: [`IVA ${pct(E.iv)}`, uf(E.ivaUF)]}, {b: true, wt: true, f: BL, c: ['TOTAL (C + IVA)', uf(E.tot)]}]
+              : [{b: true, wt: true, f: BL, c: ['(C) BRUTO (A - B)', uf(E.C)]}, {c: [`Retención ${pct(E.r)}`, uf(E.ret)]}, {b: true, f: LF, c: ['LÍQUIDO', uf(E.liq)]}]),
     {c: ['Saldo por ejecutar', uf(E.saldo)]}];
   // 4: documentos ya emitidos (referencia, en gris, a lo ancho) para que no se confundan con lo que se cobra
   const LG = [248, 249, 251], ant = [{h: true, g: true, f: LG, c: ['N°', 'Fecha', 'Documento', `Monto ${nb} (UF)`, 'Estado']},
@@ -2667,7 +2667,7 @@ function epSalida(E) {
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
       <button class="btn ghost" id="dClose">Cerrar</button></div>
     <div style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
-      <span>${E.isF ? 'Total a pagar (neto + IVA)' : 'Líquido a pagar'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
+      <span>${E.isF ? 'Total (neto + IVA)' : 'Líquido'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
       <span style="font-size:1.15rem">≈ <b>${clp((E.isF ? E.tot : E.liq) * P().ufRef)}</b></span>
       <span class="small muted">con la UF del día ${clp2(P().ufRef)}${P().ufFecha ? ' (' + esc(fdate(P().ufFecha)) + ')' : ''} · solo en pantalla, no va en el PDF${E.isF ? ` · neto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}` : ` · bruto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}`}</span></div>
     <iframe id="epView" title="Vista previa del estado de pago" style="width:100%;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>
