@@ -2461,7 +2461,9 @@ function docSalida(kind) {
 /* ------------------------------------------------------------------ Estado de pago (EP) para el cliente
    Todo sale de POWER: datos del proyecto, OC, alcances (ítems de la cotización vigente, ponderados por su valor),
    % de avance acumulado por alcance (ficha del proyecto) y facturas/boletas anteriores.
-   El documento va solo en UF; los pesos se muestran solo en pantalla, como referencia para ING. */
+   El documento va solo en UF; los pesos se muestran solo en pantalla, como referencia para ING.
+   Factura: todo en neto (monto del proyecto y facturas emitidas ÷ (1 + IVA)); el IVA aparece solo en (C) a pagar.
+   Boleta de honorarios: todo en bruto, sin IVA. */
 const EP_ICO = [17, 18, 131, 134];   // recorte del ícono dentro del logo (px del PNG 530×171)
 const pc1 = n => (Math.round((n || 0) * 10) / 10).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' %';
 function epAlcances(p) {
@@ -2477,22 +2479,23 @@ function epAlcances(p) {
 const epNumBase = p => { const s = String(p.codigo || '').split('-'); return s.length === 4 ? s[2] + '-' + s[3] : String(p.codigo || ''); };
 function epCalc(p, av, obs) {
   const fecha = hoyCL(), prev = (p.eps || []).filter(e => e.fecha !== fecha), ant = prev.length ? (prev[prev.length - 1].av || {}) : {};
-  const A = epAlcances(p), M = p.montoUF || 0, isF = p.documento === 'F';
+  const A = epAlcances(p), isF = p.documento === 'F', iv = P().iva, M = isF ? (p.montoUF || 0) / (1 + iv) : (p.montoUF || 0);   // factura: monto con IVA → neto
   const rows = A.items.map(it => { const pa = +ant[it.k] || 0, x = av && av[it.k] != null && av[it.k] !== '' ? +av[it.k] : pa, v = M * it.w;
     return {...it, val: v, pa, pc: x, pp: x - pa, ej: v * x / 100}; });
   const ej = rows.reduce((a, r) => a + r.ej, 0), ejAnt = rows.reduce((a, r) => a + r.val * r.pa / 100, 0);
   const docs = [...S.facturas.filter(f => f.proyectoId === p.id && f.estado !== 'Anulada').map(f => ({...f, t: 'Factura'})),
-                ...S.boletas.filter(b => b.proyectoId === p.id && b.estado !== 'Anulada').map(b => ({...b, t: 'Boleta'}))].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-  const B = docs.reduce((a, d) => a + (d.montoUF || 0), 0), C = ej - B, iv = P().iva, r = isF ? 0 : rateFor(+fecha.slice(0, 4));
+                ...S.boletas.filter(b => b.proyectoId === p.id && b.estado !== 'Anulada').map(b => ({...b, t: 'Boleta'}))].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
+    .map(d => ({...d, ufN: isF && d.t === 'Factura' ? (d.montoUF || 0) / (1 + iv) : (d.montoUF || 0)}));   // factura (con IVA) → neto; boleta: bruto
+  const B = docs.reduce((a, d) => a + d.ufN, 0), C = ej - B, r = isF ? 0 : rateFor(+fecha.slice(0, 4));
   return {p, fecha, n: prev.length + 1, num: epNumBase(p) + '-' + (prev.length + 1), rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
-    docs, B, C, isF, iv, neto: C / (1 + iv), ivaUF: C - C / (1 + iv), r, ret: C * r, liq: C - C * r, saldo: M - ej, obs: (obs || '').trim(), av: Object.fromEntries(rows.map(x => [x.k, x.pc]))};
+    docs, B, C, isF, iv, ivaUF: isF ? C * iv : 0, tot: isF ? C * (1 + iv) : C, r, ret: C * r, liq: C - C * r, saldo: M - ej, obs: (obs || '').trim(), av: Object.fromEntries(rows.map(x => [x.k, x.pc]))};
 }
 // --- ficha del proyecto: % de avance acumulado por alcance y observaciones
 function epFichaHtml(r) {
   const E = epCalc(proyById(r.id) || r, r.epAv || {}), av = r.epAv || {};
   const nv = x => String(x).replace('.', ',');
   return `<div class="epb full"><div class="rt">Estado de pago — % de avance acumulado por alcance</div>
-    <table class="ept"><thead><tr><th>Alcance</th><th class="n">Valor (UF)</th><th class="n">EP anterior</th><th class="n">Avance actual<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
+    <table class="ept"><thead><tr><th>Alcance</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">Avance actual<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
     ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
     ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
@@ -2506,8 +2509,8 @@ function wireEP(rec) {
   const cur = () => proyById(rec.id) || rec;
   const pinta = () => { const av = leerEP(), malo = Object.values(av).some(v => v < 0 || v > 100), E = epCalc(cur(), av);
     box.innerHTML = malo ? '<span class="warnt">El avance debe estar entre 0 y 100 %.</span>'
-      : `EP N° <b>${esc(E.num)}</b> · ejecutado ${uf(E.ej)} UF (${pc1(E.avAc)}) · anteriores ${uf(E.B)} UF · <b>a pagar ${uf(E.C)} UF</b>
-         <span class="muted">≈ ${clp(E.C * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}`; };
+      : `EP N° <b>${esc(E.num)}</b> · ejecutado ${uf(E.ej)} UF (${pc1(E.avAc)}) · anteriores ${uf(E.B)} UF · <b>(C) ${E.isF ? 'neto' : 'bruto'} ${uf(E.C)} UF</b>${E.isF ? ` + IVA ${uf(E.ivaUF)} = <b>total ${uf(E.tot)} UF</b>` : ''}
+         <span class="muted">≈ ${clp(E.tot * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}`; };
   document.querySelectorAll('.ep-pct').forEach(i => i.addEventListener('input', pinta)); pinta();
   const b100 = $('#ep100'); if (b100) b100.onclick = () => { document.querySelectorAll('.ep-pct').forEach(i => { i.value = '100'; i.dispatchEvent(new Event('input', {bubbles: true})); }); pinta(); };
   $('#bEP').onclick = () => { const av = leerEP();
@@ -2518,7 +2521,7 @@ function wireEP(rec) {
 // --- registro del EP emitido en el proyecto (al descargar, guardar o enviar el PDF). El mismo día se reemplaza, no se duplica.
 async function epRegistrar(E) {
   const p = proyById(E.p.id) || E.p, {id, ...old} = p;
-  const eps = (p.eps || []).filter(e => e.fecha !== E.fecha).concat([{n: E.n, num: E.num, fecha: E.fecha, av: E.av, aPagarUF: Math.round(E.C * 10000) / 10000, obs: E.obs}]);
+  const eps = (p.eps || []).filter(e => e.fecha !== E.fecha).concat([{n: E.n, num: E.num, fecha: E.fecha, av: E.av, aPagarUF: Math.round(E.tot * 10000) / 10000, [E.isF ? 'netoUF' : 'brutoUF']: Math.round(E.C * 10000) / 10000, obs: E.obs}]);
   await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, eps, epAv: E.av, epObs: E.obs});
 }
 // --- PDF del estado de pago: hoja tipo ING (encabezado con logo, pie, firma), tamaño Carta, solo UF
@@ -2570,30 +2573,30 @@ async function epPDF(E) {
     {c: [K('Documento tributario'), E.isF ? 'Factura ING Estructural' : 'Boleta de honorarios Germán Aguilera', K('Entrega comprometida'), fdate(p.entrega) || '-']}]);
   st.y += 4;
   sec('2. ORDEN DE COMPRA');
+  const nb = E.isF ? 'neto' : 'bruto';
   tabla([{w: 12, al: 'c'}, {w: 38, al: 'c'}, {w: 26, al: 'c'}, {w: 69}, {w: 30, al: 'r'}], [
-    {h: true, c: ['Ítem', 'N° OC / OS / ODC', 'Fecha emisión', 'Alcance cubierto', 'Monto (UF)']},
+    {h: true, c: ['Ítem', 'N° OC / OS / ODC', 'Fecha emisión', 'Alcance cubierto', `Monto ${nb} (UF)`]},
     {c: ['1', p.oc || '-', fdate(p.ocFecha) || '-', p.glosaFact || projName(p), uf(E.M)]},
     {b: true, f: LF, c: [{t: 'TOTAL CONTRATADO', span: 4, al: 'r'}, uf(E.M)]}]);
   const refs = [['HES', p.hes], ['HAS', p.has], ['WE', p.we]].filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
-  nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, IVA incluido.' : 'Montos en UF, bruto (boleta de honorarios).'));
+  nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
   st.y += 2.5;
   sec('3. ALCANCES Y ESTADO DE AVANCE');
   tabla([{w: 11, al: 'c'}, {w: 60}, {w: 21, al: 'r'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 23, al: 'r'}], [
-    {h: true, c: ['Ítem', 'Alcance', 'Valor (UF)', 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
+    {h: true, c: ['Ítem', 'Alcance', `Valor ${nb} (UF)`, 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
     ...E.rows.map((r, i) => ({c: [String(i + 1), r.n, uf(r.val), pc1(r.pa), pc1(r.pc), pc1(r.pp), uf(r.ej)]})),
     {b: true, f: LF, c: [{t: 'TOTAL', span: 2, al: 'r'}, uf(E.M), pc1(E.avAnt), pc1(E.avAc), pc1(E.avAc - E.avAnt), uf(E.ej)]}]);
   st.y += 4;
   // 4 (resumen) y 5-6 (anteriores, observaciones) lado a lado
-  const res = [{h: true, c: ['Concepto', 'Monto (UF)']},
+  const res = [{h: true, c: ['Concepto', `Monto ${nb} (UF)`]},
     {c: ['Monto total contratado', uf(E.M)]}, {c: ['Avance acumulado', {t: pc1(E.avAc), al: 'r'}]},
     {c: ['(A) Monto acumulado ejecutado', uf(E.ej)]}, {c: ['(B) Estados de pago anteriores', uf(E.B)]},
-    {b: true, wt: true, f: BL, c: ['(C) A PAGAR ESTE ESTADO (A - B)', uf(E.C)]},
-    ...(E.isF ? [{c: [`Neto (C / ${(1 + E.iv).toLocaleString('es-CL')})`, uf(E.neto)]}, {c: [`IVA ${pct(E.iv)}`, uf(E.ivaUF)]}, {b: true, f: LF, c: ['TOTAL A PAGAR', uf(E.C)]}]
-              : [{c: ['Bruto', uf(E.C)]}, {c: [`Retención ${pct(E.r)}`, uf(E.ret)]}, {b: true, f: LF, c: ['LÍQUIDO A PAGAR', uf(E.liq)]}]),
+    ...(E.isF ? [{b: true, f: LF, c: ['(C) NETO (A - B)', uf(E.C)]}, {c: [`IVA ${pct(E.iv)}`, uf(E.ivaUF)]}, {b: true, wt: true, f: BL, c: ['TOTAL (C + IVA)', uf(E.tot)]}]
+              : [{b: true, wt: true, f: BL, c: ['(C) BRUTO (A - B)', uf(E.C)]}, {c: [`Retención ${pct(E.r)}`, uf(E.ret)]}, {b: true, f: LF, c: ['LÍQUIDO', uf(E.liq)]}]),
     {c: ['Saldo por ejecutar', uf(E.saldo)]}];
   // 4: documentos ya emitidos (referencia, en gris, a lo ancho) para que no se confundan con lo que se cobra
-  const LG = [248, 249, 251], ant = [{h: true, g: true, f: LG, c: ['N°', 'Fecha', 'Documento', 'Monto (UF)', 'Estado']},
-    ...(E.docs.length ? E.docs.map((d, i) => ({g: true, c: [String(i + 1), fdate(d.fecha) || '-', `${d.t} ${d.numero || ''}`, uf(d.montoUF), d.estado || '-']})) : [{g: true, c: [{t: 'Sin documentos emitidos', span: 5, al: 'c'}]}]),
+  const LG = [248, 249, 251], ant = [{h: true, g: true, f: LG, c: ['N°', 'Fecha', 'Documento', `Monto ${nb} (UF)`, 'Estado']},
+    ...(E.docs.length ? E.docs.map((d, i) => ({g: true, c: [String(i + 1), fdate(d.fecha) || '-', `${d.t} ${d.numero || ''}`, uf(d.ufN), d.estado || '-']})) : [{g: true, c: [{t: 'Sin documentos emitidos', span: 5, al: 'c'}]}]),
     {g: true, f: LG, c: [{t: 'Total ya emitido (B)', span: 3, al: 'r'}, uf(E.B), '']}];
   const nAnt = E.obs ? 6 : 5, tAnt = () => { if (st.y + 6 + ant.length * 6.1 > YB + 1) nueva(); sec(nAnt + '. ESTADOS DE PAGO ANTERIORES (solo referencia, ya emitidos)', X0, W, st, true); tabla([{w: 12, al: 'c'}, {w: 30, al: 'c'}, {w: 60, al: 'c'}, {w: 35, al: 'r'}, {w: 38, al: 'c'}], ant); };
   // 4 (resumen) a la izquierda; 5 (observaciones) y la firma a la derecha; los anteriores van al final, en gris
@@ -2664,9 +2667,9 @@ function epSalida(E) {
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
       <button class="btn ghost" id="dClose">Cerrar</button></div>
     <div style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
-      <span>${E.isF ? 'Total a pagar' : 'Líquido a pagar'}: <b>${uf(E.isF ? E.C : E.liq)} UF</b></span>
-      <span style="font-size:1.15rem">≈ <b>${clp((E.isF ? E.C : E.liq) * P().ufRef)}</b></span>
-      <span class="small muted">con la UF del día ${clp2(P().ufRef)}${P().ufFecha ? ' (' + esc(fdate(P().ufFecha)) + ')' : ''} · solo en pantalla, no va en el PDF${E.isF ? '' : ` · bruto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}`}</span></div>
+      <span>${E.isF ? 'Total (neto + IVA)' : 'Líquido'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
+      <span style="font-size:1.15rem">≈ <b>${clp((E.isF ? E.tot : E.liq) * P().ufRef)}</b></span>
+      <span class="small muted">con la UF del día ${clp2(P().ufRef)}${P().ufFecha ? ' (' + esc(fdate(P().ufFecha)) + ')' : ''} · solo en pantalla, no va en el PDF${E.isF ? ` · neto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}` : ` · bruto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}`}</span></div>
     <iframe id="epView" title="Vista previa del estado de pago" style="width:100%;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>
     <div class="small muted" id="dMsg" style="margin-top:8px">El estado de pago queda registrado en el proyecto al descargarlo, guardarlo o enviarlo (si lo vuelve a emitir hoy, se reemplaza y conserva el número).</div>
   </div></div>`;
