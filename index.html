@@ -1849,7 +1849,9 @@ function bjCambios(it, p) {   // lo que se modificaría en el proyecto
 function bjMontoUF(it) { if (it.montoUF != null && it.montoUF !== '') return +it.montoUF; if (it.montoCLP) return Math.round(+bjDig(it.montoCLP) / P().ufRef * 100) / 100; return null; }
 /* ------------------------------------------------------------------ cotizaciones (guardadas desde el Cotizador) */
 const COT_URL = 'https://cotizador-ing.netlify.app/';
-const cotDe = p => S.cotizaciones.filter(c => c.proyId === p.id || (c.numero && c.numero === p.codigo));
+// también por los códigos anteriores del proyecto (cambio de mandante o año): la cotización se emitió con el código antiguo
+const codigosDe = p => [p.codigo, ...(p.historial || []).map(h => h.codigo)].filter(Boolean);
+const cotDe = p => { const cs = codigosDe(p); return S.cotizaciones.filter(c => c.proyId === p.id || (c.numero && cs.includes(c.numero))); };
 // el cotizador guarda netoUF (sirve para todos los tipos, también Contrato marco, que no usa el cuadro de HH)
 const cotNeto = c => (c.netoUF != null && c.netoUF !== '' && isFinite(+c.netoUF)) ? +c.netoUF : (c.items || []).reduce((a, it) => a + (String(it.n || '').trim() ? (parseFloat(it.hi) || 0) * (parseFloat(c.tIng) || 0) + (parseFloat(it.hp) || 0) * (parseFloat(c.tProy) || 0) : 0), 0);
 // total de la cotización en UF tal como lo registra POWER: factura con IVA, boleta en bruto (sin IVA)
