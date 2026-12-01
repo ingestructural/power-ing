@@ -630,6 +630,8 @@ th.cen,td.cen{text-align:center!important}
 .epb .rt{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#2E5395}
 .ept{width:100%;border-collapse:collapse;font-size:.8rem} .ept th{font-size:.7rem;color:var(--muted);background:none;text-align:left;font-weight:600;text-transform:none;letter-spacing:0} .ept th,.ept td{padding:3px 4px;border-bottom:1px solid var(--line)}
 .ept .n{text-align:right;white-space:nowrap} .ept input{width:64px;text-align:right;padding:3px 5px}
+.epl{margin-bottom:4px} .epl .epb-s{padding:1px 8px;font-size:.75rem;text-transform:none} .epl tr.epl-on td{background:color-mix(in srgb,#C55A11 12%,transparent);font-weight:600}
+.epb-corr{border-color:#C55A11;border-style:solid} .epb-corr>.rt{color:#C55A11}
 #docOut .docout-bg:has(.docout-box.ep){padding:8px} #docOut .docout-box.ep{max-width:none;width:min(1400px,100%);padding:10px 12px}
 #docOut .docout-box.ep #epView{height:calc(100vh - 150px);min-height:480px}
 .tercsum{font-size:.8rem} .tercsum .prop{color:var(--ok)} .warnt{color:#b45309;font-size:.74rem}
@@ -2477,52 +2479,78 @@ function epAlcances(p) {
 }
 // N° del EP: correlativo general y año del código del proyecto (SIG-NN-NNN-AA → NNN-AA) + N° de EP del proyecto
 const epNumBase = p => { const s = String(p.codigo || '').split('-'); return s.length === 4 ? s[2] + '-' + s[3] : String(p.codigo || ''); };
-function epCalc(p, av, obs) {
-  const fecha = hoyCL(), prev = (p.eps || []).filter(e => e.fecha !== fecha), ant = prev.length ? (prev[prev.length - 1].av || {}) : {};
+// corr = true: corrige el último EP emitido (se reemite con el mismo N°; el «EP anterior» pasa a ser el penúltimo y
+// las facturas/boletas emitidas después de la fecha del EP corregido no se descuentan, porque son posteriores a él).
+function epCalc(p, av, obs, corr) {
+  let fecha = hoyCL(); const all = p.eps || [], last = all[all.length - 1], cr = !!(corr && last);
+  const prev = cr ? all.slice(0, -1) : all.filter(e => e.fecha !== fecha), ant = prev.length ? (prev[prev.length - 1].av || {}) : {};
+  const corte = cr && last.fecha < fecha ? last.fecha : null;
+  if (cr) fecha = last.fecha;   // la corrección conserva el N° y la fecha del EP original
   const A = epAlcances(p), isF = p.documento === 'F', iv = P().iva, M = isF ? (p.montoUF || 0) / (1 + iv) : (p.montoUF || 0);   // factura: monto con IVA → neto
   const rows = A.items.map(it => { const pa = +ant[it.k] || 0, x = av && av[it.k] != null && av[it.k] !== '' ? +av[it.k] : pa, v = M * it.w;
     return {...it, val: v, pa, pc: x, pp: x - pa, ej: v * x / 100}; });
   const ej = rows.reduce((a, r) => a + r.ej, 0), ejAnt = rows.reduce((a, r) => a + r.val * r.pa / 100, 0);
-  const docs = [...S.facturas.filter(f => f.proyectoId === p.id && f.estado !== 'Anulada').map(f => ({...f, t: 'Factura'})),
+  const docsAll = [...S.facturas.filter(f => f.proyectoId === p.id && f.estado !== 'Anulada').map(f => ({...f, t: 'Factura'})),
                 ...S.boletas.filter(b => b.proyectoId === p.id && b.estado !== 'Anulada').map(b => ({...b, t: 'Boleta'}))].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))
     .map(d => ({...d, ufN: isF && d.t === 'Factura' ? (d.montoUF || 0) / (1 + iv) : (d.montoUF || 0)}));   // factura (con IVA) → neto; boleta: bruto
+  const post = corte ? docsAll.filter(d => String(d.fecha) > corte) : [], docs = corte ? docsAll.filter(d => !(String(d.fecha) > corte)) : docsAll;
   const B = docs.reduce((a, d) => a + d.ufN, 0), C = ej - B, r = isF ? 0 : rateFor(+fecha.slice(0, 4));
-  return {p, fecha, n: prev.length + 1, num: epNumBase(p) + '-' + (prev.length + 1), rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
+  return {p, fecha, n: cr ? last.n : prev.length + 1, num: cr ? last.num : epNumBase(p) + '-' + (prev.length + 1), corr: cr, fechaOrig: cr ? last.fecha : '', post, rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
     docs, B, C, isF, iv, ivaUF: isF ? C * iv : 0, tot: isF ? C * (1 + iv) : C, r, ret: C * r, liq: C - C * r, saldo: M - ej, obs: (obs || '').trim(), av: Object.fromEntries(rows.map(x => [x.k, x.pc]))};
 }
-// --- ficha del proyecto: % de avance acumulado por alcance y observaciones
-function epFichaHtml(r) {
-  const E = epCalc(proyById(r.id) || r, r.epAv || {}), av = r.epAv || {};
+// --- ficha del proyecto: % de avance acumulado por alcance, observaciones y lista de EP emitidos (el último se puede corregir o anular)
+function epFichaHtml(r, corr) {
+  const cur = proyById(r.id) || r, eps = cur.eps || [], last = eps[eps.length - 1], cr = !!(corr && last);
+  const av = cr ? (last.av || {}) : (cur.epAv || r.epAv || {}), E = epCalc(cur, av, '', cr), A = epAlcances(cur);
   const nv = x => String(x).replace('.', ',');
-  return `<div class="epb full"><div class="rt">Estado de pago — % de avance acumulado por alcance</div>
-    <table class="ept"><thead><tr><th>Alcance</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">Avance actual<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
+  const avTot = e => A.items.reduce((a, it) => a + it.w * (+(e.av || {})[it.k] || 0), 0);
+  const lista = eps.length ? `<table class="ept epl"><thead><tr><th>EP emitidos</th><th>Fecha</th><th class="n">Avance acumulado</th><th class="n">${E.isF ? 'Total (neto + IVA)' : 'Bruto'}</th><th></th></tr></thead><tbody>
+    ${eps.map((e, i) => `<tr${cr && i === eps.length - 1 ? ' class="epl-on"' : ''}><td>N° ${esc(e.num)}</td><td>${esc(fdate(e.fecha))}</td><td class="n">${pc1(avTot(e))}</td><td class="n">${uf(E.isF ? e.aPagarUF : (e.brutoUF != null ? e.brutoUF : e.aPagarUF))} UF</td>
+      <td class="n">${i === eps.length - 1 && !cr ? '<button type="button" class="btn ghost epb-s" id="epCorr" title="Cambiar los % de este EP y volver a emitirlo con el mismo número">✎ Corregir</button> <button type="button" class="btn ghost epb-s" id="epAnul" title="Quitar este EP del proyecto">✕ Anular</button>' : ''}</td></tr>`).join('')}
+    </tbody></table>` : '';
+  return `<div class="epb full${cr ? ' epb-corr' : ''}"><div class="rt">${cr ? `Corrigiendo estado de pago N° ${esc(last.num)} (emitido el ${esc(fdate(last.fecha))}) — se reemite con el mismo número y fecha` : 'Estado de pago — % de avance acumulado por alcance'}</div>
+    ${lista}
+    <table class="ept"><thead><tr><th>Alcance</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
     ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
     ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
-    <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(r.epObs || '')}</textarea></label>
+    <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
-    <div><button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button></div></div>`;
+    <div>${cr ? `<button type="button" class="btn" id="bEP">📄 Reemitir estado de pago N° ${esc(last.num)}</button> <button type="button" class="btn ghost" id="epCanc">Cancelar corrección</button>` : '<button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button>'}</div></div>`;
 }
 function leerEP() { const o = {}; document.querySelectorAll('.ep-pct').forEach(i => { const v = numIn(i.value); if (v != null) o[i.dataset.k] = v; }); return o; }
-function wireEP(rec) {
+let EP_REFRESH = null;   // vuelve a dibujar el bloque EP de la ficha abierta (tras registrar, corregir o anular)
+function wireEP(rec, corr) {
   const box = $('#epSum'); if (!box) return;
   const cur = () => proyById(rec.id) || rec;
-  const pinta = () => { const av = leerEP(), malo = Object.values(av).some(v => v < 0 || v > 100), E = epCalc(cur(), av);
+  const redibuja = c => { const el = document.querySelector('.epb'); if (!el) return; el.outerHTML = epFichaHtml(rec, c); wireEP(rec, c); };
+  EP_REFRESH = () => redibuja(false);
+  const pinta = () => { const av = leerEP(), malo = Object.values(av).some(v => v < 0 || v > 100), E = epCalc(cur(), av, '', corr);
     box.innerHTML = malo ? '<span class="warnt">El avance debe estar entre 0 y 100 %.</span>'
-      : `EP N° <b>${esc(E.num)}</b> · ejecutado ${uf(E.ej)} UF (${pc1(E.avAc)}) · anteriores ${uf(E.B)} UF · <b>(C) ${E.isF ? 'neto' : 'bruto'} ${uf(E.C)} UF</b>${E.isF ? ` + IVA ${uf(E.ivaUF)} = <b>total ${uf(E.tot)} UF</b>` : ''}
-         <span class="muted">≈ ${clp(E.tot * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}`; };
+      : `EP N° <b>${esc(E.num)}</b>${E.corr ? ' (corrección)' : ''} · ejecutado ${uf(E.ej)} UF (${pc1(E.avAc)}) · anteriores ${uf(E.B)} UF · <b>(C) ${E.isF ? 'neto' : 'bruto'} ${uf(E.C)} UF</b>${E.isF ? ` + IVA ${uf(E.ivaUF)} = <b>total ${uf(E.tot)} UF</b>` : ''}
+         <span class="muted">≈ ${clp(E.tot * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}${E.post.length ? `<br><span class="warnt">No se descuentan ${E.post.map(d => d.t.toLowerCase() + ' N° ' + esc(d.numero) + ' (' + esc(fdate(d.fecha)) + ')').join(', ')}: son posteriores al EP que se corrige.</span>` : ''}`; };
   document.querySelectorAll('.ep-pct').forEach(i => i.addEventListener('input', pinta)); pinta();
   const b100 = $('#ep100'); if (b100) b100.onclick = () => { document.querySelectorAll('.ep-pct').forEach(i => { i.value = '100'; i.dispatchEvent(new Event('input', {bubbles: true})); }); pinta(); };
   $('#bEP').onclick = () => { const av = leerEP();
     if (Object.values(av).some(v => v < 0 || v > 100)) return toast('El avance debe estar entre 0 y 100 %');
-    const E = epCalc(cur(), av, val('epObs')); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
+    const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
     epSalida(E); };
+  const bc = $('#epCorr'); if (bc) bc.onclick = () => redibuja(true);
+  const bx = $('#epCanc'); if (bx) bx.onclick = () => redibuja(false);
+  const ba = $('#epAnul'); if (ba) ba.onclick = async () => { const p = cur(), eps = p.eps || [], last = eps[eps.length - 1]; if (!last || VISOR()) return;
+    if (!confirm(`¿Anular el estado de pago N° ${last.num} del ${fdate(last.fecha)}?\nSe quita del proyecto y el próximo que emita vuelve a usar el N° ${last.num}.\nSi ya lo envió al cliente, avísele que queda sin efecto.`)) return;
+    try { await epAnular(p); toast(`Estado de pago N° ${last.num} anulado`); redibuja(false); } catch (e) { toast('No se pudo anular (' + (e.code || e.message) + ')'); } };
 }
 // --- registro del EP emitido en el proyecto (al descargar, guardar o enviar el PDF). El mismo día se reemplaza, no se duplica.
 async function epRegistrar(E) {
   const p = proyById(E.p.id) || E.p, {id, ...old} = p;
-  const eps = (p.eps || []).filter(e => e.fecha !== E.fecha).concat([{n: E.n, num: E.num, fecha: E.fecha, av: E.av, aPagarUF: Math.round(E.tot * 10000) / 10000, [E.isF ? 'netoUF' : 'brutoUF']: Math.round(E.C * 10000) / 10000, obs: E.obs}]);
+  const eps = (p.eps || []).filter(e => (+e.n || 0) < E.n).concat([{n: E.n, num: E.num, fecha: E.fecha, av: E.av, aPagarUF: Math.round(E.tot * 10000) / 10000, [E.isF ? 'netoUF' : 'brutoUF']: Math.round(E.C * 10000) / 10000, obs: E.obs, ...(E.corr ? {corregido: hoyCL()} : {})}]);
   await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, eps, epAv: E.av, epObs: E.obs});
+}
+// --- anular el último EP: se quita de la lista y el avance de la ficha vuelve al del EP anterior
+async function epAnular(p0) {
+  const p = proyById(p0.id) || p0, {id, ...old} = p, eps = (p.eps || []).slice(0, -1), ant = eps[eps.length - 1];
+  await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, eps, epAv: ant ? (ant.av || {}) : {}, epObs: ''});
 }
 // --- PDF del estado de pago: hoja tipo ING (encabezado con logo, pie, firma), tamaño Carta, solo UF
 async function epPDF(E) {
@@ -2671,13 +2699,13 @@ function epSalida(E) {
       <span style="font-size:1.15rem">≈ <b>${clp((E.isF ? E.tot : E.liq) * P().ufRef)}</b></span>
       <span class="small muted">con la UF del día ${clp2(P().ufRef)}${P().ufFecha ? ' (' + esc(fdate(P().ufFecha)) + ')' : ''} · solo en pantalla, no va en el PDF${E.isF ? ` · neto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}` : ` · bruto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}`}</span></div>
     <iframe id="epView" title="Vista previa del estado de pago" style="width:100%;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>
-    <div class="small muted" id="dMsg" style="margin-top:8px">El estado de pago queda registrado en el proyecto al descargarlo, guardarlo o enviarlo (si lo vuelve a emitir hoy, se reemplaza y conserva el número).</div>
+    <div class="small muted" id="dMsg" style="margin-top:8px">El estado de pago queda registrado en el proyecto al descargarlo, guardarlo o enviarlo ${E.corr ? `(reemplaza al N° ${esc(E.num)} emitido el ${esc(fdate(E.fechaOrig))}; conserva su fecha).` : '(si lo vuelve a emitir hoy, se reemplaza y conserva el número).'}</div>
   </div></div>`;
   document.body.appendChild(host);
   const msg = t => { host.querySelector('#dMsg').textContent = t; };
   let blobP = null, url = null, reg = false;
   const getBlob = () => (blobP = blobP || Promise.resolve().then(() => epPDF(E)).catch(e => { blobP = null; throw e; }));
-  const registrar = async () => { if (reg || VISOR()) return; try { await epRegistrar(E); reg = true; toast(`Estado de pago N° ${E.num} registrado en ${p.codigo}`); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
+  const registrar = async () => { if (reg || VISOR()) return; try { await epRegistrar(E); reg = true; toast(`Estado de pago N° ${E.num} ${E.corr ? 'corregido' : 'registrado'} en ${p.codigo}`); if (EP_REFRESH && document.querySelector('.epb')) setTimeout(EP_REFRESH, 300); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
   const conPDF = fn => async () => { try { const b = await getBlob(); if (await fn(b)) await registrar(); } catch (e) { msg('No se pudo generar el PDF: ' + (e.message || e)); } };
   const cerrar = () => { host.remove(); if (url) URL.revokeObjectURL(url); };
   host.querySelector('#dClose').onclick = cerrar;
