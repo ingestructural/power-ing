@@ -1981,11 +1981,17 @@ const COT_URL = 'https://cotizador-ing.netlify.app/';
 const codigosDe = p => [p.codigo, ...(p.historial || []).map(h => h.codigo)].filter(Boolean);
 const cotDe = p => { const cs = codigosDe(p); return S.cotizaciones.filter(c => c.proyId === p.id || (c.numero && cs.includes(c.numero))); };
 // el cotizador guarda netoUF (sirve para todos los tipos, también Contrato marco, que no usa el cuadro de HH)
-const cotNeto = c => (c.netoUF != null && c.netoUF !== '' && isFinite(+c.netoUF)) ? +c.netoUF : (c.items || []).reduce((a, it) => a + (String(it.n || '').trim() ? (parseFloat(it.hi) || 0) * (parseFloat(c.tIng) || 0) + (parseFloat(it.hp) || 0) * (parseFloat(c.tProy) || 0) : 0), 0);
+// Sin netoUF (cotizaciones guardadas antes de que el cotizador lo enviara, o con netoUF 0) se recalcula igual que el cotizador:
+// ítem con UF fija (it.uf) = esa UF; si no, HH × tarifa; los subtítulos (# o sin valores) no suman.
+const cotNum = v => { const n = parseFloat(String(v ?? '').replace(/\./g, (m, i, t) => /,/.test(t) ? '' : m).replace(',', '.')); return isFinite(n) ? n : 0; };
+const cotNetoItems = c => (c.items || []).reduce((a, it) => { const n = String(it.n || '').trim(); if (!n || /^#/.test(n)) return a;
+  const f = cotNum(it.uf); return a + (f > 0 ? f : cotNum(it.hi) * cotNum(c.tIng) + cotNum(it.hp) * cotNum(c.tProy)); }, 0);
+const cotNeto = c => { const g = (c.netoUF != null && c.netoUF !== '' && isFinite(+c.netoUF)) ? +c.netoUF : 0; return g > 0 ? g : cotNetoItems(c); };
 // total de la cotización en UF tal como lo registra POWER: factura con IVA, boleta en bruto (sin IVA)
 const cotTotal = c => { const n = cotNeto(c); return c.documento === 'B' ? n : n * (1 + (parseFloat(c.iva) || 0) / 100); };
 // cotización que manda en un proyecto: la aceptada; si no hay, la guardada más reciente
-const cotVigente = p => cotDe(p).slice().sort((a, b) => (b.estado === 'Aceptada') - (a.estado === 'Aceptada') || String(b.guardado || '').localeCompare(String(a.guardado || '')))[0] || null;
+// (una cotización con monto 0, p. ej. una revisión guardada en blanco, no tapa a otra con monto)
+const cotVigente = p => cotDe(p).slice().sort((a, b) => (b.estado === 'Aceptada') - (a.estado === 'Aceptada') || ((cotNeto(b) > 0) - (cotNeto(a) > 0)) || String(b.guardado || '').localeCompare(String(a.guardado || '')))[0] || null;
 /* Proyecto con monto 0: toma el monto y el documento (factura / boleta) de su cotización (N° = código del proyecto).
    Solo en memoria: al guardar o respaldar se conservan los valores escritos a mano (monto 0), así sigue a la cotización si esta cambia. */
 function aplicarCotizaciones() {
