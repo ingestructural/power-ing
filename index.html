@@ -837,7 +837,7 @@ nav.tabs .tsep{width:1px;background:rgba(255,255,255,.35);margin:7px 6px;flex:0 
 nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;margin:0 2px 0 6px;text-transform:uppercase;letter-spacing:.06em;font-family:var(--ff-d)}
 @media (max-width:760px){nav.tabs .tgrp,nav.tabs .tsep{display:none}}
 .et-sum{display:flex;gap:10px;margin:10px 0 8px;flex-wrap:wrap}
-.et-sum>div{flex:1 1 220px;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:5px;padding:4px 12px;font-family:var(--ff-d);line-height:1.25}
+.et-sum>div{flex:1 1 220px;background:color-mix(in srgb,var(--panel) 94%,var(--muted));border:1px solid var(--line);border-left:5px solid var(--c);border-radius:5px;padding:4px 12px;font-family:var(--ff-d);line-height:1.25}
 .et-sum small{display:block;font-size:.66rem;text-transform:uppercase;color:var(--muted);letter-spacing:.04em;font-weight:700}
 .et-sum b{font-size:1.1rem;font-family:var(--ff-m);font-variant-numeric:tabular-nums}
 .et-sum em{font-style:normal;font-size:.7rem;color:var(--muted);margin-left:6px}
@@ -1480,13 +1480,18 @@ function sumProy(ps) {
 // resumen general (Por facturar · Pagado · Por pagar) y tarjetas de etapa; base = proyectos tras búsqueda y filtro de documento
 function etapasHtml(base, act) {
   const adj = sumProy(base.filter(p => etapaDe(p.estado) === 'factu')), tot = sumProy(base);
+  // total a ingresar: proyectos adjudicados en curso, monto − lo ya pagado (total y neto/líquido)
+  let ingC = 0, ingL = 0; { const y = new Date().getFullYear();
+    base.filter(p => ['factu','solic','ejec','cobro'].includes(etapaDe(p.estado))).forEach(p => { const m = proyMetrics(p), f = Math.max(m.totalCLP - m.pagado, 0);
+      ingC += f; ingL += Math.round(f * (p.documento === 'F' ? 1 / (1 + P().iva) : 1 - rateFor(y))); }); }
+  const ingU = ingC / P().ufRef;
   // impuestos del mes en curso (mismo criterio que «Resumen mensual»: fecha del documento, sin anuladas)
   const hoyD = new Date(), yI = hoyD.getFullYear(), mI = hoyD.getMonth(), preI = `${yI}-${String(mI + 1).padStart(2, '0')}`;
   const ivaM = S.facturas.filter(f => (f.fecha || '').startsWith(preI) && f.estado !== 'Anulada').reduce((a, f) => a + calcFactura(f).iva, 0);
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>proyectos en «Facturar»</em>${ufClp(adj.pf)}<span class="ps" style="color:#15803d;font-weight:700;font-size:.9rem">${clp(adj.pfL)} neto/líq.</span></div>
-    <div style="--c:#15803d" title="Facturas y boletas pagadas (total con IVA o bruto)"><small>Pagado</small><b>${clp(tot.pag)}</b><em>documentos pagados</em></div>
+    <div style="--c:#0f2a4a" title="Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · líquido</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
