@@ -854,6 +854,13 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .etapas .et .tt{display:grid;grid-template-columns:auto 1fr;column-gap:8px;margin-top:4px;padding-top:3px;border-top:1px solid var(--line);font-size:.68rem;line-height:1.3}
 .etapas .et .tt i{font-style:normal;color:var(--muted)} .etapas .et .tt span{font-family:var(--ff-m)}
 .etapas .et .tt .ps{grid-column:2}
+.etapas .et .pr{font-size:.72rem;color:var(--muted)}
+.etapas .et .tl{display:grid;grid-template-columns:auto 1fr;column-gap:6px;row-gap:3px;margin-top:4px;padding-top:3px;border-top:1px solid var(--line);font-size:.68rem;line-height:1.25;align-items:start}
+.etapas .et .tl em{font-style:normal;font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);text-align:right}
+.etapas .et .tl i{font-style:normal;color:var(--muted);white-space:nowrap}
+.etapas .et .tl>span{font-family:var(--ff-m);text-align:right;white-space:nowrap} .etapas .et .tl span .ps,.etapas .et .tl span .lq{display:block}
+.etapas .et .tl .lq{color:#15803d;font-weight:700;font-size:.66rem}
+.etapas .et{min-width:128px!important} .etapas .et.all{flex:0 0 74px!important;min-width:74px!important}
 .etapas .et.all{flex:0 0 96px;min-width:96px}
 .et-sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:.78rem;color:var(--muted)}
 .et-sub .rs-chip{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;cursor:pointer;font:inherit;color:var(--ink)}
@@ -1451,10 +1458,18 @@ const ETAPAS = [
   {k: 'ejec',   t: 'En ejecución',     d: 'Trabajo en curso', c: '#D4D41F', e: ['En ejecución']},
   {k: 'cobro',  t: 'Por cobrar',       d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
   {k: 'oferta', t: 'En oferta',        d: 'Cotizaciones enviadas, sin adjudicar', c: '#94A3B8', e: ['En oferta']},
-  {k: 'cerr',   t: 'Cerrados',         d: 'Pagado · suspendido/terminado · no adjudicado · cancelado', c: '#9CA3AF', e: ['Pagado', EST_ST, 'No adjudicado', 'Cancelado']} ];
+  {k: 'pagados', t: 'Pagados',         d: 'Proyectos pagados', c: '#15803D', e: ['Pagado']},
+  {k: 'cerr',   t: 'Cerrados',         d: 'Suspendido/terminado · no adjudicado · cancelado', c: '#9CA3AF', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
 const etapaDe = e => (ETAPAS.find(x => x.e.includes(e)) || {}).k || '';
 const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
-function sumProy(ps) { return ps.reduce((a, p) => { const m = proyMetrics(p); a.uf += p.montoUF || 0; a.pf += m.porFacturar || 0; a.pag += m.pagado || 0; a.pp += m.porPagar || 0; return a; }, {uf: 0, pf: 0, pag: 0, pp: 0}); }
+// Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
+// boleta menos la retención (tasa de retención del año en curso).
+function sumProy(ps) {
+  const y = new Date().getFullYear(), v = P().ufRef;
+  return ps.reduce((a, p) => { const m = proyMetrics(p), F = p.documento === 'F', k = F ? 1 / (1 + P().iva) : 1 - rateFor(y);
+    a.uf += p.montoUF || 0; a.pf += m.porFacturar || 0; a.pag += m.pagado || 0; a.pp += m.porPagar || 0;
+    a.ufL += Math.round(m.totalCLP * k); a.pfL += Math.round((m.porFacturar || 0) * v * k);
+    return a; }, {uf: 0, pf: 0, pag: 0, pp: 0, ufL: 0, pfL: 0}); }
 // resumen general (Por facturar · Pagado · Por pagar) y tarjetas de etapa; base = proyectos tras búsqueda y filtro de documento
 function etapasHtml(base, act) {
   const adj = sumProy(base.filter(p => ['accion','ejec','cobro'].includes(etapaDe(p.estado)))), tot = sumProy(base);
@@ -1463,8 +1478,10 @@ function etapasHtml(base, act) {
     <div style="--c:#15803d" title="Facturas y boletas pagadas (total con IVA o bruto)"><small>Pagado</small><b>${clp(tot.pag)}</b><em>documentos pagados</em></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
-    h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t)}: ${esc(g.d)}"><span class="t">${g.t}</span><span class="nu"><span class="n">${ps.length}</span><span class="u">${uf(t.uf)} UF</span></span>${ufClp(t.uf)}<span class="d">${g.d}</span>
-      <span class="tt"><i>Por facturar</i><span>${uf(t.pf)} UF</span>${ufClp(t.pf)}<i>Pagado</i><span>${clp(t.pag)}</span><i>Por pagar</i><span>${clp(t.pp)}</span></span></button>`; });
+    h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t)}: ${esc(g.d)}"><span class="t">${g.t}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
+      <span class="tl"><i>Monto</i><span>${uf(t.uf)} UF${ufClp(t.uf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.ufL)} neto/líq.</span></span>
+        <i>Por facturar</i><span>${uf(t.pf)} UF${ufClp(t.pf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.pfL)} neto/líq.</span></span>
+</span></button>`; });
   h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button></div>`;
   return h;
 }
