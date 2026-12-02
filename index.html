@@ -1480,9 +1480,7 @@ function etapasHtml(base, act) {
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
     h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t)}: ${esc(g.d)}"><span class="t">${g.t}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
-      <span class="tl"><i>Monto</i><span>${uf(t.uf)} UF${ufClp(t.uf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.ufL)} neto/líq.</span></span>
-${g.k === 'factu' ? `<i>Por facturar</i><span>${uf(t.pf)} UF${ufClp(t.pf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.pfL)} neto/líq.</span></span>` : ''}
-</span></button>`; });
+      <span class="tl">${g.k === 'factu' ? `<i>Por facturar</i><span>${uf(t.pf)} UF${ufClp(t.pf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.pfL)} neto/líq.</span></span>` : `<i>Monto</i><span>${uf(t.uf)} UF${ufClp(t.uf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.ufL)} neto/líq.</span></span>`}</span></button>`; });
   h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button></div>`;
   return h;
 }
