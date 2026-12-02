@@ -2000,10 +2000,13 @@ function aplicarCotizaciones() {
       _orig: {value: {montoUF: p.montoUF, documento: p.documento}, writable: true},
       _cot: {value: null, writable: true},
       toJSON: {value() { const o = {...this}; if (this._cot) { o.montoUF = this._orig.montoUF; o.documento = this._orig.documento; } return o; }}});
-    const o = p._orig, c = (+o.montoUF > 0) ? null : cotVigente(p), tot = c ? Math.round(cotTotal(c) * 100) / 100 : 0;
+    // el documento (factura / boleta) lo manda el proyecto en POWER; de la cotización se toma el neto y, con él, el total según ese documento
+    const o = p._orig, c = (+o.montoUF > 0) ? null : cotVigente(p);
+    const doc = o.documento === 'B' || o.documento === 'F' ? o.documento : c && (c.documento === 'B' || c.documento === 'F') ? c.documento : o.documento;
+    const tot = c ? Math.round((doc === 'B' ? cotNeto(c) : cotNeto(c) * (1 + ((parseFloat(c.iva) || P().iva * 100) / 100))) * 100) / 100 : 0;
     p._cot = c && tot > 0 ? c : null;
     p.montoUF = p._cot ? tot : o.montoUF;
-    p.documento = p._cot ? (c.documento === 'B' ? 'B' : c.documento === 'F' ? 'F' : o.documento) : o.documento;
+    p.documento = doc;
   });
 }
 const cotTag = p => p._cot ? `<span class="fing" title="Monto 0 en POWER: se usa la cotización ${esc(p._cot.numero || '')}${p._cot.rev ? ' Rev. ' + esc(p._cot.rev) : ''} (${esc(p._cot.estado || 'Borrador')})">desde cotización</span>` : '';
@@ -2267,7 +2270,7 @@ function openEditor(kind, id, preProy, pre) {
       ${LOCAL && FS.supported ? `<div class="carpnote">📁 Carpeta: <b id="carpCli">${FS.dir ? esc(FS.dir.name) + ' / ' + esc(UP(r.mandante || '…')) : '(elija la carpeta base en «Carpeta…»)'}</b> <span class="muted">— la carpeta del cliente; se crea si no existe.</span></div>` : ''}
       <label>Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
       <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta Germán Aguilera</option></select></label>
-      <label>Monto total (UF)<input id="e-montoUF" inputmode="decimal" value="${r.montoUF ?? ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, con IVA'}). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
+      <label>Monto total (UF)<input id="e-montoUF" inputmode="decimal" value="${r.montoUF ?? ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, con IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
       <label>Fecha de entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
       <label>Estado del proyecto<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
       <label id="w-fc">Fecha de cancelación<input id="e-fechaCancel" type="date" value="${r.fechaCancel||''}"></label>
