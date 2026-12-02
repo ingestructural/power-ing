@@ -840,6 +840,9 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .et-sum>div{flex:1 1 220px;background:color-mix(in srgb,var(--panel) 94%,var(--muted));border:1px solid var(--line);border-left:5px solid var(--c);border-radius:5px;padding:4px 12px;font-family:var(--ff-d);line-height:1.25}
 .et-sum small{display:block;font-size:.66rem;text-transform:uppercase;color:var(--muted);letter-spacing:.04em;font-weight:700}
 .et-sum b{font-size:1.1rem;font-family:var(--ff-m);font-variant-numeric:tabular-nums}
+.et-sum .ing{cursor:pointer;transition:box-shadow .15s} .et-sum .ing:hover{box-shadow:0 0 0 2px #0f2a4a33}
+.et-sum .ing.on{box-shadow:0 0 0 2px #0f2a4a;background:color-mix(in srgb,var(--panel) 88%,#0f2a4a)}
+.et-sum .ing small::after{content:" ▸ ver proyectos";text-transform:none;font-weight:600;color:#2F6FDB;letter-spacing:0}
 .et-sum em{font-style:normal;font-size:.7rem;color:var(--muted);margin-left:6px}
 .et-sum .imp .ir{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.3}
 .et-sum .imp .ir i{font-style:normal;font-size:.74rem;color:var(--ink)} .et-sum .imp .ir i .f{font-size:.64rem;color:var(--muted)}
@@ -1468,6 +1471,8 @@ const ETAPAS = [
   {k: 'pagados', t: 'Pagados',         d: 'Proyectos pagados', c: '#15803D', e: ['Pagado']},
   {k: 'cerr',   t: 'Cancelados', ts: 'no adjud.', d: 'Cancelado · no adjudicado · suspendido/terminado', c: '#9CA3AF', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
 const etapaDe = e => (ETAPAS.find(x => x.e.includes(e)) || {}).k || '';
+// «Total a ingresar» (recuadro superior, clic): proyectos adjudicados en curso = Facturar + Solicitar + En ejecución + Por cobrar
+const ING_ET = ['factu','solic','ejec','cobro'];
 const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
 // Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
 // boleta menos la retención (tasa de retención del año en curso).
@@ -1482,7 +1487,7 @@ function etapasHtml(base, act) {
   const adj = sumProy(base.filter(p => etapaDe(p.estado) === 'factu')), tot = sumProy(base);
   // total a ingresar: proyectos adjudicados en curso, monto − lo ya pagado (total y neto/líquido)
   let ingC = 0, ingL = 0; { const y = new Date().getFullYear();
-    base.filter(p => ['factu','solic','ejec','cobro'].includes(etapaDe(p.estado))).forEach(p => { const m = proyMetrics(p), f = Math.max(m.totalCLP - m.pagado, 0);
+    base.filter(p => ING_ET.includes(etapaDe(p.estado))).forEach(p => { const m = proyMetrics(p), f = Math.max(m.totalCLP - m.pagado, 0);
       ingC += f; ingL += Math.round(f * (p.documento === 'F' ? 1 / (1 + P().iva) : 1 - rateFor(y))); }); }
   const ingU = ingC / P().ufRef;
   // impuestos del mes en curso (mismo criterio que «Resumen mensual»: fecha del documento, sin anuladas)
@@ -1491,8 +1496,8 @@ function etapasHtml(base, act) {
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>proyectos en «Facturar»</em>${ufClp(adj.pf)}<span class="ps" style="color:#15803d;font-weight:700;font-size:.9rem">${clp(adj.pfL)} neto/líq.</span></div>
-    <div style="--c:#0f2a4a" title="Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · líquido</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
-    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div>
+    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · líquido</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
+    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Documentos por cobrar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
     h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t + (g.ts ? ' ' + g.ts : ''))}: ${esc(g.d)}"><span class="t">${g.t}${g.ts ? ` <small class="ts">${g.ts}</small>` : ''}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
@@ -1717,8 +1722,9 @@ function vProyectos() {
   if (S.fEstado) rows = rows.filter(p => p.estado === S.fEstado);
   S._rowsP = rows;     // el «Resumen» imprimible sigue usando búsqueda + filtros, sin la etapa
   // etapa visible: el filtro de estado manda; con búsqueda se ven todas; si no, la etapa elegida
-  const act = S.fEstado ? etapaDe(S.fEstado) : q ? 'todos' : (ETAPAS.some(g => g.k === S.etapa) || S.etapa === 'todos' ? S.etapa : 'factu');
-  if (!S.fEstado && act !== 'todos') { const g = ETAPAS.find(x => x.k === act); rows = rows.filter(p => g.e.includes(p.estado)); }
+  const act = S.fEstado ? etapaDe(S.fEstado) : q ? 'todos' : (ETAPAS.some(g => g.k === S.etapa) || S.etapa === 'todos' || S.etapa === 'ingresar' ? S.etapa : 'factu');
+  if (!S.fEstado && act === 'ingresar') rows = rows.filter(p => ING_ET.includes(etapaDe(p.estado)));
+  else if (!S.fEstado && act !== 'todos') { const g = ETAPAS.find(x => x.k === act); rows = rows.filter(p => g.e.includes(p.estado)); }
   return `
   <div class="bar">
     <input class="grow" id="q" type="search" placeholder="Buscar por código, mandante, proyecto, contacto, OC, HES, HAS o WE" value="${esc(S.q)}">
