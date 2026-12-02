@@ -841,9 +841,12 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .et-sum small{display:block;font-size:.66rem;text-transform:uppercase;color:var(--muted);letter-spacing:.04em;font-weight:700}
 .et-sum b{font-size:1.1rem;font-family:var(--ff-m);font-variant-numeric:tabular-nums}
 .et-sum em{font-style:normal;font-size:.7rem;color:var(--muted);margin-left:6px}
+.et-sum .imp .ir{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.3}
+.et-sum .imp .ir i{font-style:normal;font-size:.74rem;color:var(--ink)} .et-sum .imp .ir i .f{font-size:.64rem;color:var(--muted)}
+.et-sum .imp .ir b{font-size:.95rem}
 .et-sum .ps{display:block;font-size:.72rem;color:var(--muted);font-family:var(--ff-m)}
 .etapas{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
-.etapas .et{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;flex:1 1 0;min-width:160px;text-align:left;background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:6px;padding:5px 10px;font-family:var(--ff-d);color:var(--ink);cursor:pointer;line-height:1.2}
+.etapas .et{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;flex:1 1 0;min-width:160px;text-align:left;background:var(--panel);border:1px solid var(--line);border-top:8px solid var(--c);border-radius:6px;padding:5px 10px;font-family:var(--ff-d);color:var(--ink);cursor:pointer;line-height:1.2}
 .etapas .et:hover{background:color-mix(in srgb,var(--c) 8%,var(--panel))}
 .etapas .et.on{background:color-mix(in srgb,var(--c) 14%,var(--panel));border-color:var(--c);box-shadow:inset 0 0 0 2px var(--c)}
 .etapas .et .t{display:block;font-size:.85rem;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
@@ -854,6 +857,14 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .etapas .et .tt{display:grid;grid-template-columns:auto 1fr;column-gap:8px;margin-top:4px;padding-top:3px;border-top:1px solid var(--line);font-size:.68rem;line-height:1.3}
 .etapas .et .tt i{font-style:normal;color:var(--muted)} .etapas .et .tt span{font-family:var(--ff-m)}
 .etapas .et .tt .ps{grid-column:2}
+.etapas .et .t .ts{font-size:.62rem;font-weight:600;color:var(--muted);text-transform:none;letter-spacing:0;white-space:nowrap}
+.etapas .et .pr{font-size:.72rem;color:var(--muted)}
+.etapas .et .tl{display:grid;grid-template-columns:1fr;row-gap:0;margin-top:4px;padding-top:3px;border-top:1px solid var(--line);font-size:.68rem;line-height:1.25;align-items:start}
+.etapas .et .tl em{font-style:normal;font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);text-align:right}
+.etapas .et .tl i{font-style:normal;color:var(--muted);white-space:nowrap;font-size:.6rem;text-transform:uppercase;letter-spacing:.03em;margin-top:3px}
+.etapas .et .tl>span{font-family:var(--ff-m);text-align:left;white-space:nowrap} .etapas .et .tl span .ps,.etapas .et .tl span .lq{display:block}
+.etapas .et .tl .lq{color:#15803d;font-weight:700;font-size:.66rem}
+.etapas{gap:6px!important} .etapas .et{min-width:118px!important;padding:5px 8px!important} .etapas .et.all{flex:0 0 66px!important;min-width:66px!important} .etapas .et .t{font-size:.78rem!important}
 .etapas .et.all{flex:0 0 96px;min-width:96px}
 .et-sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:.78rem;color:var(--muted)}
 .et-sub .rs-chip{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;cursor:pointer;font:inherit;color:var(--ink)}
@@ -940,7 +951,7 @@ const DEF_PARAMS = { iva: 0.19, ufRef: 41040.82, uta: 834504, gp: 0.30, gpTope: 
 const S = { clientes: [], proyectos: [], facturas: [], boletas: [], cotizaciones: [], params: {...DEF_PARAMS}, imp: {},
   tab: 'proyectos', q: '', fEstado: '', fDoc: '', resYear: new Date().getFullYear(), resCli: 'Todos', impYear: new Date().getFullYear(), loaded: {} };
 try { const t = localStorage.getItem('ing_tab'); if (t) S.tab = t; } catch (e) {}
-S.etapa = 'accion'; S.kpiMas = false;
+S.etapa = 'factu'; S.kpiMas = false;
 try { const t = localStorage.getItem('pw_etapa'); if (t) S.etapa = t; S.kpiMas = localStorage.getItem('pw_kpimas') === '1'; } catch (e) {}
 
 /* ------------------------------------------------------------------ almacenamiento: db compartida o modo local */
@@ -1447,24 +1458,38 @@ function estadoTxt(e, doc) {
 /* Etapas (alternativa B, dic-2026): los 10 estados se agrupan en 5 etapas que funcionan como pestañas sobre la tabla de proyectos.
    Solo ordenan la vista; los estados y sus reglas no cambian. */
 const ETAPAS = [
-  {k: 'accion', t: 'Acción pendiente', d: 'Facturar o emitir boleta · solicitar HES/WE/HAS · solicitar ODC', c: '#E5484D', e: ['Facturar','Solicitar HES/WE/HAS','Solicitar ODC']},
+  {k: 'factu',  t: 'Facturar',         d: 'Facturar o emitir boleta', c: '#E5484D', e: ['Facturar']},
+  {k: 'solic',  t: 'Solicitar', ts: 'HES/WE/HAS · ODC', d: 'Pedir al cliente las referencias (HES/WE/HAS) o la orden de compra', c: '#4FB3E8', e: ['Solicitar HES/WE/HAS','Solicitar ODC']},
   {k: 'ejec',   t: 'En ejecución',     d: 'Trabajo en curso', c: '#D4D41F', e: ['En ejecución']},
   {k: 'cobro',  t: 'Por cobrar',       d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
   {k: 'oferta', t: 'En oferta',        d: 'Cotizaciones enviadas, sin adjudicar', c: '#94A3B8', e: ['En oferta']},
-  {k: 'cerr',   t: 'Cerrados',         d: 'Pagado · suspendido/terminado · no adjudicado · cancelado', c: '#9CA3AF', e: ['Pagado', EST_ST, 'No adjudicado', 'Cancelado']} ];
+  {k: 'pagados', t: 'Pagados',         d: 'Proyectos pagados', c: '#15803D', e: ['Pagado']},
+  {k: 'cerr',   t: 'Cerrados',         d: 'Suspendido/terminado · no adjudicado · cancelado', c: '#9CA3AF', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
 const etapaDe = e => (ETAPAS.find(x => x.e.includes(e)) || {}).k || '';
 const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
-function sumProy(ps) { return ps.reduce((a, p) => { const m = proyMetrics(p); a.uf += p.montoUF || 0; a.pf += m.porFacturar || 0; a.pag += m.pagado || 0; a.pp += m.porPagar || 0; return a; }, {uf: 0, pf: 0, pag: 0, pp: 0}); }
+// Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
+// boleta menos la retención (tasa de retención del año en curso).
+function sumProy(ps) {
+  const y = new Date().getFullYear(), v = P().ufRef;
+  return ps.reduce((a, p) => { const m = proyMetrics(p), F = p.documento === 'F', k = F ? 1 / (1 + P().iva) : 1 - rateFor(y);
+    a.uf += p.montoUF || 0; a.pf += m.porFacturar || 0; a.pag += m.pagado || 0; a.pp += m.porPagar || 0;
+    a.ufL += Math.round(m.totalCLP * k); a.pfL += Math.round((m.porFacturar || 0) * v * k);
+    return a; }, {uf: 0, pf: 0, pag: 0, pp: 0, ufL: 0, pfL: 0}); }
 // resumen general (Por facturar · Pagado · Por pagar) y tarjetas de etapa; base = proyectos tras búsqueda y filtro de documento
 function etapasHtml(base, act) {
-  const adj = sumProy(base.filter(p => ['accion','ejec','cobro'].includes(etapaDe(p.estado)))), tot = sumProy(base);
+  const adj = sumProy(base.filter(p => etapaDe(p.estado) === 'factu')), tot = sumProy(base);
+  // impuestos del mes en curso (mismo criterio que «Resumen mensual»: fecha del documento, sin anuladas)
+  const hoyD = new Date(), yI = hoyD.getFullYear(), mI = hoyD.getMonth(), preI = `${yI}-${String(mI + 1).padStart(2, '0')}`;
+  const ivaM = S.facturas.filter(f => (f.fecha || '').startsWith(preI) && f.estado !== 'Anulada').reduce((a, f) => a + calcFactura(f).iva, 0);
+  const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
-    <div style="--c:#c2410c" title="Saldo por facturar de los proyectos adjudicados en curso: acción pendiente, en ejecución y por cobrar"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>adjudicados en curso</em>${ufClp(adj.pf)}</div>
+    <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>proyectos en «Facturar»</em>${ufClp(adj.pf)}<span class="ps" style="color:#15803d;font-weight:700">${clp(adj.pfL)} neto/líq.</span></div>
     <div style="--c:#15803d" title="Facturas y boletas pagadas (total con IVA o bruto)"><small>Pagado</small><b>${clp(tot.pag)}</b><em>documentos pagados</em></div>
-    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div></div><div class="etapas">`;
+    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div>
+    <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
-    h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t)}: ${esc(g.d)}"><span class="t">${g.t}</span><span class="nu"><span class="n">${ps.length}</span><span class="u">${uf(t.uf)} UF</span></span>${ufClp(t.uf)}<span class="d">${g.d}</span>
-      <span class="tt"><i>Por facturar</i><span>${uf(t.pf)} UF</span>${ufClp(t.pf)}<i>Pagado</i><span>${clp(t.pag)}</span><i>Por pagar</i><span>${clp(t.pp)}</span></span></button>`; });
+    h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t + (g.ts ? ' ' + g.ts : ''))}: ${esc(g.d)}"><span class="t">${g.t}${g.ts ? ` <small class="ts">${g.ts}</small>` : ''}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
+      <span class="tl">${g.k === 'factu' ? `<i>Por facturar</i><span>${uf(t.pf)} UF${ufClp(t.pf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.pfL)} neto/líq.</span></span>` : `<i>Monto</i><span>${uf(t.uf)} UF${ufClp(t.uf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.ufL)} neto/líq.</span></span>`}</span></button>`; });
   h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button></div>`;
   return h;
 }
@@ -1671,7 +1696,7 @@ function vProyectos() {
   if (S.fEstado) rows = rows.filter(p => p.estado === S.fEstado);
   S._rowsP = rows;     // el «Resumen» imprimible sigue usando búsqueda + filtros, sin la etapa
   // etapa visible: el filtro de estado manda; con búsqueda se ven todas; si no, la etapa elegida
-  const act = S.fEstado ? etapaDe(S.fEstado) : q ? 'todos' : (ETAPAS.some(g => g.k === S.etapa) || S.etapa === 'todos' ? S.etapa : 'accion');
+  const act = S.fEstado ? etapaDe(S.fEstado) : q ? 'todos' : (ETAPAS.some(g => g.k === S.etapa) || S.etapa === 'todos' ? S.etapa : 'factu');
   if (!S.fEstado && act !== 'todos') { const g = ETAPAS.find(x => x.k === act); rows = rows.filter(p => g.e.includes(p.estado)); }
   return `
   <div class="bar">
