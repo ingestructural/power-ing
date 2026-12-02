@@ -937,6 +937,8 @@ const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto'
 const ESTADOS_DOC = ['Pendiente','Pagada','Pago parcial','Vencida','Anulada'];
 const ESTADOS_PROY = ['En oferta','Solicitar ODC','En ejecución','Solicitar HES/WE/HAS','Facturar','Facturado','Pagado','Suspendido / Terminado','No adjudicado','Cancelado'];
 const EST_ST = 'Suspendido / Terminado';
+// Estados que se ofrecen para elegir: sin «Suspendido / Terminado» (Germán, 02-12-2026: es lo mismo que Cancelado). Un proyecto que ya lo tiene lo sigue mostrando.
+const estadosSel = actual => ESTADOS_PROY.filter(e => e !== EST_ST || e === actual);
 // Orden de las tablas: por urgencia (lo que hay que hacer primero arriba). Solo ordena; los selectores siguen con ESTADOS_PROY.
 const ORD_URG = ['Facturar','Solicitar HES/WE/HAS','Solicitar ODC','Facturado','En ejecución','En oferta','Pagado','Suspendido / Terminado','No adjudicado','Cancelado'];
 const ordEst = (e, oc) => { const i = ORD_URG.indexOf(estActual(e, oc)); return i < 0 ? 99 : i; };
@@ -1540,7 +1542,8 @@ const EST_VIS = {
   let css = '';
   // etiqueta uniforme del estado del proyecto (tabla, tarjetas, franja «Por estado» y reportes)
   css += `.pill.pe{display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;border-radius:5px!important;font-family:var(--ff-d)!important;font-weight:700!important;letter-spacing:.02em!important;text-transform:uppercase;animation:none!important;box-shadow:none!important;white-space:nowrap;border:1px solid rgba(0,0,0,.18)!important}`;
-  css += `table tbody tr[class*="st-"] td .pill.pe{width:172px;height:22px;padding:0 8px!important;font-size:10.5px!important}`;
+  css += `table tbody tr[class*="st-"] td .pill.pe{width:150px;height:22px;padding:0 6px!important;font-size:10.5px!important}`;
+  css += `table tbody tr[class*="st-"] td .pill.pe.st-et{font-size:9px!important;letter-spacing:0!important}`;
   css += `table tbody tr[class*="st-"] td{border-bottom:2px solid var(--panel)!important;color:var(--ink)!important}`;
   css += `table tbody tr.st-er td{font-weight:700}`;
   Object.entries(EST_VIS).forEach(([k, v]) => {
@@ -1563,7 +1566,7 @@ function pillProy(e, doc) { const m = {'En oferta':'e-ofe','Adjudicado':'e-adj',
 // «Cancelado» abre la ficha del proyecto, porque pide fecha y motivo. En modo visor se muestra solo la etiqueta.
 function estSelProy(p) {
   if (VISOR()) return pillProy(p.estado, p.documento);
-  return `<span class="est-wrap" title="Cambiar estado">${pillProy(p.estado, p.documento)}<select class="est-sel" data-estp="${p.id}" aria-label="Cambiar estado de ${esc(p.codigo)}">${ESTADOS_PROY.map(e => `<option value="${e}" ${e === p.estado ? 'selected' : ''}>${estadoTxt(e, p.documento)}</option>`).join('')}</select></span>`; }
+  return `<span class="est-wrap" title="Cambiar estado">${pillProy(p.estado, p.documento)}<select class="est-sel" data-estp="${p.id}" aria-label="Cambiar estado de ${esc(p.codigo)}">${estadosSel(p.estado).map(e => `<option value="${e}" ${e === p.estado ? 'selected' : ''}>${estadoTxt(e, p.documento)}</option>`).join('')}</select></span>`; }
 // al pasar un proyecto a «Pagado», sus facturas y boletas pendientes quedan pagadas; devuelve cuántas cambió
 async function pagarDocsProy(pid) { let n = 0;
   for (const col of ['facturas', 'boletas']) for (const d of S[col].filter(x => x.proyectoId === pid && !['Pagada','Anulada'].includes(x.estado))) {
@@ -2232,7 +2235,7 @@ function openEditor(kind, id, preProy, pre) {
       <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta Germán Aguilera</option></select></label>
       <label>Monto total (UF)<input id="e-montoUF" inputmode="decimal" value="${r.montoUF ?? ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, con IVA'}). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
       <label>Fecha de entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
-      <label>Estado del proyecto<select id="e-estado">${ESTADOS_PROY.map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
+      <label>Estado del proyecto<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
       <label id="w-fc">Fecha de cancelación<input id="e-fechaCancel" type="date" value="${r.fechaCancel||''}"></label>
       <label id="w-mc">Motivo de cancelación<select id="e-motivoCancel"><option value="">Elegir…</option>${MOTIVOS.map(m=>`<option ${m===r.motivoCancel?'selected':''}>${m}</option>`).join('')}</select></label>
       <div class="terc full"><div class="rt">Pagos a terceros — monto fijo (lo que debes pagar de este proyecto)</div>
