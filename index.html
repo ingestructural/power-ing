@@ -578,7 +578,11 @@ th.sort:hover{background:color-mix(in srgb,#000 12%,var(--th))}
 th .thsub{display:block;font-size:.95em;font-weight:600;color:#fff;opacity:1;letter-spacing:0;text-transform:none;white-space:normal;line-height:1.15;margin-top:1px}
 th.sort .si{margin-left:3px;font-size:.7em;opacity:.55} th.sort.on .si{opacity:1}
 th.sort.on{box-shadow:inset 0 -3px 0 var(--logo2)}
-#sortP{max-width:210px}
+.ordp{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:.74rem;flex:none}
+.ordp::before{content:"Orden";padding:0 6px 0 8px;color:var(--muted);font-weight:700;font-size:.66rem;text-transform:uppercase;letter-spacing:.04em}
+.ordp button{border:0;border-left:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 9px;cursor:pointer;font:inherit;white-space:nowrap}
+.ordp button.on{background:#0f2a4a;color:#fff;font-weight:700} .ordp button.rst{padding:5px 8px;font-size:.85rem;line-height:1}
+.ordp button:disabled{opacity:.35;cursor:default}
 .sem{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
 .sem-v{background:#16a34a} .sem-a{background:#f59e0b} .sem-r{background:#dc2626;animation:semp 1.6s ease-in-out infinite} .sem-ok{background:#0184c8} .sem-gr{background:#94a3b8}
 @keyframes semp{50%{box-shadow:0 0 0 4px rgba(220,38,38,.25)}}
@@ -1704,15 +1708,17 @@ const SORT_P = {
   pagado:   {l: 'Pagado ($)',            v: (p, m) => m.pagado},
   porPagar: {l: 'Por pagar ($)',         v: (p, m) => m.porPagar},
 };
-S.sortP = {k: 'estado', d: 1};   // vista general: ordenada por estado (por defecto)
-try { const v = JSON.parse(localStorage.getItem('ing_sortP2')); if (v && SORT_P[v.k]) S.sortP = v; } catch (e) {}   // siempre hay orden: por estado y, dentro de cada estado, la columna elegida
+// orden por defecto (ING, dic-2026): dentro de cada estado, por fecha de ingreso, lo más nuevo primero. Al abrir Power vuelve siempre a este orden;
+// el botón ↺ lo restituye. Proyecto y Mandante (o el clic en cualquier encabezado) lo cambian mientras se trabaja.
+const SORT_DEF = {k: 'creado', d: -1};
+S.sortP = {...SORT_DEF};
 function sortTh(key, label, cls = '', sub = '') { const on = S.sortP && S.sortP.k === key;
   return `<th class="sort ${cls} ${on ? 'on' : ''}" data-sort="${key}" title="Ordenar por ${esc(SORT_P[key].l)}">${label}<span class="si">${on ? (S.sortP.d > 0 ? '▲' : '▼') : '↕'}</span>${sub ? `<span class="thsub">${sub}</span>` : ''}</th>`; }
 const SUB_CI = 'c/IVA · bruto', SUB_SI = 's/IVA · bruto';
 function vProyectos() {
   const q = S.q.toLowerCase();
   let rows = S.proyectos.slice().sort((a, b) => (b.anio - a.anio) || ((b.nGen||0) - (a.nGen||0)));
-  { const sk = (S.sortP && SORT_P[S.sortP.k]) ? S.sortP : {k: 'estado', d: 1}, f = SORT_P[sk.k].v, d = sk.d, M = new Map(rows.map(p => [p.id, proyMetrics(p)]));
+  { const sk = (S.sortP && SORT_P[S.sortP.k]) ? S.sortP : SORT_DEF, f = SORT_P[sk.k].v, d = sk.d, M = new Map(rows.map(p => [p.id, proyMetrics(p)]));
     const cmp = (x, y) => typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', {numeric: true});
     const ei = p => ordEst(p.estado, p.oc);   // el estado manda siempre
     rows.sort((a, b) => (ei(a) - ei(b)) || (sk.k === 'estado' ? 0 : d * cmp(f(a, M.get(a.id)), f(b, M.get(b.id)))) || (a.mandante || '').localeCompare(b.mandante || '') || (a.codigo || '').localeCompare(b.codigo || '')); }
@@ -1730,8 +1736,7 @@ function vProyectos() {
     <input class="grow" id="q" type="search" placeholder="Buscar por código, mandante, proyecto, contacto, OC, HES, HAS o WE" value="${esc(S.q)}">
     <select id="fEstado"><option value="">Todos los estados</option>${ESTADOS_PROY.map(e => `<option value="${e}" ${S.fEstado===e?'selected':''}>${estadoTxt(e)}</option>`).join('')}</select>
     <select id="fDoc"><option value="">Factura y boleta</option><option value="F" ${S.fDoc==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${S.fDoc==='B'?'selected':''}>Boleta Germán Aguilera</option></select>
-    <select id="sortP" title="Ordenar la tabla">${Object.keys(SORT_P).map(k => `<option value="${k}" ${(S.sortP ? S.sortP.k : 'estado') === k ? 'selected' : ''}>Orden: ${SORT_P[k].l}</option>`).join('')}</select>
-    <button class="btn ghost mini" id="sortDir" title="Invertir el orden">${S.sortP && S.sortP.d < 0 ? '▼ desc.' : '▲ asc.'}</button>
+    <span class="ordp" title="Orden de los proyectos dentro de cada estado. Clic de nuevo en la opción activa invierte el orden.">${[['creado','Fecha'],['proyecto','Proyecto'],['mandante','Mandante']].map(([k, l]) => `<button type="button" data-ord="${k}" class="${S.sortP.k === k ? 'on' : ''}">${l}${S.sortP.k === k ? (S.sortP.d > 0 ? ' ▲' : ' ▼') : ''}</button>`).join('')}<button type="button" data-ord="def" class="rst" title="Restituir el orden por fecha de ingreso (más nuevo primero)" ${S.sortP.k === SORT_DEF.k && S.sortP.d === SORT_DEF.d ? 'disabled' : ''}>↺</button></span>
     <button class="btn" data-act="newProy">+ Nuevo proyecto</button>
     <button class="btn ghost" data-act="resumenProy" title="Resumen de proyectos (montos y estado) para ver o imprimir">🖨 Resumen</button>
     <button class="btn ghost" data-act="csv" data-what="proyectos">Exportar CSV</button>
@@ -2163,10 +2168,10 @@ function bindPane() {
   pane.querySelectorAll('[data-etapa]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.etapa = b.dataset.etapa; S.fEstado = ''; S.q = ''; try { localStorage.setItem('pw_etapa', S.etapa); } catch (e) {} render(); });
   pane.querySelectorAll('[data-festado]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const v = b.dataset.festado; S.fEstado = (v && S.fEstado === v) ? '' : v; render(); });
   liveCase($('#newCli', pane), UP);
-  const setSort = v => { S.sortP = v; try { localStorage.setItem('ing_sortP2', JSON.stringify(v)); } catch (e) {} render(); };
+  const setSort = v => { S.sortP = v; render(); };
   pane.querySelectorAll('th[data-sort]').forEach(th => th.onclick = () => { const k = th.dataset.sort; setSort(S.sortP && S.sortP.k === k ? {k, d: -S.sortP.d} : {k, d: 1}); });
-  const sp = $('#sortP', pane); if (sp) sp.onchange = () => setSort({k: sp.value || 'estado', d: 1});
-  const sd = $('#sortDir', pane); if (sd) sd.onclick = () => { const c = S.sortP || {k: 'estado', d: 1}; setSort({k: c.k, d: -c.d}); };
+  pane.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { const k = b.dataset.ord;
+    setSort(k === 'def' ? {...SORT_DEF} : S.sortP.k === k ? {k, d: -S.sortP.d} : {k, d: k === 'creado' ? -1 : 1}); });
   const fc = $('#fCob', pane); if (fc) fc.onchange = () => { S.fCob = fc.value; render(); };
   const fd = $('#fDoc', pane); if (fd) fd.onchange = () => { S.fDoc = fd.value; render(); };
   const ry = $('#resYear', pane); if (ry) ry.onchange = () => { S.resYear = +ry.value; render(); };
