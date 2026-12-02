@@ -1573,6 +1573,18 @@ async function pagarDocsProy(pid) { let n = 0;
     const {id: did, ...dr} = d; await put(col, did, {...dr, estado: 'Pagada', fechaPago: dr.fechaPago || today()}); n++; }
   return n; }
 const docsPagMsg = n => n ? ` · ${n} documento${n===1?'':'s'} marcado${n===1?'':'s'} como pagado${n===1?'':'s'}` : '';
+// Una sola vez (Germán, 02-12-2026): «Suspendido / Terminado» pasa a «Cancelado», motivo «Detenido por el mandante»
+// y fecha de hoy si no tenía. Solo cambia estado, fecha y motivo de cancelación; el resto del proyecto queda igual.
+let migST = false;
+function migrarSuspendidos() {
+  if (migST || VISOR()) return; migST = true;
+  const ps = S.proyectos.filter(p => p.estado === EST_ST); if (!ps.length) return;
+  (async () => { let n = 0;
+    for (const p of ps) { const {id, ...old} = p;
+      try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento,
+        estado: 'Cancelado', fechaCancel: p.fechaCancel || today(), motivoCancel: p.motivoCancel || 'Detenido por el mandante'}); n++; } catch (e) {} }
+    if (n) toast(`${n} proyecto${n === 1 ? '' : 's'} «Suspendido / Terminado» pasado${n === 1 ? '' : 's'} a Cancelado (detenido).`); })();
+}
 async function cambiarEstadoProy(pid, estado, sel) {
   const p = proyById(pid); if (!p || estado === p.estado) return;
   if (estado === 'Cancelado') { if (sel) sel.value = p.estado; openEditor('proyectos', pid);
@@ -1598,6 +1610,7 @@ function render() {
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
+  migrarSuspendidos();
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = fn();
