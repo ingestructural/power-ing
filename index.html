@@ -863,8 +863,8 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .etapas .et .tl em{font-style:normal;font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);text-align:right}
 .etapas .et .tl i{font-style:normal;color:var(--muted);white-space:nowrap;font-size:.6rem;text-transform:uppercase;letter-spacing:.03em;margin-top:3px}
 .etapas .et .tl>span{font-family:var(--ff-m);text-align:left;white-space:nowrap} .etapas .et .tl span .ps,.etapas .et .tl span .lq{display:block}
-.etapas .et .tl .lq{color:#15803d;font-weight:700;font-size:.66rem}
-.etapas{gap:6px!important} .etapas .et{min-width:118px!important;padding:5px 8px!important} .etapas .et.all{flex:0 0 66px!important;min-width:66px!important} .etapas .et .t{font-size:.78rem!important}
+.etapas .et .tl .lq{color:#15803d;font-weight:700;font-size:.82rem}
+.etapas{gap:6px!important} .etapas .et{min-width:118px!important;padding:5px 8px!important} .etapas .et.all{flex:0 0 66px!important;min-width:66px!important} .etapas .et .t{font-size:.78rem!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .etapas .et.all{flex:0 0 96px;min-width:96px}
 .et-sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:.78rem;color:var(--muted)}
 .et-sub .rs-chip{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;cursor:pointer;font:inherit;color:var(--ink)}
@@ -1466,7 +1466,7 @@ const ETAPAS = [
   {k: 'cobro',  t: 'Por cobrar',       d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
   {k: 'oferta', t: 'En oferta',        d: 'Cotizaciones enviadas, sin adjudicar', c: '#94A3B8', e: ['En oferta']},
   {k: 'pagados', t: 'Pagados',         d: 'Proyectos pagados', c: '#15803D', e: ['Pagado']},
-  {k: 'cerr',   t: 'Cerrados',         d: 'Suspendido/terminado · no adjudicado · cancelado', c: '#9CA3AF', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
+  {k: 'cerr',   t: 'Cancelados', ts: 'no adjud.', d: 'Cancelado · no adjudicado · suspendido/terminado', c: '#9CA3AF', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
 const etapaDe = e => (ETAPAS.find(x => x.e.includes(e)) || {}).k || '';
 const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
 // Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
@@ -1485,7 +1485,7 @@ function etapasHtml(base, act) {
   const ivaM = S.facturas.filter(f => (f.fecha || '').startsWith(preI) && f.estado !== 'Anulada').reduce((a, f) => a + calcFactura(f).iva, 0);
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
-    <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>proyectos en «Facturar»</em>${ufClp(adj.pf)}<span class="ps" style="color:#15803d;font-weight:700">${clp(adj.pfL)} neto/líq.</span></div>
+    <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>proyectos en «Facturar»</em>${ufClp(adj.pf)}<span class="ps" style="color:#15803d;font-weight:700;font-size:.9rem">${clp(adj.pfL)} neto/líq.</span></div>
     <div style="--c:#15803d" title="Facturas y boletas pagadas (total con IVA o bruto)"><small>Pagado</small><b>${clp(tot.pag)}</b><em>documentos pagados</em></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Por pagar</small><b>${clp(tot.pp)}</b><em>documentos emitidos sin pago</em></div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
