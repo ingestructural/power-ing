@@ -109,13 +109,13 @@ def partes(msg):
             adj.append(fn)
             if (ct == 'application/pdf' or fn.lower().endswith('.pdf')) and len(pdfs) < MAX_PDF:
                 data = p.get_payload(decode=True) or b''
-                if len(data) < 8_000_000: pdfs.append(pdf_texto(data))
+                if len(data) < 8_000_000: pdfs.append((fn, pdf_texto(data)))
             continue
         if ct in ('text/plain', 'text/html'):
             raw = p.get_payload(decode=True) or b''
             t = txt(raw, p.get_content_charset())
             cuerpo.append(texto_html(t) if ct == 'text/html' else t)
-    return '\n'.join(cuerpo), adj, '\n'.join(pdfs)
+    return '\n'.join(cuerpo), adj, pdfs
 
 # ------------------------------------------------------------------ extracción de números
 SEP = r'[\s:#.\-–/]*(?i:N[°ºo.]?|NRO\.?|N[ÚU]MERO|NUM\.?)?[\s:#.\-–]*'
@@ -129,12 +129,29 @@ PATRONES = {
 FECHA = re.compile(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})')
 
 def extraer(texto):
-    """Primer número encontrado por tipo. HES/WE/HAS/OC se buscan en mayúsculas (evita «we», «has» del inglés)."""
+    """Primer número encontrado por tipo, con el trozo de texto donde aparece.
+    HES/WE/HAS/OC se buscan en mayúsculas (evita «we», «has» del inglés)."""
     out = {}
     for k, pats in PATRONES.items():
         for pat in pats:
             m = re.search(pat, texto)
-            if m: out[k] = m.group(1); break
+            if m:
+                a, b = max(0, m.start() - 70), min(len(texto), m.end() + 70)
+                ctx = re.sub(r'\s+', ' ', texto[a:b]).strip()
+                out[k] = (m.group(1), ('…' if a else '') + ctx + ('…' if b < len(texto) else ''))
+                break
+    return out
+
+DESC = re.compile(r'(?im)^[ \t]*(?:descripci[oó]n(?:\s+del?\s+(?:servicio|trabajo|proyecto))?|texto\s+breve|glosa|servicio|proyecto|obra|referencia|ref\.?|asunto\s+del\s+servicio)[ \t]*[:.\-][ \t]*(.{6,160})$')
+
+def descripciones(textos):
+    """Líneas tipo «Descripción: …», «Servicio: …», «Proyecto: …» del PDF o del correo: ayudan a reconocer el proyecto."""
+    out = []
+    for t in textos:
+        for m in DESC.finditer(t or ''):
+            d = re.sub(r'\s+', ' ', m.group(1)).strip(' .:-')
+            if len(d) >= 6 and d not in out: out.append(d)
+            if len(out) >= 4: return out
     return out
 
 def codigos_proyecto(texto, codigos):
@@ -170,12 +187,15 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     if coincide(de_dir, cfg.get('excluir') or []): return
     if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return
     asunto = dec(msg.get('Subject'))
-    cuerpo, adj, pdf = partes(msg)
+    cuerpo, adj, pdfs = partes(msg)
     # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
     cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
-    nums = {}
-    for t in (asunto, pdf, cuerpo_nuevo, ' '.join(adj)):
-        for k, v in extraer(t).items(): nums.setdefault(k, v)
+    nums, fuentes = {}, {}
+    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(adj))]
+    for donde, t in origenes:
+        for k, (v, ctx) in extraer(t).items():
+            if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
+    pdf = '\n'.join(t for _, t in pdfs)
     if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
     try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
     except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
@@ -185,7 +205,9 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
           'cuenta': est['cuenta'], 'carpeta': carpeta, 'recibido': rec,
           'de': (de_nom + ' <' + de_dir + '>') if de_nom else de_dir, 'asunto': asunto,
           'resumen': re.sub(r'\s+', ' ', cuerpo_nuevo).strip()[:400], 'adjuntos': adj[:10]}
-    it.update(nums)
+    it.update(nums); it['fuentes'] = fuentes
+    desc = descripciones([t for _, t in pdfs] + [cuerpo_nuevo])
+    if desc: it['descripcion'] = desc
     if cods: it['codigo'] = cods[0]
     items.append(it); est['nuevos'] += 1
 
@@ -278,14 +300,19 @@ def main():
         its, est = revisar(clave, cfg, vistos, proyectos, ahora)
         nuevos += its; estados[clave] = est
         print(f'[{clave}] revisados={est["revisados"]} con_numeros={est["nuevos"]} error={"sí" if est["error"] else "no"}')
-    agregados = 0
+    agregados = actualizadas = 0
     if nuevos:
         band = conf.get('bandeja') or {}
         items = list(band.get('items') or [])
         ids = {x.get('id') for x in items}
         for it in nuevos:
             if it['id'] not in ids: items.append(it); ids.add(it['id']); agregados += 1
-        if agregados: pw.put('config', 'bandeja', {**band, 'items': items, 'actualizado': ahora.isoformat()})
+            else:   # tarjeta creada antes de guardar el origen de cada número: se completa
+                for x in items:
+                    if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes'):
+                        x['fuentes'] = it['fuentes']; actualizadas += 1
+                        if it.get('descripcion'): x['descripcion'] = it['descripcion']
+        if agregados or actualizadas: pw.put('config', 'bandeja', {**band, 'items': items, 'actualizado': ahora.isoformat()})
     if len(vistos) > MAX_VISTOS:
         vistos = dict(sorted(vistos.items(), key=lambda kv: kv[1])[-MAX_VISTOS:])
     pw.put('config', 'correo_estado', {'ultima': ahora.isoformat(), 'agregados': agregados, 'cuentas': estados,

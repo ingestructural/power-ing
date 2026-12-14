@@ -825,6 +825,9 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-badge{display:inline-block;margin-left:5px;min-width:18px;padding:0 5px;border-radius:9px;background:#dc2626;color:#fff;font-size:.7rem;font-weight:700;line-height:18px;text-align:center}
 .bj-badge[hidden]{display:none !important}
 .bj-bar{align-items:center;gap:8px;flex-wrap:wrap}
+.bj-glosa{margin:2px 0 6px;font-weight:600;color:#1e3a8a;background:#eff6ff;border-left:3px solid #1d4ed8;padding:4px 8px}
+.bj-src{margin-top:8px;font-size:.82rem;background:#f8fafc;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+.bj-src ul{margin:4px 0 0;padding-left:18px}.bj-src q{color:#334155;font-style:italic}
 .co-panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;margin:0 0 10px}
 .co-panel summary{cursor:pointer}
 .co-cta{border-top:1px solid var(--line);padding:8px 0}
@@ -2009,6 +2012,17 @@ function bjProyectos(it) {   // proyectos candidatos: por código, OC, HES, HAS 
   const add = (p, por) => { if (p && !out.some(x => x.p.id === p.id)) out.push({p, por}); };
   if (it.codigo) S.proyectos.filter(p => String(p.codigo).toUpperCase() === String(it.codigo).toUpperCase()).forEach(p => add(p, 'código'));
   [['oc', 'OC'], ['has', 'HAS'], ['hes', 'HES'], ['we', 'WE']].forEach(([k, l]) => { const d = bjDig(it[k]); if (d.length >= 4) S.proyectos.filter(p => bjDig(p[k]) && (bjDig(p[k]) === d || bjDig(p[k]).includes(d) || d.includes(bjDig(p[k])))).forEach(p => add(p, l)); });
+  // por texto: empresa del remitente (dominio del correo) y palabras del nombre del proyecto en el asunto, la descripción o el PDF
+  const texto = bjNorm([it.asunto, it.resumen, ...(it.descripcion || []), ...Object.values(it.fuentes || {}).map(f => f.texto)].join(' '));
+  const dom = String(it.de || '').toLowerCase().replace(/.*@/, '').replace(/>.*/, '');
+  const VAC = new Set('PARA CON DEL LOS LAS POR UNA SOBRE ENTRE PLANTA PROYECTO OBRA OBRAS INGENIERIA ESTRUCTURAL ESTRUCTURA DISENO CALCULO MEMORIA PLANOS'.split(' '));
+  S.proyectos.filter(p => !['Pagado', 'Cancelado', 'No adjudicado'].includes(p.estado)).map(p => {
+    const emp = bjNorm(p.mandante).split(' ').filter(w => w.length >= 4);
+    const porEmp = emp.length && emp.some(w => dom.toUpperCase().includes(w));
+    const pal = [...new Set(bjNorm(projName(p)).split(' ').filter(w => w.length >= 4 && !VAC.has(w) && !/^\d+$/.test(w)))].filter(w => (' ' + texto + ' ').includes(' ' + w + ' '));
+    return {p, porEmp, pal, n: pal.length + (porEmp ? 1 : 0)};
+  }).filter(x => x.pal.length >= 2 || (x.porEmp && x.pal.length >= 1)).sort((a, b) => b.n - a.n).slice(0, 5)
+    .forEach(x => add(x.p, (x.porEmp ? 'empresa y ' : '') + 'nombre (' + x.pal.join(', ').toLowerCase() + ')'));
   return out;
 }
 function bjCambios(it, p) {   // lo que se modificaría en el proyecto
@@ -2125,11 +2139,14 @@ function vBandeja() {
     const datos = dl([['Cliente', it.cliente], ['RUT', it.rut ? rutFmt(it.rut) : ''], ['Proyecto', it.proyecto], ['Código', it.codigo], ['OC / OS / ODC', it.oc ? it.oc + (it.ocFecha ? ' · ' + fdate(it.ocFecha) : '') : ''], ['HES', it.hes ? it.hes + (it.hesFecha ? ' · ' + fdate(it.hesFecha) : '') : ''], ['HAS', it.has ? it.has + (it.hasFecha ? ' · ' + fdate(it.hasFecha) : '') : ''], ['WE', it.we ? it.we + (it.weFecha ? ' · ' + fdate(it.weFecha) : '') : ''],
       ['Monto', mUF != null ? uf(mUF) + ' UF' + (it.montoCLP ? ' (' + clp(+bjDig(it.montoCLP)) + ')' : '') + (it.montoNota ? ' · ' + it.montoNota : '') : ''], ['Documento', it.documento === 'B' ? 'Boleta' : it.documento === 'F' ? 'Factura' : ''],
       ['Contacto', it.contacto], ['Glosa sugerida', it.glosa], ['Adjuntos', (it.adjuntos || []).join(', ')]]);
+    const ETQ = {hes: 'HES', we: 'WE', has: 'HAS', oc: 'OC / ODC'};
+    const glosa = it.descripcion && it.descripcion.length ? `<p class="bj-glosa">📋 ${it.descripcion.map(d => esc(d)).join(' · ')}</p>` : '';
+    const origen = (it.fuentes ? `<div class="bj-src"><b>De dónde salió cada número</b><ul>${Object.entries(it.fuentes).map(([k, f]) => `<li><b>${ETQ[k] || k.toUpperCase()} ${esc(it[k] || '')}</b>, en ${esc(f.donde)}: <q>${esc(f.texto)}</q></li>`).join('')}</ul></div>` : '');
     return `<article class="bj-card ${it.hecho ? 'bj-done' : ''}" style="border-left-color:${t[1]}">
       <header><span class="pill" style="background:${t[1]};color:#fff">${t[0]}</span> <span class="small muted">${esc(fdate(it.recibido) || '')} · ${esc(it.de || '')}${it.cuenta ? ' · buzón ' + esc(it.cuenta) + (it.carpeta && it.carpeta !== 'INBOX' ? ' / ' + esc(it.carpeta) : '') : ''}</span></header>
-      <h4>${esc(it.asunto || '(sin asunto)')}</h4>
+      <h4>${esc(it.asunto || '(sin asunto)')}</h4>${glosa}
       ${it.resumen ? `<p class="bj-res">${esc(it.resumen)}</p>` : ''}
-      <div class="bj-grid"><div>${datos}</div><div>${cuerpo}</div></div>
+      <div class="bj-grid"><div>${datos}</div><div>${cuerpo}</div></div>${origen}
       <footer>${acc}${it.link ? ` <a class="btn ghost mini" href="${esc(it.link)}" target="_blank" rel="noopener">Ver correo</a>` : ''}${!it.hecho ? ` <button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : ` <button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</footer></article>`;
   };
   return `${coPanel()}<div class="bar bj-bar"><b>Bandeja de correo</b><span class="small muted">${bjPend()} pendiente${bjPend() === 1 ? '' : 's'} · ${all.length} en total</span>
