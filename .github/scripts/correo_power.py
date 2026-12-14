@@ -163,6 +163,9 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
             if email.utils.parsedate_to_datetime(msg.get('Date')) < d0: return
         except Exception: pass
     est['revisados'] += 1
+    # publicidad y boletines: los correos masivos traen List-Unsubscribe o Precedence bulk/list
+    if cfg.get('sinPublicidad', True) and (msg.get('List-Unsubscribe') or str(msg.get('Precedence') or '').lower() in ('bulk', 'list', 'junk')):
+        est['publicidad'] = est.get('publicidad', 0) + 1; return
     de_nom, de_dir = email.utils.parseaddr(dec(msg.get('From')))
     if coincide(de_dir, cfg.get('excluir') or []): return
     if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return

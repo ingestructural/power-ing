@@ -8,8 +8,6 @@ on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
-  push:   # solo para probar antes del merge; se quita al publicar
-    branches: [correo-imap-bandeja]
 permissions:
   contents: read
 concurrency: correo
