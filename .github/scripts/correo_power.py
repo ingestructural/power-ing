@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Lector de correo para POWER (ING Estructural).
+
+Entra por IMAP a los buzones configurados (claves en GitHub Secrets), busca números HES, WE, HAS y OC/ODC
+en el asunto, el cuerpo y los PDF adjuntos de los correos recientes, y deja propuestas en la Bandeja de POWER
+(documento config/bandeja en Supabase). No modifica proyectos: el usuario revisa y presiona «Aplicar cambios».
+
+Repositorio público: los registros (logs) solo muestran conteos, nunca asuntos, remitentes ni números.
+
+Secrets:  POWER_EMAIL, POWER_PASSWORD            (usuario de POWER: escribe con sus propios permisos)
+          IMAP_ING_HOST, IMAP_ING_USER, IMAP_ING_PASS, IMAP_ING_PORT (opcional, 993)
+          IMAP_VTR_HOST, IMAP_VTR_USER, IMAP_VTR_PASS, IMAP_VTR_PORT (opcional, 993)
+Con puerto 110 o 995 (o IMAP_*_PROTO=pop) se lee por POP3: solo Bandeja de entrada.
+Si la cuenta está como POP en Outlook: dejar activado «Dejar una copia de los mensajes en el servidor», si no el lector no los ve.
+Configuración editable en POWER (Parámetros → Lectura de correo): config/correo
+Estado de la última revisión (lo muestra la Bandeja): config/correo_estado
+"""
+import datetime as dt
+import email
+import email.header
+import email.utils
+import hashlib
+import html
+import imaplib
+import poplib
+import io
+import json
+import os
+import re
+import ssl
+import sys
+import urllib.request
+from zoneinfo import ZoneInfo
+
+CL = ZoneInfo('America/Santiago')
+SB_URL = os.environ.get('SB_URL', '').rstrip('/')
+SB_KEY = os.environ.get('SB_KEY', '')
+CUENTAS = {'ing': 'jgaguilera@ingestructural.cl', 'vtr': 'jgaguilera@vtr.net'}
+DEF_CFG = {
+    'dias': 30,                 # días hacia atrás en cada revisión
+    'cuentas': {k: {'activa': True, 'carpetas': ['INBOX']} for k in CUENTAS},
+    'remitentes': [],           # dominios o direcciones; vacío = todos
+    'excluir': [],              # dominios o direcciones que nunca se leen
+}
+MAX_POR_CARPETA = 2000          # correos por carpeta y revisión (los más recientes); los ya leídos se saltan
+MAX_PDF = 4                     # PDF leídos por correo
+MAX_VISTOS = 5000
+
+# ------------------------------------------------------------------ Supabase (REST con la sesión del usuario)
+def http(method, url, body=None, headers=None):
+    h = {'apikey': SB_KEY, 'Content-Type': 'application/json'}
+    h.update(headers or {})
+    req = urllib.request.Request(url, method=method, headers=h, data=json.dumps(body).encode() if body is not None else None)
+    with urllib.request.urlopen(req, timeout=60) as r:
+        t = r.read().decode()
+        return json.loads(t) if t else None
+
+class Power:
+    def __init__(self, mail, pw):
+        j = http('POST', f'{SB_URL}/auth/v1/token?grant_type=password', {'email': mail, 'password': pw})
+        self.tok, self.uid = j['access_token'], j['user']['id']
+    def _h(self, extra=None):
+        h = {'Authorization': 'Bearer ' + self.tok}; h.update(extra or {}); return h
+    def get(self, col, id_=None):
+        q = f'{SB_URL}/rest/v1/docs?select=id,data&col=eq.{col}' + (f'&id=eq.{id_}' if id_ else '')
+        rows = http('GET', q, headers=self._h())
+        return {r['id']: r['data'] for r in rows}
+    def put(self, col, id_, data):
+        http('POST', f'{SB_URL}/rest/v1/docs?on_conflict=owner,col,id',
+             [{'owner': self.uid, 'col': col, 'id': id_, 'data': data, 'updated_at': dt.datetime.utcnow().isoformat() + 'Z'}],
+             headers=self._h({'Prefer': 'resolution=merge-duplicates,return=minimal'}))
+
+# ------------------------------------------------------------------ lectura de correos
+def txt(b, cs):
+    """Decodifica bytes con el juego de caracteres del correo; si es desconocido (p. ej. «cp-850»), prueba variantes y latin-1."""
+    for c in (cs, (cs or '').replace('-', ''), 'utf-8'):
+        if not c: continue
+        try: return b.decode(c, 'replace')
+        except LookupError: pass
+    return b.decode('latin-1', 'replace')
+
+def dec(s):
+    if not s: return ''
+    out = []
+    for t, cs in email.header.decode_header(s):
+        out.append(txt(t, cs) if isinstance(t, bytes) else t)
+    return ''.join(out).strip()
+
+def texto_html(h):
+    h = re.sub(r'(?is)<(script|style).*?</\1>', ' ', h)
+    h = re.sub(r'(?i)<br\s*/?>|</(p|div|tr|li|h\d)>', '\n', h)
+    h = re.sub(r'(?i)</t[dh]>', ' \t ', h)
+    return html.unescape(re.sub(r'<[^>]+>', ' ', h))
+
+def pdf_texto(data):
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(io.BytesIO(data))
+        return '\n'.join((p.extract_text() or '') for p in r.pages[:6])
+    except Exception:
+        return ''
+
+def partes(msg):
+    cuerpo, adj, pdfs = [], [], []
+    for p in msg.walk():
+        if p.is_multipart(): continue
+        ct = p.get_content_type(); fn = dec(p.get_filename() or '')
+        if fn:
+            adj.append(fn)
+            if (ct == 'application/pdf' or fn.lower().endswith('.pdf')) and len(pdfs) < MAX_PDF:
+                data = p.get_payload(decode=True) or b''
+                if len(data) < 8_000_000: pdfs.append((fn, pdf_texto(data)))
+            continue
+        if ct in ('text/plain', 'text/html'):
+            raw = p.get_payload(decode=True) or b''
+            t = txt(raw, p.get_content_charset())
+            cuerpo.append(texto_html(t) if ct == 'text/html' else t)
+    return '\n'.join(cuerpo), adj, pdfs
+
+# ------------------------------------------------------------------ extracción de números
+SEP = r'[\s:#.\-–/]*(?i:N[°ºo.]?|NRO\.?|N[ÚU]MERO|NUM\.?)?[\s:#.\-–]*'
+NUM = r'(\d{6,12})'
+PATRONES = {
+    'hes': [r'\bHES\b' + SEP + NUM, r'(?i:hoja\s+de\s+entrada(?:\s+de\s+servicios?)?)' + SEP + NUM],
+    'we':  [r'\bWE\b' + SEP + NUM],
+    'has': [r'\bHAS\b' + SEP + NUM],
+    'oc':  [r'\b(?:OC|ODC|O\.C\.|OS|PO)\b' + SEP + NUM, r'(?i:orden\s+de\s+(?:compra|servicios?))' + SEP + NUM, r'(?i:purchase\s+order)' + SEP + NUM],
+}
+FECHA = re.compile(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})')
+
+def extraer(texto):
+    """Primer número encontrado por tipo, con el trozo de texto donde aparece.
+    HES/WE/HAS/OC se buscan en mayúsculas (evita «we», «has» del inglés)."""
+    out = {}
+    for k, pats in PATRONES.items():
+        for pat in pats:
+            m = re.search(pat, texto)
+            if m:
+                a, b = max(0, m.start() - 70), min(len(texto), m.end() + 70)
+                ctx = re.sub(r'\s+', ' ', texto[a:b]).strip()
+                out[k] = (m.group(1), ('…' if a else '') + ctx + ('…' if b < len(texto) else ''))
+                break
+    return out
+
+DESC = re.compile(r'(?im)^[ \t]*(?:descripci[oó]n(?:\s+del?\s+(?:servicio|trabajo|proyecto))?|texto\s+breve|glosa|servicio|proyecto|obra|referencia|ref\.?|asunto\s+del\s+servicio)[ \t]*[:.\-][ \t]*(.{6,160})$')
+
+def descripciones(textos):
+    """Líneas tipo «Descripción: …», «Servicio: …», «Proyecto: …» del PDF o del correo: ayudan a reconocer el proyecto."""
+    out = []
+    for t in textos:
+        for m in DESC.finditer(t or ''):
+            d = re.sub(r'\s+', ' ', m.group(1)).strip(' .:-')
+            if len(d) >= 6 and d not in out: out.append(d)
+            if len(out) >= 4: return out
+    return out
+
+def codigos_proyecto(texto, codigos):
+    up = texto.upper()
+    return [c for c in codigos if c and len(c) >= 6 and c.upper() in up]
+
+def coincide(direccion, lista):
+    d = (direccion or '').lower()
+    return any(x and (d == x.lower() or d.endswith('@' + x.lower().lstrip('@')) or d.endswith('.' + x.lower().lstrip('@'))) for x in lista)
+
+# ------------------------------------------------------------------ revisión de una cuenta
+def carpetas_de(M):
+    out = []
+    typ, data = M.list()
+    for raw in data or []:
+        s = raw.decode(errors='replace') if isinstance(raw, bytes) else str(raw)
+        if '\\Noselect' in s: continue
+        m = re.search(r'"([^"]*)"\s*$|(\S+)\s*$', s)
+        if m: out.append((m.group(1) or m.group(2)))
+    return out
+
+def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
+    msg = email.message_from_bytes(raw)
+    if d0:   # POP no filtra por fecha: se descartan aquí los correos más antiguos que el período
+        try:
+            if email.utils.parsedate_to_datetime(msg.get('Date')) < d0: return
+        except Exception: pass
+    est['revisados'] += 1
+    # publicidad y boletines: los correos masivos traen List-Unsubscribe o Precedence bulk/list
+    if cfg.get('sinPublicidad', True) and (msg.get('List-Unsubscribe') or str(msg.get('Precedence') or '').lower() in ('bulk', 'list', 'junk')):
+        est['publicidad'] = est.get('publicidad', 0) + 1; return
+    de_nom, de_dir = email.utils.parseaddr(dec(msg.get('From')))
+    if coincide(de_dir, cfg.get('excluir') or []): return
+    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return
+    asunto = dec(msg.get('Subject'))
+    cuerpo, adj, pdfs = partes(msg)
+    # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
+    cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
+    nums, fuentes = {}, {}
+    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(adj))]
+    for donde, t in origenes:
+        for k, (v, ctx) in extraer(t).items():
+            if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
+    pdf = '\n'.join(t for _, t in pdfs)
+    if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
+    try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
+    except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
+    mid = (msg.get('Message-ID') or vid).strip()
+    cods = codigos_proyecto('\n'.join([asunto, cuerpo_nuevo, pdf]), proyectos)
+    it = {'id': 'm' + hashlib.sha1(mid.encode()).hexdigest()[:14], 'tipo': 'actualizar', 'origen': 'correo',
+          'cuenta': est['cuenta'], 'carpeta': carpeta, 'recibido': rec,
+          'de': (de_nom + ' <' + de_dir + '>') if de_nom else de_dir, 'asunto': asunto,
+          'resumen': re.sub(r'\s+', ' ', cuerpo_nuevo).strip()[:400], 'adjuntos': adj[:10]}
+    it.update(nums); it['fuentes'] = fuentes
+    desc = descripciones([t for _, t in pdfs] + [cuerpo_nuevo])
+    if desc: it['descripcion'] = desc
+    if cods: it['codigo'] = cods[0]
+    items.append(it); est['nuevos'] += 1
+
+
+def revisar_pop(clave, host, port, user, pw, cfg, vistos, proyectos, ahora, est):
+    """POP3 (p. ej. mail.vtr.net:110): solo Bandeja de entrada. Requiere «Dejar una copia de los mensajes en el servidor» en Outlook."""
+    items = []
+    try:
+        P = poplib.POP3_SSL(host, port, context=ssl.create_default_context(), timeout=60) if port == 995 else poplib.POP3(host, port, timeout=60)
+        if port != 995:
+            try: P.stls(context=ssl.create_default_context())
+            except Exception: pass   # el servidor no ofrece cifrado
+        P.user(user); P.pass_(pw)
+    except Exception as e:
+        est['error'] = 'No se pudo entrar al buzón (POP): ' + type(e).__name__; return items
+    try:
+        est['carpetas'] = ['INBOX']
+        d0 = ahora - dt.timedelta(days=int(cfg.get('dias') or 30))
+        lst = [l.decode(errors='replace').split() for l in P.uidl()[1]]
+        for num, uid in reversed(lst[-MAX_POR_CARPETA:]):
+            vid = f'{clave}:INBOX:{uid}'
+            if vid in vistos: continue
+            vistos[vid] = ahora.strftime('%Y-%m-%d')
+            raw = b'\r\n'.join(P.retr(int(num))[1])   # RETR no borra: el borrado solo ocurre con DELE
+            try: procesar(raw, 'INBOX', vid, cfg, proyectos, ahora, est, items, d0)
+            except Exception as e: est['omitidos'] = est.get('omitidos', 0) + 1; print('correo omitido:', type(e).__name__)
+    finally:
+        try: P.quit()
+        except Exception: pass
+    return items
+
+def revisar(clave, cfg, vistos, proyectos, ahora):
+    host = os.environ.get(f'IMAP_{clave.upper()}_HOST'); user = os.environ.get(f'IMAP_{clave.upper()}_USER'); pw = os.environ.get(f'IMAP_{clave.upper()}_PASS')
+    est = {'cuenta': user or CUENTAS[clave], 'revisados': 0, 'nuevos': 0, 'carpetas': [], 'error': ''}
+    if not (host and user and pw):
+        est['error'] = 'Faltan las claves de esta cuenta en GitHub (Secrets).'; return [], est
+    port = int(os.environ.get(f'IMAP_{clave.upper()}_PORT') or 993)
+    if port in (110, 995) or (os.environ.get(f'IMAP_{clave.upper()}_PROTO') or '').lower() == 'pop':
+        return revisar_pop(clave, host, port, user, pw, cfg, vistos, proyectos, ahora, est), est
+    items = []
+    try:
+        M = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=60) if port == 993 else imaplib.IMAP4(host, port, timeout=60)
+        if port != 993:
+            try: M.starttls(ssl_context=ssl.create_default_context())
+            except Exception: pass
+        M.login(user, pw)
+    except Exception as e:
+        est['error'] = 'No se pudo entrar al buzón: ' + type(e).__name__ + (' (usuario o clave)' if 'auth' in str(e).lower() or 'login' in str(e).lower() else '')
+        return [], est
+    try:
+        est['carpetas'] = carpetas_de(M)
+        d0 = ahora - dt.timedelta(days=int(cfg.get('dias') or 30))
+        desde = f"{d0.day:02d}-{'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[d0.month - 1]}-{d0.year}"   # formato IMAP, sin depender del idioma
+        cc = (cfg.get('cuentas') or {}).get(clave) or {}
+        for carpeta in (cc.get('carpetas') or ['INBOX']):
+            nom = '"' + carpeta.replace('"', '\\"') + '"'
+            typ, _ = M.select(nom, readonly=True)          # solo lectura: no marca los correos como leídos
+            if typ != 'OK': est['error'] = (est['error'] + ' ' if est['error'] else '') + f'Carpeta no encontrada: {carpeta}.'; continue
+            typ, data = M.uid('SEARCH', None, 'SINCE', desde)
+            uids = (data[0] or b'').split()[-MAX_POR_CARPETA:]
+            for u in reversed(uids):
+                vid = f'{clave}:{carpeta}:{u.decode()}'
+                if vid in vistos: continue
+                typ, md = M.uid('FETCH', u, '(BODY.PEEK[])')
+                raw = next((x[1] for x in md if isinstance(x, tuple)), None)
+                vistos[vid] = ahora.strftime('%Y-%m-%d')
+                if not raw: continue
+                try: procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items)
+                except Exception as e: est['omitidos'] = est.get('omitidos', 0) + 1; print('correo omitido:', type(e).__name__)
+    finally:
+        try: M.logout()
+        except Exception: pass
+    return items, est
+
+def main():
+    ahora = dt.datetime.now(dt.timezone.utc)
+    if not (os.environ.get('POWER_EMAIL') and os.environ.get('POWER_PASSWORD')):
+        sys.exit('Faltan los secretos POWER_EMAIL y POWER_PASSWORD (Settings → Secrets and variables → Actions).')
+    try: pw = Power(os.environ['POWER_EMAIL'], os.environ['POWER_PASSWORD'])
+    except Exception as e: sys.exit('No se pudo entrar a POWER con POWER_EMAIL / POWER_PASSWORD: ' + type(e).__name__)
+    conf = pw.get('config')
+    cfg = {**DEF_CFG, **(conf.get('correo') or {})}
+    estado_prev = conf.get('correo_estado') or {}
+    vistos = dict(estado_prev.get('vistos') or {})
+    if cfg.get('_reiniciar') != estado_prev.get('reinicio'): vistos = {}   # «Volver a revisar todo» desde POWER
+    proyectos = [p.get('codigo') for p in pw.get('proyectos').values() if isinstance(p, dict)]
+    nuevos, estados = [], {}
+    for clave in CUENTAS:
+        if not ((cfg.get('cuentas') or {}).get(clave) or {}).get('activa', True): estados[clave] = {'cuenta': CUENTAS[clave], 'inactiva': True}; continue
+        its, est = revisar(clave, cfg, vistos, proyectos, ahora)
+        nuevos += its; estados[clave] = est
+        print(f'[{clave}] revisados={est["revisados"]} con_numeros={est["nuevos"]} error={"sí" if est["error"] else "no"}')
+    agregados = actualizadas = 0
+    if nuevos:
+        band = conf.get('bandeja') or {}
+        items = list(band.get('items') or [])
+        ids = {x.get('id') for x in items}
+        for it in nuevos:
+            if it['id'] not in ids: items.append(it); ids.add(it['id']); agregados += 1
+            else:   # tarjeta creada antes de guardar el origen de cada número: se completa
+                for x in items:
+                    if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes'):
+                        x['fuentes'] = it['fuentes']; actualizadas += 1
+                        if it.get('descripcion'): x['descripcion'] = it['descripcion']
+        if agregados or actualizadas: pw.put('config', 'bandeja', {**band, 'items': items, 'actualizado': ahora.isoformat()})
+    if len(vistos) > MAX_VISTOS:
+        vistos = dict(sorted(vistos.items(), key=lambda kv: kv[1])[-MAX_VISTOS:])
+    pw.put('config', 'correo_estado', {'ultima': ahora.isoformat(), 'agregados': agregados, 'cuentas': estados,
+                                        'vistos': vistos, 'reinicio': cfg.get('_reiniciar')})
+    print(f'agregados a la bandeja: {agregados}')
+    if all(e.get('error') for e in estados.values() if not e.get('inactiva')) and estados: sys.exit(1)
+
+if __name__ == '__main__':
+    main()
