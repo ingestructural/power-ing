@@ -829,7 +829,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-bar{align-items:center;gap:8px;flex-wrap:wrap}
 .bj-verpdf{display:inline-flex;align-items:center;gap:8px;margin:0 6px;padding:8px 14px;border:2px solid #b91c1c;border-radius:6px;background:#fff5f5;color:#991b1b;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;vertical-align:middle}.bj-verpdf:hover{background:#fee2e2}.bj-verpdf-i{background:#b91c1c;color:#fff;font-size:.7rem;padding:2px 5px;border-radius:3px;letter-spacing:.04em}.bj-verpdf-n{font-weight:400;font-size:.8rem;color:#7f1d1d;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bj-pdf{width:min(1100px,96vw);max-width:none;display:flex;flex-direction:column}
-.bj-pdf-h{display:flex;gap:6px;align-items:center;margin-bottom:6px}.bj-pdf-h .grow{flex:1}
+.bj-pdf-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.bj-pdf-x{padding:9px 16px;border:0;border-radius:6px;background:#1d4ed8;color:#fff;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;white-space:nowrap}.bj-pdf-x:hover{background:#1e40af}.bj-pdf-h .grow{flex:1}
 .bj-pdf-b{flex:1;min-height:0}.bj-pdf-b iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:4px}
 .bj-glosa{margin:2px 0 6px;font-weight:600;color:#1e3a8a;background:#eff6ff;border-left:3px solid #1d4ed8;padding:4px 8px}
 .bj-src{margin-top:8px;font-size:.82rem;background:#f8fafc;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
@@ -2182,8 +2182,8 @@ function vBandeja() {
     <p class="note">Nada se guarda en POWER hasta que presionas <b>Aplicar cambios</b> o guardas el proyecto. Los datos vienen leídos de correos y PDF: revísalos antes de aceptar.</p>`;
 }
 async function bjVerPdf(f) {   // vista previa del PDF adjunto del correo (se trae desde la nube solo al abrirlo)
-  $('#overlayRoot').innerHTML = `<div class="overlay" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><b>${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a><button class="btn ghost mini" id="bjPdfX">Cerrar</button></div><div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
-  let url = null; const cerrar = () => { if (url) URL.revokeObjectURL(url); closeEditor(); };
+  $('#overlayRoot').innerHTML = `<div class="overlay" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><button class="bj-pdf-x" id="bjPdfX" title="Cerrar la vista previa y volver a la bandeja (tecla Esc)">← Volver a la bandeja</button><b>${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a></div><div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
+  let url = null; const esc_ = e => { if (e.key === 'Escape') cerrar(); }; const cerrar = () => { document.removeEventListener('keydown', esc_); if (url) URL.revokeObjectURL(url); closeEditor(); }; document.addEventListener('keydown', esc_);
   $('#bjPdfX').onclick = cerrar; $('#bjPdfOv').onclick = e => { if (e.target.id === 'bjPdfOv') cerrar(); };
   try {
     if (!db || !db.getDoc) throw new Error('Disponible solo con la base en la nube');
