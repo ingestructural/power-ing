@@ -71,11 +71,19 @@ class Power:
              headers=self._h({'Prefer': 'resolution=merge-duplicates,return=minimal'}))
 
 # ------------------------------------------------------------------ lectura de correos
+def txt(b, cs):
+    """Decodifica bytes con el juego de caracteres del correo; si es desconocido (p. ej. «cp-850»), prueba variantes y latin-1."""
+    for c in (cs, (cs or '').replace('-', ''), 'utf-8'):
+        if not c: continue
+        try: return b.decode(c, 'replace')
+        except LookupError: pass
+    return b.decode('latin-1', 'replace')
+
 def dec(s):
     if not s: return ''
     out = []
-    for txt, cs in email.header.decode_header(s):
-        out.append(txt.decode(cs or 'utf-8', 'replace') if isinstance(txt, bytes) else txt)
+    for t, cs in email.header.decode_header(s):
+        out.append(txt(t, cs) if isinstance(t, bytes) else t)
     return ''.join(out).strip()
 
 def texto_html(h):
@@ -105,7 +113,7 @@ def partes(msg):
             continue
         if ct in ('text/plain', 'text/html'):
             raw = p.get_payload(decode=True) or b''
-            t = raw.decode(p.get_content_charset() or 'utf-8', 'replace')
+            t = txt(raw, p.get_content_charset())
             cuerpo.append(texto_html(t) if ct == 'text/html' else t)
     return '\n'.join(cuerpo), adj, '\n'.join(pdfs)
 
@@ -199,7 +207,8 @@ def revisar_pop(clave, host, port, user, pw, cfg, vistos, proyectos, ahora, est)
             if vid in vistos: continue
             vistos[vid] = ahora.strftime('%Y-%m-%d')
             raw = b'\r\n'.join(P.retr(int(num))[1])   # RETR no borra: el borrado solo ocurre con DELE
-            procesar(raw, 'INBOX', vid, cfg, proyectos, ahora, est, items, d0)
+            try: procesar(raw, 'INBOX', vid, cfg, proyectos, ahora, est, items, d0)
+            except Exception as e: est['omitidos'] = est.get('omitidos', 0) + 1; print('correo omitido:', type(e).__name__)
     finally:
         try: P.quit()
         except Exception: pass
@@ -241,7 +250,8 @@ def revisar(clave, cfg, vistos, proyectos, ahora):
                 raw = next((x[1] for x in md if isinstance(x, tuple)), None)
                 vistos[vid] = ahora.strftime('%Y-%m-%d')
                 if not raw: continue
-                procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items)
+                try: procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items)
+                except Exception as e: est['omitidos'] = est.get('omitidos', 0) + 1; print('correo omitido:', type(e).__name__)
     finally:
         try: M.logout()
         except Exception: pass
