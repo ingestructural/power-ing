@@ -827,6 +827,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-badge{display:inline-block;margin-left:5px;min-width:18px;padding:0 5px;border-radius:9px;background:#dc2626;color:#fff;font-size:.7rem;font-weight:700;line-height:18px;text-align:center}
 .bj-badge[hidden]{display:none !important}
 .bj-bar{align-items:center;gap:8px;flex-wrap:wrap}
+.bj-vercot{display:inline-flex;align-items:center;gap:8px;margin:0 6px;padding:8px 14px;border:2px solid #1d4ed8;border-radius:6px;background:#eff6ff;color:#1e3a8a;font-weight:700;font-size:.95rem;text-decoration:none;vertical-align:middle}.bj-vercot:hover{background:#dbeafe}.bj-vercot-i{background:#1d4ed8;color:#fff;font-size:.7rem;padding:2px 5px;border-radius:3px;letter-spacing:.04em}
 .bj-verpdf{display:inline-flex;align-items:center;gap:8px;margin:0 6px;padding:8px 14px;border:2px solid #b91c1c;border-radius:6px;background:#fff5f5;color:#991b1b;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;vertical-align:middle}.bj-verpdf:hover{background:#fee2e2}.bj-verpdf-i{background:#b91c1c;color:#fff;font-size:.7rem;padding:2px 5px;border-radius:3px;letter-spacing:.04em}.bj-verpdf-n{font-weight:400;font-size:.8rem;color:#7f1d1d;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bj-pdf{width:min(1100px,96vw);max-width:none;display:flex;flex-direction:column}
 .bj-pdf-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.bj-pdf-x{padding:9px 16px;border:0;border-radius:6px;background:#1d4ed8;color:#fff;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;white-space:nowrap}.bj-pdf-x:hover{background:#1e40af}.bj-pdf-h .grow{flex:1}
@@ -2176,6 +2177,7 @@ function vBandeja() {
   const list = all.filter(i => ver === 'todos' ? true : !i.hecho);
   const dl = (rows) => `<dl class="bj-dl">${rows.filter(r => r[1] != null && r[1] !== '').map(r => `<dt>${r[0]}</dt><dd>${r[2] ? r[1] : esc(r[1])}</dd>`).join('')}</dl>`;
   const pdfBtn = it => (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver documento</button>`).join('');
+  const cotBtn = p => p ? cotDe(p).slice(-2).reverse().map(c => `<a class="bj-vercot" href="${COT_URL}#abrir=${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="Abre la cotización en el Cotizador"><span class="bj-vercot-i">COT</span> Ver cotización${c.numero ? ' ' + esc(c.numero) : ''}</a>`).join('') : '';
   const cardMini = (it, t) => {
     const cand = bjProyectos(it); const sel = it._pid || (cand[0] && cand[0].p.id) || '';
     const p = S.proyectos.find(x => x.id === sel), plan = p ? bjPlan([it], p) : null;
@@ -2188,7 +2190,7 @@ function vBandeja() {
       ${clave ? `<div class="bjm-clave">${esc(clave)}</div>` : ''}
       <div class="bjm-nums">${nums}</div>
       <div class="bjm-pie"><label class="bjm-sel">Proyecto <select data-bjp="${esc(it.id)}"><option value="">${cand.length ? 'Elegir…' : 'Sin coincidencia — elegir…'}</option>${opts}</select></label>
-        ${acc}${pdfBtn(it)}${!it.hecho ? `<button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : `<button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</div></article>`;
+        ${acc}${pdfBtn(it)}${cotBtn(p)}${!it.hecho ? `<button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : `<button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</div></article>`;
   };
   const cardGrupo = (G, t) => {   // varios correos de la misma OC (Arauco: una HES y una WE por posición)
     const it = G[0], cand = bjProyectos(it), sel = it._pid || (cand[0] && cand[0].p.id) || '';
@@ -2200,7 +2202,7 @@ function vBandeja() {
       <div class="bjm-nums"><span class="bjm-n"><small>OC</small>${esc(it.oc)}</span><span class="bjm-tag">${G.length} posiciones</span></div>
       <table class="bjm-pos"><tr><th>HES</th><th>WE</th><th>Palabra clave</th><th>Recibido</th><th></th><th></th></tr>${G.map(g => `<tr><td class="n">${esc(g.hes || '—')}</td><td class="n">${esc(g.we || '—')}</td><td>${esc(bjClave(g))}</td><td>${esc(fdate(g.recibido) || '')}</td><td>${pdfBtn(g).replace(/ Ver documento/g, ' Ver')}</td><td>${p ? (posTiene(ya, g) ? '<span class="muted small">ya en Power</span>' : '<b class="ok-t small">nueva</b>') : ''}</td></tr>`).join('')}</table>
       <div class="bjm-pie"><label class="bjm-sel">Proyecto <select data-bjp="${esc(it.id)}"><option value="">${cand.length ? 'Elegir…' : 'Sin coincidencia — elegir…'}</option>${opts}</select></label>
-        <button class="btn" data-bja="aplicar" data-id="${esc(it.id)}" data-grupo="${esc(bjDig(it.oc))}" ${plan && plan.n ? '' : 'disabled'}>Aplicar${plan && plan.n ? ' (' + plan.txt + ')' : ''}</button>
+        <button class="btn" data-bja="aplicar" data-id="${esc(it.id)}" data-grupo="${esc(bjDig(it.oc))}" ${plan && plan.n ? '' : 'disabled'}>Aplicar${plan && plan.n ? ' (' + plan.txt + ')' : ''}</button>${cotBtn(p)}
         <button class="btn ghost mini" data-bja="descartarG" data-grupo="${esc(bjDig(it.oc))}">Descartar</button></div></article>`;
   };
   const card = it => {
