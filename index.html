@@ -161,7 +161,8 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
       <h2>POWER</h2><p class="pwl-sub">Administración ING Estructural — ingrese con su cuenta</p>
       <form id="pwlForm"><label>Correo<input id="pwlMail" type="email" autocomplete="username" required value="${(sess && sess.user && sess.user.email) || (LS.get('pw_mail') || '')}"></label>
       <label>Contraseña<input id="pwlPass" type="password" autocomplete="current-password" required></label>
-      <button class="btn" type="submit" id="pwlGo">Entrar</button><div class="pwl-err" id="pwlErr">${msg || ''}</div></form></div>`;
+      <button class="btn" type="submit" id="pwlGo">Entrar</button><div class="pwl-err" id="pwlErr">${msg || ''}</div>
+      <button class="btn ghost" type="button" id="pwlOlv" style="font-size:.85rem">¿Olvidó su contraseña?</button></form></div>`;
     ov.hidden = false;
     ov.querySelector('#pwlForm').onsubmit = async e => { e.preventDefault(); const b = ov.querySelector('#pwlGo'), er = ov.querySelector('#pwlErr');
       b.disabled = true; er.textContent = 'Ingresando…';
@@ -170,7 +171,41 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
         LS.set('pw_owner', sess.user.id);
         ov.hidden = true; if (loginResolve) { loginResolve(); loginResolve = null; } await sync(); Object.keys(listeners).forEach(emit); }
       catch (err) { er.textContent = /invalid/i.test(err.message) ? 'Correo o contraseña incorrectos.' : !navigator.onLine ? 'Sin conexión: para ingresar la primera vez necesita internet.' : 'No se pudo ingresar: ' + err.message; b.disabled = false; } };
+    ov.querySelector('#pwlOlv').onclick = async () => { const er = ov.querySelector('#pwlErr'), mail = ov.querySelector('#pwlMail').value.trim();
+      if (!mail) { er.textContent = 'Escriba su correo y vuelva a tocar «¿Olvidó su contraseña?».'; return; }
+      er.textContent = 'Enviando correo…';
+      try { const r = await fetch(`${CFG.url}/auth/v1/recover?redirect_to=${encodeURIComponent(location.origin + location.pathname)}`, {method: 'POST', headers: hdr(false), body: JSON.stringify({email: mail})});
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error_description || j.msg || j.message || ('Error ' + r.status)); }
+        er.textContent = 'Le enviamos un correo a ' + mail + ' con un enlace para crear una nueva contraseña. Ábralo en este mismo equipo.'; }
+      catch (err) { er.textContent = 'No se pudo enviar el correo: ' + err.message; } };
     setTimeout(() => { const p = ov.querySelector(sess ? '#pwlPass' : '#pwlMail'); p && p.focus(); }, 50);
+  }
+  /* enlace del correo de recuperación: llega con #access_token=…&type=recovery → pedir la nueva contraseña */
+  function recoveryFromHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('type') !== 'recovery' || !h.get('access_token')) return null;
+    history.replaceState(null, '', location.pathname + location.search);
+    let email = null; try { email = JSON.parse(atob(h.get('access_token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email; } catch (e) {}
+    sess = {access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: Number(h.get('expires_at')) || (Date.now()/1000 + (Number(h.get('expires_in')) || 3600)), user: {id: null, email}};
+    return new Promise(res => {
+      let ov = document.getElementById('pwLogin');
+      if (!ov) { ov = document.createElement('div'); ov.id = 'pwLogin'; document.body.appendChild(ov); }
+      ov.innerHTML = `<div class="pwl-box"><h2>POWER</h2><p class="pwl-sub">Cree su nueva contraseña${email ? ' para ' + email : ''}</p>
+        <form id="pwrForm"><label>Nueva contraseña<input id="pwrP1" type="password" autocomplete="new-password" minlength="6" required></label>
+        <label>Repita la contraseña<input id="pwrP2" type="password" autocomplete="new-password" minlength="6" required></label>
+        <button class="btn" type="submit" id="pwrGo">Guardar y entrar</button><div class="pwl-err" id="pwrErr"></div></form></div>`;
+      ov.hidden = false;
+      ov.querySelector('#pwrForm').onsubmit = async e => { e.preventDefault(); const er = ov.querySelector('#pwrErr'), p1 = ov.querySelector('#pwrP1').value;
+        if (p1 !== ov.querySelector('#pwrP2').value) { er.textContent = 'Las contraseñas no coinciden.'; return; }
+        er.textContent = 'Guardando…';
+        try { const r = await fetch(`${CFG.url}/auth/v1/user`, {method: 'PUT', headers: hdr(true), body: JSON.stringify({password: p1})});
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Error ' + r.status));
+          sess.user = {id: j.id, email: j.email}; LS.set(K_SESS, sess); LS.set('pw_mail', j.email);
+          const firstUser = LS.get('pw_owner'); if (firstUser && firstUser !== j.id) { cache = {}; queue = []; LS.set(K_CACHE, cache); LS.set(K_Q, queue); }
+          LS.set('pw_owner', j.id); ov.hidden = true; res(); }
+        catch (err) { er.textContent = 'No se pudo cambiar la contraseña: ' + err.message + '. Pida un nuevo correo desde «¿Olvidó su contraseña?».'; } };
+    });
   }
   function logout() { if (queue.length && !confirm('Hay ' + queue.length + ' cambio(s) sin enviar a la nube. ¿Salir igual? Se perderán.')) return;
     sess = null; LS.set(K_SESS, null); cache = {}; queue = []; LS.set(K_CACHE, cache); LS.set(K_Q, queue); location.reload(); }
@@ -181,7 +216,9 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
       const hoy = document.getElementById('hoyBox');
       if (hoy && !document.getElementById('pwSync')) { const s = document.createElement('span'); s.id = 'pwSync'; s.className = 'pwsync ok'; hoy.appendChild(s);
         const o = document.createElement('button'); o.className = 'pwout'; o.textContent = 'Salir'; o.title = 'Cerrar sesión en este dispositivo'; o.onclick = logout; hoy.appendChild(o); }
-      if (!sess) { await new Promise(res => { loginResolve = res; showLogin(); }); }
+      const rec = recoveryFromHash();
+      if (rec) { await rec; setTimeout(() => sync(), 0); }
+      else if (!sess) { await new Promise(res => { loginResolve = res; showLogin(); }); }
       else { setTimeout(() => sync(), 0); }
       setStatus(navigator.onLine ? 'ok' : 'offline');
       clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 20000);
