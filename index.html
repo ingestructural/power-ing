@@ -831,6 +831,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-pdf{width:min(1100px,96vw);max-width:none;display:flex;flex-direction:column}
 .bj-pdf-h{display:flex;gap:6px;align-items:center;margin-bottom:6px}.bj-pdf-h .grow{flex:1}
 .bj-pdf-b{flex:1;min-height:0}.bj-pdf-b iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:4px}
+.bjm{padding:12px 16px}.bjm-top{display:flex;align-items:baseline;gap:12px}.bjm-emp{font-size:1.15rem;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:.02em}.bjm-clave{margin:4px 0 8px;font-size:1.05rem;font-weight:600;color:#1e3a8a}.bjm-nums{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.bjm-n{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:5px;background:#f8fafc;font-family:var(--ff-m);font-size:.95rem;font-weight:700}.bjm-n small{font-family:inherit;font-size:.7rem;color:#64748b;font-weight:700}.bjm-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bjm-sel{display:flex;align-items:center;gap:6px;font-size:.85rem;color:#475569;flex:1;min-width:280px}.bjm-sel select{flex:1;min-width:0}
 .bj-glosa{margin:2px 0 6px;font-weight:600;color:#1e3a8a;background:#eff6ff;border-left:3px solid #1d4ed8;padding:4px 8px}
 .bj-src{margin-top:8px;font-size:.82rem;background:#f8fafc;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
 .bj-src ul{margin:4px 0 0;padding-left:18px}.bj-src q{color:#334155;font-style:italic}
@@ -2135,16 +2136,47 @@ function coPanel() {
       ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : ((c._reiniciar && (!E || c._reiniciar !== E.reinicio)) || (c._pedido && (!E || c._pedido !== E.pedido))) ? `<span class="co-run co-wait">⏳ Solicitada: parte en unos minutos</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}</div>
   </details>`;
 }
+/* tarjeta resumida (ING 2026-12-14): empresa · números · palabra clave del trabajo */
+function bjEmpresa(it, p) {
+  if (it.cliente) return it.cliente;
+  const m = String(it.de || '').match(/@([\w.-]+)/), dom = m ? m[1].toLowerCase().replace(/^(mail|correo|notificaciones?)\./, '') : '';
+  const raiz = dom.split('.').filter(x => !/^(com|cl|net|org|gob|gov|co)$/.test(x)).pop() || '';
+  const c = raiz && S.clientes.find(x => String(x.nombre || '').toLowerCase().includes(raiz));
+  if (c) return c.nombre; if (p && p.mandante && raiz && String(p.mandante).toLowerCase().includes(raiz)) return p.mandante;
+  return raiz ? raiz.toUpperCase() : (String(it.de || '').replace(/<.*>/, '').trim() || '—');
+}
+function bjClave(it) {
+  const d = (it.descripcion || []).map(x => String(x).replace(/^[A-Z]{2,5}:\s*/, '').trim()).filter(Boolean);
+  if (d.length) return d[0];
+  const a = String(it.asunto || '').replace(/\b(RE|RV|FW|FWD)\s*:/gi, '').replace(/\b(HES|WE|HAS|OC|ODC|OS|SAP|N[°º]|NRO\.?|FACTURAR|SOLICITUD|ENV[IÍ]O)\b/gi, ' ').replace(/[\d#:.\-–/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return a.length >= 6 ? a : '';
+}
 function vBandeja() {
   const all = bjItems().sort((a, b) => String(b.recibido || '').localeCompare(String(a.recibido || '')));
   const ver = S.bjVer || 'pend';
   const list = all.filter(i => ver === 'todos' ? true : !i.hecho);
   const dl = (rows) => `<dl class="bj-dl">${rows.filter(r => r[1] != null && r[1] !== '').map(r => `<dt>${r[0]}</dt><dd>${r[2] ? r[1] : esc(r[1])}</dd>`).join('')}</dl>`;
+  const pdfBtn = it => (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver documento</button>`).join('');
+  const cardMini = (it, t) => {
+    const cand = bjProyectos(it); const sel = it._pid || (cand[0] && cand[0].p.id) || '';
+    const p = S.proyectos.find(x => x.id === sel), ch = p ? bjCambios(it, p) : [];
+    const opts = S.proyectos.slice().sort((a, b) => String(b.codigo).localeCompare(String(a.codigo))).map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.codigo)} · ${esc(projName(x)).slice(0, 60)}</option>`).join('');
+    const nums = [['OC', it.oc], ['HES', it.hes], ['WE', it.we], ['HAS', it.has]].filter(n => n[1]).map(n => `<span class="bjm-n"><small>${n[0]}</small>${esc(n[1])}</span>`).join('');
+    const clave = bjClave(it);
+    const acc = it.hecho ? `<span class="small muted">✓ ${esc(it.hecho)}</span>` : `<button class="btn" data-bja="aplicar" data-id="${esc(it.id)}" ${p && ch.length ? '' : 'disabled'} title="${p ? (ch.length ? 'Agrega al proyecto: ' + ch.map(c => c[1]).join(', ') : 'El proyecto ya tiene estos datos') : 'Elija el proyecto'}">Aplicar${p && ch.length ? ' (' + ch.map(c => c[1]).join(', ') + ')' : ''}</button>`;
+    return `<article class="bj-card bjm ${it.hecho ? 'bj-done' : ''}" style="border-color:${t[1]}">
+      <div class="bjm-top"><span class="bjm-emp">${esc(bjEmpresa(it, p))}</span><span class="small muted">${esc(fdate(it.recibido) || '')}</span></div>
+      ${clave ? `<div class="bjm-clave">${esc(clave)}</div>` : ''}
+      <div class="bjm-nums">${nums}</div>
+      <div class="bjm-pie"><label class="bjm-sel">Proyecto <select data-bjp="${esc(it.id)}"><option value="">${cand.length ? 'Elegir…' : 'Sin coincidencia — elegir…'}</option>${opts}</select></label>
+        ${acc}${pdfBtn(it)}${!it.hecho ? `<button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : `<button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</div></article>`;
+  };
   const card = it => {
     const t = BJ_TIPOS[it.tipo] || BJ_TIPOS.info;
     let cuerpo = '', acc = '';
     if (it.hecho) acc = `<span class="small muted">✓ ${esc(it.hecho)}</span>`;
-    if (it.tipo === 'actualizar') {
+    if (it.tipo === 'actualizar') return cardMini(it, t);
+    if (false) {
       const cand = bjProyectos(it); const sel = it._pid || (cand[0] && cand[0].p.id) || '';
       const p = S.proyectos.find(x => x.id === sel);
       const opts = S.proyectos.slice().sort((a, b) => String(b.codigo).localeCompare(String(a.codigo))).map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.codigo)} · ${esc(projName(x)).slice(0, 60)}${cand.some(c => c.p.id === x.id) ? ' ← coincide por ' + cand.find(c => c.p.id === x.id).por : ''}</option>`).join('');
