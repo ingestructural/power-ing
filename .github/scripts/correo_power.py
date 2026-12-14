@@ -304,6 +304,15 @@ def main():
     conf = pw.get('config')
     cfg = {**DEF_CFG, **(conf.get('correo') or {})}
     estado_prev = conf.get('correo_estado') or {}
+    # corre cada 5 min, pero solo revisa si toca la revisión de cada hora o si en POWER se pidió revisar ahora
+    if os.environ.get('GITHUB_EVENT_NAME', 'schedule') == 'schedule':
+        def _t(x):
+            try: return dt.datetime.fromisoformat(x)
+            except Exception: return None
+        previa = _t(estado_prev.get('inicio') or estado_prev.get('ultima') or '')
+        pedido = (cfg.get('_reiniciar') != estado_prev.get('reinicio')) or (cfg.get('_pedido') and cfg.get('_pedido') != estado_prev.get('pedido'))
+        if not pedido and previa and (ahora - previa) < dt.timedelta(minutes=55):
+            print('sin pedido de revisión: nada que hacer'); return
     # aviso «revisando…» en POWER mientras corre (se borra al terminar; si la revisión se corta, POWER lo ignora pasados 30 min)
     try: pw.put('config', 'correo_estado', {**estado_prev, 'enCurso': ahora.isoformat()})
     except Exception: pass
@@ -339,7 +348,7 @@ def main():
     if len(vistos) > MAX_VISTOS:
         vistos = dict(sorted(vistos.items(), key=lambda kv: kv[1])[-MAX_VISTOS:])
     pw.put('config', 'correo_estado', {'ultima': dt.datetime.now(dt.timezone.utc).isoformat(), 'inicio': ahora.isoformat(), 'agregados': agregados, 'cuentas': estados,
-                                        'vistos': vistos, 'reinicio': cfg.get('_reiniciar')})
+                                        'vistos': vistos, 'reinicio': cfg.get('_reiniciar'), 'pedido': cfg.get('_pedido')})
     print(f'agregados a la bandeja: {agregados}')
     if all(e.get('error') for e in estados.values() if not e.get('inactiva')) and estados: sys.exit(1)
 
