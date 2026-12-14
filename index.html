@@ -831,7 +831,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-pdf{width:min(1100px,96vw);max-width:none;display:flex;flex-direction:column}
 .bj-pdf-h{display:flex;gap:10px;align-items:center;margin-bottom:8px}.bj-pdf-x{padding:9px 16px;border:0;border-radius:6px;background:#1d4ed8;color:#fff;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;white-space:nowrap}.bj-pdf-x:hover{background:#1e40af}.bj-pdf-h .grow{flex:1}
 .bj-pdf-b{flex:1;min-height:0}.bj-pdf-b iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:4px}
-.bjm{padding:12px 16px}.bjm-top{display:flex;align-items:baseline;gap:12px}.bjm-emp{font-size:1.15rem;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:.02em}.bjm-clave{margin:4px 0 8px;font-size:1.05rem;font-weight:600;color:#1e3a8a}.bjm-nums{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.bjm-n{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:5px;background:#f8fafc;font-family:var(--ff-m);font-size:.95rem;font-weight:700}.bjm-n small{font-family:inherit;font-size:.7rem;color:#64748b;font-weight:700}.bjm-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bjm-sel{display:flex;align-items:center;gap:6px;font-size:.85rem;color:#475569;flex:1;min-width:280px}.bjm-sel select{flex:1;min-width:0}
+.bjm{padding:12px 16px}.bjm-tag{align-self:center;background:#1d4ed8;color:#fff;border-radius:10px;padding:2px 9px;font-size:.75rem;font-weight:700}.bjm-pos{width:100%;border-collapse:collapse;margin:0 0 10px;font-size:.9rem}.bjm-pos th{background:#1d4ed8;color:#fff;text-align:left;padding:4px 8px;font-size:.72rem;text-transform:uppercase}.bjm-pos td{padding:5px 8px;border-bottom:1px solid #e2e8f0}.bjm-pos td.n{font-family:var(--ff-m);font-weight:700;text-align:left}.bjm-pos .bj-verpdf{padding:3px 8px;margin:0;font-size:.8rem}.pos-box{border:1px solid var(--line);border-radius:6px;padding:8px;background:color-mix(in srgb,#1d4ed8 4%,var(--panel))}.refs .mp-on,.refs .pos-box{grid-column:1/-1}.refs [hidden]{display:none!important}.pos-row{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr) 28px;gap:4px 6px;align-items:start;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}.pos-row .p-desc{grid-column:2/4}.pos-row .p-pos{grid-column:1;grid-row:1}.pos-row .p-x{grid-column:4;grid-row:1;padding:4px 0;width:28px;min-width:0}.pos-row input{width:100%;min-width:0;box-sizing:border-box}.pos-h{border:0;padding:0;margin:0 0 2px}.pos-row span{display:flex;flex-direction:column}.pos-h{font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:2px}.mp-on{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;font-weight:600}.mp-on input{width:auto!important}.bjm-top{display:flex;align-items:baseline;gap:12px}.bjm-emp{font-size:1.15rem;font-weight:800;color:#0f172a;text-transform:uppercase;letter-spacing:.02em}.bjm-clave{margin:4px 0 8px;font-size:1.05rem;font-weight:600;color:#1e3a8a}.bjm-nums{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.bjm-n{display:inline-flex;align-items:baseline;gap:6px;padding:4px 10px;border:1px solid #cbd5e1;border-radius:5px;background:#f8fafc;font-family:var(--ff-m);font-size:.95rem;font-weight:700}.bjm-n small{font-family:inherit;font-size:.7rem;color:#64748b;font-weight:700}.bjm-pie{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bjm-sel{display:flex;align-items:center;gap:6px;font-size:.85rem;color:#475569;flex:1;min-width:280px}.bjm-sel select{flex:1;min-width:0}
 .bj-glosa{margin:2px 0 6px;font-weight:600;color:#1e3a8a;background:#eff6ff;border-left:3px solid #1d4ed8;padding:4px 8px}
 .bj-src{margin-top:8px;font-size:.82rem;background:#f8fafc;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
 .bj-src ul{margin:4px 0 0;padding-left:18px}.bj-src q{color:#334155;font-style:italic}
@@ -2047,6 +2047,21 @@ function bjProyectos(it) {   // proyectos candidatos: por código, OC, HES, HAS 
     .forEach(x => add(x.p, (x.porEmp ? 'empresa y ' : '') + 'nombre (' + x.pal.join(', ').toLowerCase() + ')'));
   return out;
 }
+/* OC con varias posiciones (Arauco, ING 2026-12-14): cada posición con su HES y WE; p.hes / p.we guardan la lista unida con « / » */
+const POS_MAX = 5;
+function posSync(ps) { const u = k => ps.map(x => x[k]).filter(Boolean).join(' / '), ul = k => ps.map(x => x[k]).filter(Boolean).sort().pop() || '';
+  return {posiciones: ps, hes: u('hes'), we: u('we'), hesFecha: ul('hesFecha'), weFecha: ul('weFecha')}; }
+const posDe = p => p.multiPos && (p.posiciones || []).length ? p.posiciones.map(x => ({...x})) : (p.hes || p.we ? [{pos: '', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: ''}] : []);
+const posTiene = (ps, it) => ps.some(x => (it.hes && String(x.hes).trim() === String(it.hes).trim()) || (it.we && String(x.we).trim() === String(it.we).trim()));
+function bjPlan(items, p) {   // ¿agrega posiciones o actualiza como siempre?
+  const it0 = items[0], misma = bjDig(p.oc) && items.every(it => !it.oc || bjDig(it.oc) === bjDig(p.oc));
+  const varias = items.length > 1 || p.multiPos || (misma && it0.hes && p.hes && !posTiene(posDe(p), it0));
+  if (!varias) { const ch = bjCambios(it0, p); return {multi: false, ch, n: ch.length, txt: ch.map(c => c[1]).join(', ')}; }
+  const ps = posDe(p); let n = 0, lleno = 0;
+  items.forEach(it => { if (!(it.hes || it.we) || posTiene(ps, it)) return; if (ps.length >= POS_MAX) { lleno++; return; }
+    ps.push({pos: '', hes: it.hes || '', hesFecha: it.hesFecha || '', we: it.we || '', weFecha: it.weFecha || '', desc: bjClave(it)}); n++; });
+  return {multi: true, ps, n, lleno, oc: !p.oc ? it0.oc : '', txt: n ? 'agrega ' + n + ' posici' + (n === 1 ? 'ón' : 'ones') : ''};
+}
 function bjCambios(it, p) {   // lo que se modificaría en el proyecto
   const ch = [];
   ['oc', 'hes', 'has', 'we'].forEach(k => { if (it[k] && String(it[k]).trim() !== String(p[k] || '').trim()) ch.push([k, k.toUpperCase(), p[k] || '—', String(it[k]).trim()]);
@@ -2137,6 +2152,10 @@ function coPanel() {
   </details>`;
 }
 /* tarjeta resumida (ING 2026-12-14): empresa · números · palabra clave del trabajo */
+function bjAgrupa(list) {   // correos pendientes «actualizar» con la misma OC → una tarjeta
+  const por = {}; list.forEach(it => { const k = !it.hecho && it.tipo === 'actualizar' && bjDig(it.oc); if (k) (por[k] = por[k] || []).push(it); });
+  const hecho = new Set(); return list.flatMap(it => { const k = !it.hecho && it.tipo === 'actualizar' && bjDig(it.oc); if (!k || por[k].length < 2) return [it]; if (hecho.has(k)) return []; hecho.add(k); return [por[k]]; });
+}
 function bjEmpresa(it, p) {
   if (it.cliente) return it.cliente;
   const m = String(it.de || '').match(/@([\w.-]+)/), dom = m ? m[1].toLowerCase().replace(/^(mail|correo|notificaciones?)\./, '') : '';
@@ -2159,17 +2178,30 @@ function vBandeja() {
   const pdfBtn = it => (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver documento</button>`).join('');
   const cardMini = (it, t) => {
     const cand = bjProyectos(it); const sel = it._pid || (cand[0] && cand[0].p.id) || '';
-    const p = S.proyectos.find(x => x.id === sel), ch = p ? bjCambios(it, p) : [];
+    const p = S.proyectos.find(x => x.id === sel), plan = p ? bjPlan([it], p) : null;
     const opts = S.proyectos.slice().sort((a, b) => String(b.codigo).localeCompare(String(a.codigo))).map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.codigo)} · ${esc(projName(x)).slice(0, 60)}</option>`).join('');
     const nums = [['OC', it.oc], ['HES', it.hes], ['WE', it.we], ['HAS', it.has]].filter(n => n[1]).map(n => `<span class="bjm-n"><small>${n[0]}</small>${esc(n[1])}</span>`).join('');
     const clave = bjClave(it);
-    const acc = it.hecho ? `<span class="small muted">✓ ${esc(it.hecho)}</span>` : `<button class="btn" data-bja="aplicar" data-id="${esc(it.id)}" ${p && ch.length ? '' : 'disabled'} title="${p ? (ch.length ? 'Agrega al proyecto: ' + ch.map(c => c[1]).join(', ') : 'El proyecto ya tiene estos datos') : 'Elija el proyecto'}">Aplicar${p && ch.length ? ' (' + ch.map(c => c[1]).join(', ') + ')' : ''}</button>`;
+    const acc = it.hecho ? `<span class="small muted">✓ ${esc(it.hecho)}</span>` : `<button class="btn" data-bja="aplicar" data-id="${esc(it.id)}" ${plan && plan.n ? '' : 'disabled'} title="${p ? (plan.n ? 'Agrega al proyecto: ' + plan.txt : 'El proyecto ya tiene estos datos') : 'Elija el proyecto'}">Aplicar${plan && plan.n ? ' (' + plan.txt + ')' : ''}</button>`;
     return `<article class="bj-card bjm ${it.hecho ? 'bj-done' : ''}" style="border-color:${t[1]}">
       <div class="bjm-top"><span class="bjm-emp">${esc(bjEmpresa(it, p))}</span><span class="small muted">${esc(fdate(it.recibido) || '')}</span></div>
       ${clave ? `<div class="bjm-clave">${esc(clave)}</div>` : ''}
       <div class="bjm-nums">${nums}</div>
       <div class="bjm-pie"><label class="bjm-sel">Proyecto <select data-bjp="${esc(it.id)}"><option value="">${cand.length ? 'Elegir…' : 'Sin coincidencia — elegir…'}</option>${opts}</select></label>
         ${acc}${pdfBtn(it)}${!it.hecho ? `<button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : `<button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</div></article>`;
+  };
+  const cardGrupo = (G, t) => {   // varios correos de la misma OC (Arauco: una HES y una WE por posición)
+    const it = G[0], cand = bjProyectos(it), sel = it._pid || (cand[0] && cand[0].p.id) || '';
+    const p = S.proyectos.find(x => x.id === sel), plan = p ? bjPlan(G, p) : null, ya = p ? posDe(p) : [];
+    const opts = S.proyectos.slice().sort((a, b) => String(b.codigo).localeCompare(String(a.codigo))).map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.codigo)} · ${esc(projName(x)).slice(0, 60)}</option>`).join('');
+    const fs = G.map(g => g.recibido).filter(Boolean).sort();
+    return `<article class="bj-card bjm" style="border-color:${t[1]}">
+      <div class="bjm-top"><span class="bjm-emp">${esc(bjEmpresa(it, p))}</span><span class="small muted">${G.length} correos · ${esc(fdate(fs[0]) || '')}${fs.length > 1 && fs[0] !== fs[fs.length - 1] ? ' al ' + esc(fdate(fs[fs.length - 1])) : ''}</span></div>
+      <div class="bjm-nums"><span class="bjm-n"><small>OC</small>${esc(it.oc)}</span><span class="bjm-tag">${G.length} posiciones</span></div>
+      <table class="bjm-pos"><tr><th>HES</th><th>WE</th><th>Palabra clave</th><th>Recibido</th><th></th><th></th></tr>${G.map(g => `<tr><td class="n">${esc(g.hes || '—')}</td><td class="n">${esc(g.we || '—')}</td><td>${esc(bjClave(g))}</td><td>${esc(fdate(g.recibido) || '')}</td><td>${pdfBtn(g).replace(/ Ver documento/g, ' Ver')}</td><td>${p ? (posTiene(ya, g) ? '<span class="muted small">ya en Power</span>' : '<b class="ok-t small">nueva</b>') : ''}</td></tr>`).join('')}</table>
+      <div class="bjm-pie"><label class="bjm-sel">Proyecto <select data-bjp="${esc(it.id)}"><option value="">${cand.length ? 'Elegir…' : 'Sin coincidencia — elegir…'}</option>${opts}</select></label>
+        <button class="btn" data-bja="aplicar" data-id="${esc(it.id)}" data-grupo="${esc(bjDig(it.oc))}" ${plan && plan.n ? '' : 'disabled'}>Aplicar${plan && plan.n ? ' (' + plan.txt + ')' : ''}</button>
+        <button class="btn ghost mini" data-bja="descartarG" data-grupo="${esc(bjDig(it.oc))}">Descartar</button></div></article>`;
   };
   const card = it => {
     const t = BJ_TIPOS[it.tipo] || BJ_TIPOS.info;
@@ -2210,7 +2242,7 @@ function vBandeja() {
       <label class="btn">Cargar archivo…<input type="file" id="bjFile" accept=".json,application/json" hidden></label>
       <button class="btn ghost" data-bja="pegar">Pegar</button>
       ${all.some(i => i.hecho) ? '<button class="btn ghost" data-bja="limpiar">Borrar procesados</button>' : ''}</div>
-    ${list.length ? list.map(card).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
+    ${list.length ? bjAgrupa(list).map(x => Array.isArray(x) ? cardGrupo(x, BJ_TIPOS.actualizar) : card(x)).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
     <p class="note">Nada se guarda en POWER hasta que presionas <b>Aplicar cambios</b> o guardas el proyecto. Los datos vienen leídos de correos y PDF: revísalos antes de aceptar.</p>`;
 }
 async function bjVerPdf(f) {   // vista previa del PDF adjunto del correo (se trae desde la nube solo al abrirlo)
@@ -2264,16 +2296,20 @@ function bindBandeja(pane) {
       if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(f); }
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; const fuera = bjItems().filter(x => x.hecho); await bjSave(bjItems().filter(x => !x.hecho)); for (const x of fuera) for (const f of (x.pdfs || [])) { try { await del('correo_pdf', f.id); } catch (e) {} } return toast('Procesados borrados'); }
       if (!it) return;
+      if (a === 'descartarG') { const ids = new Set(bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && bjDig(x.oc) === b.dataset.grupo).map(x => x.id)); await bjSave(bjItems().map(x => ids.has(x.id) ? {...x, hecho: 'Descartado ' + fdate(today())} : x)); return toast('Descartados'); }
       if (a === 'descartar') { await bjMark(it.id, 'Descartado ' + fdate(today())); return toast('Descartado'); }
       if (a === 'listo') { await bjMark(it.id, 'Leído ' + fdate(today())); return; }
       if (a === 'reabrir') { const items = bjItems().map(x => x.id === it.id ? (({hecho, ...r}) => r)(x) : x); await bjSave(items); return; }
       if (a === 'aplicar') {
         const pid = it._pid || (bjProyectos(it)[0] || {}).p?.id; const p = S.proyectos.find(x => x.id === pid); if (!p) return toast('Elija el proyecto');
-        const ch = bjCambios(it, p); if (!ch.length) return toast('No hay cambios');
+        const grupo = b.dataset.grupo ? bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && bjDig(x.oc) === b.dataset.grupo) : [it];
+        const plan = bjPlan(grupo, p); if (!plan.n) return toast(plan.lleno ? 'El proyecto ya tiene ' + POS_MAX + ' posiciones' : 'No hay cambios');
         const {id, ...old} = p; const upd = {...old};
-        ch.forEach(c => { upd[c[0]] = c[0] === 'estado' ? estActual(it.estado, it.oc) : c[3]; });
-        upd.obs = ((old.obs || '').trim() + `\n[${fdate(it.recibido || today())}] Correo: ${it.asunto || ''}`).trim();
+        if (plan.multi) { Object.assign(upd, {multiPos: true}, posSync(plan.ps)); if (plan.oc) upd.oc = plan.oc; }
+        else plan.ch.forEach(c => { upd[c[0]] = c[0] === 'estado' ? estActual(it.estado, it.oc) : c[3]; });
+        upd.obs = ((old.obs || '').trim() + grupo.map(g => `\n[${fdate(g.recibido || today())}] Correo: ${g.asunto || ''}`).join('')).trim();
         await put('proyectos', p.id, upd);
+        for (const g of grupo.slice(1)) await bjMark(g.id, 'Aplicado en ' + p.codigo + ' · ' + fdate(today()));
         if (it.rut) { const c = S.clientes.find(x => x.nombre === p.mandante); if (c && !c.rut) { const {id: cid, ...cr} = c; await put('clientes', cid, {...cr, rut: rutFmt(it.rut)}); } }
         await bjMark(it.id, 'Aplicado en ' + p.codigo + ' · ' + fdate(today()));
         return toast('Proyecto ' + p.codigo + ' actualizado');
@@ -2455,9 +2491,11 @@ function openEditor(kind, id, preProy, pre) {
         <div id="tercSum" class="tercsum"></div></div>
       <div class="refs full"><div class="rt">Referencias del cliente (informativo)</div>
         <label title="Número de orden de compra, orden de servicio u ODC">N° OC / OS / ODC<input id="e-oc" value="${esc(r.oc||'')}"><input id="e-ocFecha" class="rfec" type="date" value="${r.ocFecha||''}" title="Fecha de emisión de la OC"></label>
-        <label>HES<input id="e-hes" value="${esc(r.hes||'')}" title="Hoja de entrada de servicio"><input id="e-hesFecha" class="rfec" type="date" value="${r.hesFecha||''}" title="Fecha de emisión de la HES"></label>
+        <label id="w-hes" ${r.multiPos?'hidden':''}>HES<input id="e-hes" value="${esc(r.hes||'')}" title="Hoja de entrada de servicio"><input id="e-hesFecha" class="rfec" type="date" value="${r.hesFecha||''}" title="Fecha de emisión de la HES"></label>
         <label>HAS<input id="e-has" value="${esc(r.has||'')}" title="Hoja de aceptación de servicio"><input id="e-hasFecha" class="rfec" type="date" value="${r.hasFecha||''}" title="Fecha de emisión de la HAS"></label>
-        <label>WE<input id="e-we" value="${esc(r.we||'')}"><input id="e-weFecha" class="rfec" type="date" value="${r.weFecha||''}" title="Fecha de emisión de la WE"></label>
+        <label id="w-we" ${r.multiPos?'hidden':''}>WE<input id="e-we" value="${esc(r.we||'')}"><input id="e-weFecha" class="rfec" type="date" value="${r.weFecha||''}" title="Fecha de emisión de la WE"></label>
+        <label class="full2 mp-on"><input type="checkbox" id="e-multiPos" ${r.multiPos?'checked':''}> OC con varias posiciones (una HES y una WE por posición, máx. ${POS_MAX})</label>
+        <div id="posBox" class="pos-box full2" ${r.multiPos?'':'hidden'}><div class="pos-row pos-h"><span>Pos.</span><span>HES · fecha</span><span>WE · fecha</span><span></span></div><div id="posRows"></div><button type="button" class="btn ghost mini" id="bAddPos">+ Agregar posición</button></div>
         <label class="smf">Planta / sede<input id="e-planta" value="${esc(r.planta||'')}" placeholder="Ej. Mulchen, Nacimiento"></label>
         <label class="smf full2">Carpeta del proyecto<input id="e-carpetaRuta" data-noupper value="${esc(r.carpetaRuta||'')}" placeholder="Ej. 1PLANOS\Cmpc\Mulchen\Ampliación Nave Drymill"></label></div>
       ${rec ? epFichaHtml(rec) : ''}
@@ -2579,7 +2617,7 @@ function docCardHtml(D) {
       <div style="font-size:20px;font-weight:700;color:${c}">${D.isF ? 'FACTURA' : 'BOLETA DE HONORARIOS'} N° ${esc(D.numero || '—')}</div>
       <div style="font-size:13px">Fecha de emisión: <b>${esc(fdate(D.fecha) || '—')}</b></div></div></div>
     <div style="padding:10px 16px"><table style="border-collapse:collapse;font-size:13px;width:100%">
-      ${p ? row('Proyecto', `<b style="color:${c}">${esc(p.codigo)}</b> ${esc(projName(p))}`, true) + row('Glosa', glosa) + row('Mandante', `<b style="color:#1f5fa8">${esc(p.mandante)}</b>`) + row('RUT', esc(rutDe(p.mandante) || '—')) + row('Contacto', esc(TITLE(p.contacto || ''))) + `<tr><td style="padding:6px 10px 4px 0;color:#555;white-space:nowrap;vertical-align:top;width:105px">Referencias<br>del cliente</td><td style="padding:4px 0"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[['N° OC', p.oc, p.ocFecha], ['HES', p.hes, p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', p.we, p.weFecha]].map(x => `<div style="border:1px solid #cfd6de;border-radius:4px;padding:3px 6px"><div style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.03em">${x[0]}</div><div style="font-weight:700;font-family:'IBM Plex Mono',ui-monospace,monospace">${esc(x[1] || '—')}</div>${x[1] && x[2] ? `<div style="font-size:10px;color:#666">${esc(fdate(x[2]))}</div>` : ''}</div>`).join('')}</div></td></tr>` : row('Proyecto', '(sin proyecto)') + row('Glosa', glosa)}
+      ${p ? row('Proyecto', `<b style="color:${c}">${esc(p.codigo)}</b> ${esc(projName(p))}`, true) + row('Glosa', glosa) + row('Mandante', `<b style="color:#1f5fa8">${esc(p.mandante)}</b>`) + row('RUT', esc(rutDe(p.mandante) || '—')) + row('Contacto', esc(TITLE(p.contacto || ''))) + `<tr><td style="padding:6px 10px 4px 0;color:#555;white-space:nowrap;vertical-align:top;width:105px">Referencias<br>del cliente</td><td style="padding:4px 0"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${[['N° OC', p.oc, p.ocFecha], ['HES', p.hes, p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', p.we, p.weFecha]].map(x => `<div style="border:1px solid #cfd6de;border-radius:4px;padding:3px 6px"><div style="font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.03em">${x[0]}</div><div style="font-weight:700;font-family:'IBM Plex Mono',ui-monospace,monospace">${esc(x[1] || '—')}</div>${x[1] && x[2] ? `<div style="font-size:10px;color:#666">${esc(fdate(x[2]))}</div>` : ''}</div>`).join('')}</div>${p.multiPos && (p.posiciones || []).some(x => x.hes || x.we) ? `<table style="border-collapse:collapse;margin-top:6px;font-size:12px;width:100%"><tr style="color:#666;font-size:10px;text-transform:uppercase"><td>Pos.</td><td>HES</td><td>WE</td><td>Descripción</td></tr>${p.posiciones.filter(x => x.hes || x.we).map((x, i) => `<tr><td>${esc(x.pos || String(i + 1))}</td><td style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:700">${esc(x.hes || '—')}</td><td style="font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:700">${esc(x.we || '—')}</td><td>${esc(x.desc || '')}</td></tr>`).join('')}</table>` : ''}</td></tr>` : row('Proyecto', '(sin proyecto)') + row('Glosa', glosa)}
       ${row('Tipo de cobro', esc((D.tipo || 'Total') + (D.pctv ? ` (${D.pctv} % del proyecto)` : '')))}
     </table></div>
     <div style="margin:0 16px 12px;background:${bg};border-radius:6px"><table style="border-collapse:collapse;font-size:14px;width:100%">
@@ -2689,14 +2727,18 @@ async function docPDF(D) {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(95); doc.text('Referencias', LX, y); doc.text('del cliente', LX, y + 4);
     const cw = (VW - 3*3)/4; doc.setDrawColor(200); doc.setLineWidth(0.3);
     const hayF = [p.ocFecha, p.hesFecha, p.hasFecha, p.weFecha].some(Boolean), bh = hayF ? 14 : 11;
-    [['N° OC', p.oc, p.ocFecha], ['HES', p.hes, p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', p.we, p.weFecha]].forEach((r, i) => { const cx = VX + i*(cw + 3);
+    const PSd = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], nP = PSd.length ? PSd.length + ' posiciones' : '';
+    [['N° OC', p.oc, p.ocFecha], ['HES', nP || p.hes, nP ? '' : p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', nP || p.we, nP ? '' : p.weFecha]].forEach((r, i) => { const cx = VX + i*(cw + 3);
       doc.roundedRect(cx, y - 4, cw, bh, 1, 1, 'S');
       if (r[1] && r[2]) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(110); doc.text(fdate(r[2]), cx + 2, y + 8.3); }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(110); doc.text(r[0], cx + 2, y - 0.5);
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(20);
       let v = pdfTxt(r[1] || '-'); while (v.length > 3 && doc.width(v) > cw - 4) v = v.slice(0, -2) + '…'.replace('…', '');
       doc.text(v, cx + 2, y + 4.8); });
-    y += bh + 1; }
+    y += bh + 1;
+    if (PSd.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(60);
+      PSd.forEach((x, i) => { let t = pdfTxt(`Pos. ${x.pos || i + 1}  ·  HES ${x.hes || '-'}  ·  WE ${x.we || '-'}${x.desc ? '  ·  ' + x.desc : ''}`); while (t.length > 3 && doc.width(t) > 4 * cw + 9) t = t.slice(0, -2); doc.text(t, VX + 2, y + 2.5); y += 3.8; });
+      y += 1; } }
   else { fila('Proyecto', '(sin proyecto)'); fila('Glosa', D.glosa); }
   fila('Tipo de cobro', (D.tipo || 'Total') + (D.pctv ? ` (${D.pctv} % del proyecto)` : ''));
   y += 2;
@@ -2920,7 +2962,14 @@ async function epPDF(E) {
     {h: true, c: ['Ítem', 'N° OC / OS / ODC', 'Fecha emisión', 'Alcance cubierto', `Monto ${nb} (UF)`]},
     {c: ['1', p.oc || '-', fdate(p.ocFecha) || '-', p.glosaFact || projName(p), uf(E.M)]},
     {b: true, f: LF, c: [{t: 'TOTAL CONTRATADO', span: 4, al: 'r'}, uf(E.M)]}]);
-  const refs = [['HES', p.hes], ['HAS', p.has], ['WE', p.we]].filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [];
+  const refs = (PS.length ? [['HAS', p.has]] : [['HES', p.hes], ['HAS', p.has], ['WE', p.we]]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
+  if (PS.length) {   // OC con varias posiciones: detalle de HES y WE por posición
+    st.y += 1.5;
+    tabla([{w: 14, al: 'c'}, {w: 30, al: 'c'}, {w: 30, al: 'c'}, {w: 76}, {w: 25, al: 'c'}], [
+      {h: true, c: ['Pos.', 'HES', 'WE', 'Descripción', 'Fecha']},
+      ...PS.map((x, i) => ({c: [x.pos || String(i + 1), x.hes || '-', x.we || '-', x.desc || '-', fdate(x.hesFecha || x.weFecha) || '-']}))]);
+  }
   nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
   st.y += 2.5;
   sec('3. ALCANCES Y ESTADO DE AVANCE');
@@ -3128,6 +3177,17 @@ function wireTerceros(rec) {
       : '<span class="muted">Sin terceros: todo el proyecto es propio.</span>'; };
   (rec && rec.terceros || []).forEach(add);
   $('#bAddTerc').onclick = () => { add(); box.lastChild.querySelector('.t-nom').focus(); sumT(); };
+  { const pr = $('#posRows'), bA = $('#bAddPos'), chk = $('#e-multiPos');
+    if (pr && chk) {
+      const tope = () => { const n = pr.children.length; bA.disabled = n >= POS_MAX; bA.textContent = n >= POS_MAX ? 'Máximo ' + POS_MAX + ' posiciones' : '+ Agregar posición (quedan ' + (POS_MAX - n) + ')'; };
+      const fila = (x = {}) => { const d = document.createElement('div'); d.className = 'pos-row';
+        d.innerHTML = `<input class="p-pos" placeholder="Pos." value="${esc(x.pos || '')}"><span><input class="p-hes" placeholder="HES" value="${esc(x.hes || '')}"><input class="p-hesF rfec" type="date" value="${x.hesFecha || ''}"></span><span><input class="p-we" placeholder="WE" value="${esc(x.we || '')}"><input class="p-weF rfec" type="date" value="${x.weFecha || ''}"></span><input class="p-desc" placeholder="Descripción de la posición" value="${esc(x.desc || '')}"><button type="button" class="btn ghost mini p-x" title="Quitar esta posición">✕</button>`;
+        d.querySelector('.p-x').onclick = () => { d.remove(); tope(); }; pr.appendChild(d); tope(); };
+      const v = id => (document.getElementById(id) || {}).value || '', ini = rec && rec.multiPos && (rec.posiciones || []).length ? rec.posiciones : (v('e-hes') || v('e-we') ? [{hes: v('e-hes').split(' / ')[0], hesFecha: v('e-hesFecha'), we: v('e-we').split(' / ')[0], weFecha: v('e-weFecha')}] : [{}]);
+      ini.slice(0, POS_MAX).forEach(fila);
+      bA.onclick = () => { if (pr.children.length < POS_MAX) { fila(); pr.lastChild.querySelector('.p-pos').focus(); } };
+      chk.onchange = () => { $('#posBox').hidden = !chk.checked; $('#w-hes').hidden = $('#w-we').hidden = chk.checked; };
+    } }
   ['e-montoUF','e-documento','e-anio'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', sumT); });
   { const dSel = document.getElementById('e-documento'), eSel = document.getElementById('e-estado');
     if (dSel && eSel) dSel.addEventListener('change', () => { const o = [...eSel.options].find(x => x.value === 'Facturar'); if (o) o.textContent = estadoTxt('Facturar', dSel.value); }); }
@@ -3198,6 +3258,10 @@ async function save(kind, rec) {
       if (S.proyectos.some(p => projName(p) === base.proyecto && (!rec || p.id !== rec.id))) return err.textContent = 'Ya existe un proyecto con ese nombre.';
       base.creado = val('creado') || (rec ? rec.creado || '' : today());
       base.terceros = leerTerceros();
+      { const chk = $('#e-multiPos');
+        if (chk && chk.checked) { const ps = [...document.querySelectorAll('#posRows .pos-row')].map(d => ({pos: d.querySelector('.p-pos').value.trim(), hes: d.querySelector('.p-hes').value.trim(), hesFecha: d.querySelector('.p-hesF').value || '', we: d.querySelector('.p-we').value.trim(), weFecha: d.querySelector('.p-weF').value || '', desc: d.querySelector('.p-desc').value.trim()})).filter(x => x.pos || x.hes || x.we || x.desc).slice(0, POS_MAX);
+          Object.assign(base, {multiPos: true}, posSync(ps)); }
+        else if (chk) base.multiPos = false; }
       if (base.terceros.some(t => !(t.montoUF > 0))) return err.textContent = 'Indique el monto en UF de cada tercero.';
       if (LOCAL && FS.supported && FS.dir) {   // el proyecto pertenece a la carpeta de su cliente (sin subcarpetas)
         try { if (await ensurePerm(FS.dir)) await FS.dir.getDirectoryHandle(dirName(mandante), {create: true}); } catch (e) {}
