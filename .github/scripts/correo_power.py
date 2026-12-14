@@ -42,7 +42,7 @@ DEF_CFG = {
     'remitentes': [],           # dominios o direcciones; vacío = todos
     'excluir': [],              # dominios o direcciones que nunca se leen
 }
-MAX_POR_CARPETA = 400           # correos por carpeta y revisión (los más recientes)
+MAX_POR_CARPETA = 2000          # correos por carpeta y revisión (los más recientes); los ya leídos se saltan
 MAX_PDF = 4                     # PDF leídos por correo
 MAX_VISTOS = 5000
 
