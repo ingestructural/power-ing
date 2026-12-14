@@ -102,6 +102,17 @@ def pdf_texto(data):
     except Exception:
         return ''
 
+# ING 2026-12-14: solo cuentan los PDF que son el documento oficial (OC, OS, HES, WE, HAS…); nunca especificaciones
+# técnicas, memorias de cálculo, planos, bases o informes, aunque traigan el número de la OC
+PDF_NO = re.compile(r'(?i)especificaci|\bEETT\b|\bET[-_ ]|memoria|c[aá]lculo|bases?\s+t[eé]cnic|t[eé]rminos\s+de\s+referencia|\bTDR\b|plano|informe|minuta|cotizaci|presupuesto|cubicaci|procedimiento|anexo\s+t[eé]cnico|ficha\s+t[eé]cnica|cronograma|carta\s+gantt')
+PDF_SI = re.compile(r'(?i)orden\s+de\s+(compra|servicio|trabajo)|purchase\s+order|\bO\.?C\.?\b|\bODC\b|\bO\.?S\.?\b|\bpedido\b|hoja\s+de\s+(entrada|aceptaci)|\bHES\b|\bHAS\b|\bWE\b|entrada\s+de\s+mercanc|recepci[oó]n\s+de\s+servicio')
+
+def pdf_oficial(fn, texto):
+    """True si el PDF es una OC/OS/HES/WE/HAS (por su nombre o el encabezado de su primera página)."""
+    cab = (texto or '')[:1500]
+    if PDF_NO.search(fn) or PDF_NO.search(cab[:600]): return False
+    return bool(PDF_SI.search(fn) or PDF_SI.search(cab))
+
 def partes(msg):
     cuerpo, adj, pdfs = [], [], []
     for p in msg.walk():
@@ -111,7 +122,9 @@ def partes(msg):
             adj.append(fn)
             if (ct == 'application/pdf' or fn.lower().endswith('.pdf')) and len(pdfs) < MAX_PDF:
                 data = p.get_payload(decode=True) or b''
-                if len(data) < 8_000_000: pdfs.append((fn, pdf_texto(data), data))
+                if len(data) < 8_000_000:
+                    t = pdf_texto(data)
+                    if pdf_oficial(fn, t): pdfs.append((fn, t, data))
             continue
         if ct in ('text/plain', 'text/html'):
             raw = p.get_payload(decode=True) or b''
@@ -196,7 +209,7 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
     cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
     nums, fuentes, lineas = {}, {}, []
-    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t, _ in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(adj))]
+    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t, _ in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(n for n, _, _ in pdfs))]
     for donde, t in origenes:
         for k, (v, ctx, antes) in extraer(t).items():
             if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
