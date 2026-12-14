@@ -833,8 +833,14 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-glosa{margin:2px 0 6px;font-weight:600;color:#1e3a8a;background:#eff6ff;border-left:3px solid #1d4ed8;padding:4px 8px}
 .bj-src{margin-top:8px;font-size:.82rem;background:#f8fafc;border:1px solid var(--line);border-radius:4px;padding:6px 10px}
 .bj-src ul{margin:4px 0 0;padding-left:18px}.bj-src q{color:#334155;font-style:italic}
-.co-panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;margin:0 0 10px}
-.co-panel summary{cursor:pointer}
+.co-panel{background:#eef5ff;border:1px solid #93c5fd;border-left:6px solid #1d4ed8;border-radius:6px;padding:10px 14px;margin:0 0 12px;box-shadow:0 1px 3px rgba(29,78,216,.12)}
+.co-panel summary{cursor:pointer;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.co-panel summary::-webkit-details-marker{display:none}
+.co-panel summary .co-tit{font-size:1.05rem;font-weight:700;color:#1e3a8a}
+.co-panel summary .co-ico{font-size:1.2rem}
+.co-panel summary .co-cfg{margin-left:auto;background:#1d4ed8;color:#fff;border-radius:4px;padding:3px 10px;font-size:.8rem;font-weight:600}
+.co-panel[open] summary .co-cfg::after{content:' ▴'} .co-panel:not([open]) summary .co-cfg::after{content:' ▾'}
+.co-panel[open] summary{padding-bottom:8px;border-bottom:1px solid #bfdbfe;margin-bottom:6px}
 .co-spin{display:inline-block;animation:coGira 1s linear infinite;margin-left:4px;font-weight:700}
 @keyframes coGira{to{transform:rotate(360deg)}}
 .co-wait{background:#e0f2fe;color:#075985}
@@ -2110,7 +2116,7 @@ function coPanel() {
     const todas = [...new Set([...conoc, ...cc.carpetas])];
     return todas.length > 1 || conoc.length ? `<div class="co-carp">${todas.map(f => `<label><input type="checkbox" data-cocarp="${k}" value="${esc(f)}" ${cc.carpetas.includes(f) ? 'checked' : ''}> ${esc(f === 'INBOX' ? 'Bandeja de entrada (INBOX)' : f)}</label>`).join('')}</div>`
       : `<input data-cocarpt="${k}" data-noupper value="${esc(cc.carpetas.join(', '))}" placeholder="INBOX"><span class="small muted"> (las demás carpetas aparecen aquí después de la primera revisión)</span>`; };
-  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><b>Lectura automática de correo</b> ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando correos… <span class="small">desde las ${new Date(E.enCurso).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span></span>` : ''}<span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span></summary>
+  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><span class="co-ico">✉</span><span class="co-tit">Lectura automática de correo</span> ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando correos… <span class="small">desde las ${new Date(E.enCurso).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span></span>` : ''}<span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span><span class="co-cfg">⚙ Configurar</span></summary>
     <p class="small">Revisa los correos de las carpetas marcadas (se omite la publicidad y los boletines masivos), busca números <b>HES, WE, HAS y OC/ODC</b> en el asunto, el texto y los PDF adjuntos, y deja aquí una tarjeta por correo. No marca los correos como leídos ni cambia nada en POWER hasta que presione «Aplicar cambios».</p>
     ${Object.entries(CO_CTAS).map(([k, m]) => `<div class="co-cta"><label class="co-on"><input type="checkbox" data-coon="${k}" ${c.cuentas[k].activa !== false ? 'checked' : ''}> <b>${m}</b></label> <span class="small">${est(k)}</span>
       <div class="small muted" style="margin:4px 0 2px">Carpetas que se revisan</div>${carp(k)}</div>`).join('')}
