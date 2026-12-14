@@ -1,4 +1,4 @@
-# Lector de correo para POWER: cada hora revisa por IMAP los buzones jgaguilera@ingestructural.cl, ingestructural@ingestructural.cl y jgaguilera@vtr.net,
+# Lector de correo para POWER: cada hora revisa por IMAP los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net,
 # busca números HES, WE, HAS y OC/ODC y los deja como propuestas en la Bandeja de POWER.
 # Las claves están en Settings → Secrets and variables → Actions. Los registros solo muestran conteos.
 name: Correo → Bandeja POWER
@@ -29,10 +29,6 @@ jobs:
           IMAP_ING_PORT: ${{ secrets.IMAP_ING_PORT }}
           IMAP_ING_USER: ${{ secrets.IMAP_ING_USER }}
           IMAP_ING_PASS: ${{ secrets.IMAP_ING_PASS }}
-          IMAP_EMP_HOST: ${{ secrets.IMAP_EMP_HOST }}
-          IMAP_EMP_PORT: ${{ secrets.IMAP_EMP_PORT }}
-          IMAP_EMP_USER: ${{ secrets.IMAP_EMP_USER }}
-          IMAP_EMP_PASS: ${{ secrets.IMAP_EMP_PASS }}
           IMAP_VTR_HOST: ${{ secrets.IMAP_VTR_HOST }}
           IMAP_VTR_PORT: ${{ secrets.IMAP_VTR_PORT }}
           IMAP_VTR_USER: ${{ secrets.IMAP_VTR_USER }}
