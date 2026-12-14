@@ -2071,7 +2071,7 @@ function vCotizaciones() {
   </tbody></table></div>` : `<div class="empty">${S.cotizaciones.length ? 'Sin resultados para la búsqueda.' : 'Aún no hay cotizaciones. Se guardan desde el Cotizador con «Guardar en POWER».'}</div>`}`;
 }
 /* lectura automática de correo (GitHub Action «Correo → Bandeja POWER», cada hora por IMAP): estado y qué se revisa */
-const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', vtr: 'jgaguilera@vtr.net'};
+const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', emp: 'ingestructural@ingestructural.cl', vtr: 'jgaguilera@vtr.net'};
 const CO_RUN = 'https://github.com/ingestructural/power-ing/actions/workflows/correo.yml';
 const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null,
   cuentas: Object.fromEntries(Object.keys(CO_CTAS).map(k => [k, {activa: true, carpetas: ['INBOX'], ...((c.cuentas || {})[k] || {})}]))}; };
@@ -2138,7 +2138,7 @@ function vBandeja() {
       <label class="btn">Cargar archivo…<input type="file" id="bjFile" accept=".json,application/json" hidden></label>
       <button class="btn ghost" data-bja="pegar">Pegar</button>
       ${all.some(i => i.hecho) ? '<button class="btn ghost" data-bja="limpiar">Borrar procesados</button>' : ''}</div>
-    ${list.length ? list.map(card).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones ingestructural.cl y vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
+    ${list.length ? list.map(card).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones jgaguilera@ y ingestructural@ingestructural.cl y jgaguilera@vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
     <p class="note">Nada se guarda en POWER hasta que presionas <b>Aplicar cambios</b> o guardas el proyecto. Los datos vienen leídos de correos y PDF: revísalos antes de aceptar.</p>`;
 }
 async function bjImport(txt) {

@@ -9,7 +9,9 @@ Repositorio público: los registros (logs) solo muestran conteos, nunca asuntos,
 
 Secrets:  POWER_EMAIL, POWER_PASSWORD            (usuario de POWER: escribe con sus propios permisos)
           IMAP_ING_HOST, IMAP_ING_USER, IMAP_ING_PASS, IMAP_ING_PORT (opcional, 993)
+          IMAP_EMP_HOST, IMAP_EMP_USER, IMAP_EMP_PASS, IMAP_EMP_PORT (opcional)   ingestructural@ingestructural.cl
           IMAP_VTR_HOST, IMAP_VTR_USER, IMAP_VTR_PASS, IMAP_VTR_PORT (opcional, 993)
+Cuentas POP en Outlook: dejar activado «Dejar una copia de los mensajes en el servidor», si no el lector no los ve.
 Configuración editable en POWER (Parámetros → Lectura de correo): config/correo
 Estado de la última revisión (lo muestra la Bandeja): config/correo_estado
 """
@@ -32,7 +34,7 @@ from zoneinfo import ZoneInfo
 CL = ZoneInfo('America/Santiago')
 SB_URL = os.environ.get('SB_URL', '').rstrip('/')
 SB_KEY = os.environ.get('SB_KEY', '')
-CUENTAS = {'ing': 'ingestructural.cl', 'vtr': 'vtr.net'}
+CUENTAS = {'ing': 'jgaguilera@ingestructural.cl', 'emp': 'ingestructural@ingestructural.cl', 'vtr': 'jgaguilera@vtr.net'}
 DEF_CFG = {
     'dias': 30,                 # días hacia atrás en cada revisión
     'cuentas': {k: {'activa': True, 'carpetas': ['INBOX']} for k in CUENTAS},
