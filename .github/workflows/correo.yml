@@ -1,0 +1,36 @@
+# Lector de correo para POWER: cada hora revisa por IMAP los buzones de ingestructural.cl y vtr.net,
+# busca números HES, WE, HAS y OC/ODC y los deja como propuestas en la Bandeja de POWER.
+# Las claves están en Settings → Secrets and variables → Actions. Los registros solo muestran conteos.
+name: Correo → Bandeja POWER
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: correo
+jobs:
+  correo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet pypdf==5.1.0
+      - name: Revisar correos
+        env:
+          SB_URL: https://tayuwtdfeworgvnzmwkz.supabase.co
+          SB_KEY: sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h
+          POWER_EMAIL: ${{ secrets.POWER_EMAIL }}
+          POWER_PASSWORD: ${{ secrets.POWER_PASSWORD }}
+          IMAP_ING_HOST: ${{ secrets.IMAP_ING_HOST }}
+          IMAP_ING_PORT: ${{ secrets.IMAP_ING_PORT }}
+          IMAP_ING_USER: ${{ secrets.IMAP_ING_USER }}
+          IMAP_ING_PASS: ${{ secrets.IMAP_ING_PASS }}
+          IMAP_VTR_HOST: ${{ secrets.IMAP_VTR_HOST }}
+          IMAP_VTR_PORT: ${{ secrets.IMAP_VTR_PORT }}
+          IMAP_VTR_USER: ${{ secrets.IMAP_VTR_USER }}
+          IMAP_VTR_PASS: ${{ secrets.IMAP_VTR_PASS }}
+        run: python3 .github/scripts/correo_power.py

@@ -825,6 +825,15 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-badge{display:inline-block;margin-left:5px;min-width:18px;padding:0 5px;border-radius:9px;background:#dc2626;color:#fff;font-size:.7rem;font-weight:700;line-height:18px;text-align:center}
 .bj-badge[hidden]{display:none !important}
 .bj-bar{align-items:center;gap:8px;flex-wrap:wrap}
+.co-panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;margin:0 0 10px}
+.co-panel summary{cursor:pointer}
+.co-cta{border-top:1px solid var(--line);padding:8px 0}
+.co-carp{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem}
+.co-grid{display:grid;grid-template-columns:140px 1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:8px}
+.co-grid label{display:flex;flex-direction:column;gap:3px}
+.co-panel .warn{color:#b45309}.co-panel .ok-t{color:#15803d}
+@media (max-width:700px){.co-grid{grid-template-columns:1fr}}
+html.pw-visor .co-panel .actions{display:none !important}
 .bj-card{background:var(--panel);border:1px solid var(--line);border-left:5px solid #475569;border-radius:6px;padding:10px 14px;margin:10px 0}
 .bj-card.bj-done{opacity:.6}
 .bj-card h4{margin:6px 0 4px;font-size:1rem}
@@ -2061,6 +2070,34 @@ function vCotizaciones() {
     <td><a class="btn ghost" style="text-decoration:none" href="${COT_URL}#abrir=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">Abrir</a></td></tr>`; }).join('')}
   </tbody></table></div>` : `<div class="empty">${S.cotizaciones.length ? 'Sin resultados para la búsqueda.' : 'Aún no hay cotizaciones. Se guardan desde el Cotizador con «Guardar en POWER».'}</div>`}`;
 }
+/* lectura automática de correo (GitHub Action «Correo → Bandeja POWER», cada hora por IMAP): estado y qué se revisa */
+const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', vtr: 'jgaguilera@vtr.net'};
+const CO_RUN = 'https://github.com/ingestructural/power-ing/actions/workflows/correo.yml';
+const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null,
+  cuentas: Object.fromEntries(Object.keys(CO_CTAS).map(k => [k, {activa: true, carpetas: ['INBOX'], ...((c.cuentas || {})[k] || {})}]))}; };
+const coLista = t => String(t || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+function coPanel() {
+  const E = S.imp.correo_estado, c = coCfg();
+  const hora = E && E.ultima ? new Date(E.ultima).toLocaleString('es-CL', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
+  const est = k => { const e = E && E.cuentas && E.cuentas[k]; if (!e) return '<span class="muted">sin revisar aún</span>'; if (e.inactiva) return '<span class="muted">desactivada</span>';
+    return e.error ? `<span class="warn">⚠ ${esc(e.error)}</span>` : `<span class="ok-t">✓ ${e.revisados} correo${e.revisados === 1 ? '' : 's'} nuevo${e.revisados === 1 ? '' : 's'} revisado${e.revisados === 1 ? '' : 's'}, ${e.nuevos} con números</span>`; };
+  const carp = k => { const cc = c.cuentas[k], conoc = (E && E.cuentas && E.cuentas[k] && E.cuentas[k].carpetas) || [];
+    const todas = [...new Set([...conoc, ...cc.carpetas])];
+    return todas.length > 1 || conoc.length ? `<div class="co-carp">${todas.map(f => `<label><input type="checkbox" data-cocarp="${k}" value="${esc(f)}" ${cc.carpetas.includes(f) ? 'checked' : ''}> ${esc(f === 'INBOX' ? 'Bandeja de entrada (INBOX)' : f)}</label>`).join('')}</div>`
+      : `<input data-cocarpt="${k}" data-noupper value="${esc(cc.carpetas.join(', '))}" placeholder="INBOX"><span class="small muted"> (las demás carpetas aparecen aquí después de la primera revisión)</span>`; };
+  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><b>Lectura automática de correo</b> <span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span></summary>
+    <p class="small">Revisa por IMAP los correos de las carpetas marcadas, busca números <b>HES, WE, HAS y OC/ODC</b> en el asunto, el texto y los PDF adjuntos, y deja aquí una tarjeta por correo. No marca los correos como leídos ni cambia nada en POWER hasta que presione «Aplicar cambios».</p>
+    ${Object.entries(CO_CTAS).map(([k, m]) => `<div class="co-cta"><label class="co-on"><input type="checkbox" data-coon="${k}" ${c.cuentas[k].activa !== false ? 'checked' : ''}> <b>${m}</b></label> <span class="small">${est(k)}</span>
+      <div class="small muted" style="margin:4px 0 2px">Carpetas que se revisan</div>${carp(k)}</div>`).join('')}
+    <div class="co-grid">
+      <label class="small">Días hacia atrás<input id="coDias" type="number" min="1" max="365" value="${c.dias}"></label>
+      <label class="small">Solo de estos remitentes o dominios <span class="muted">(vacío = todos)</span><textarea id="coRem" rows="2" data-noupper placeholder="cmpc.com, arauco.com">${esc(c.remitentes.join(', '))}</textarea></label>
+      <label class="small">Nunca leer de<textarea id="coExc" rows="2" data-noupper placeholder="netlify.com">${esc(c.excluir.join(', '))}</textarea></label></div>
+    <div class="actions" style="justify-content:flex-start"><button class="btn" data-bja="coSave">Guardar</button>
+      <button class="btn ghost" data-bja="coReset" title="Vuelve a leer todos los correos del período en la próxima revisión (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
+      <a class="btn ghost" style="text-decoration:none" href="${CO_RUN}" target="_blank" rel="noopener" title="En GitHub: «Run workflow» revisa ahora sin esperar la hora">Revisar ahora en GitHub ↗</a></div>
+  </details>`;
+}
 function vBandeja() {
   const all = bjItems().sort((a, b) => String(b.recibido || '').localeCompare(String(a.recibido || '')));
   const ver = S.bjVer || 'pend';
@@ -2089,19 +2126,19 @@ function vBandeja() {
       ['Monto', mUF != null ? uf(mUF) + ' UF' + (it.montoCLP ? ' (' + clp(+bjDig(it.montoCLP)) + ')' : '') + (it.montoNota ? ' · ' + it.montoNota : '') : ''], ['Documento', it.documento === 'B' ? 'Boleta' : it.documento === 'F' ? 'Factura' : ''],
       ['Contacto', it.contacto], ['Glosa sugerida', it.glosa], ['Adjuntos', (it.adjuntos || []).join(', ')]]);
     return `<article class="bj-card ${it.hecho ? 'bj-done' : ''}" style="border-left-color:${t[1]}">
-      <header><span class="pill" style="background:${t[1]};color:#fff">${t[0]}</span> <span class="small muted">${esc(fdate(it.recibido) || '')} · ${esc(it.de || '')}</span></header>
+      <header><span class="pill" style="background:${t[1]};color:#fff">${t[0]}</span> <span class="small muted">${esc(fdate(it.recibido) || '')} · ${esc(it.de || '')}${it.cuenta ? ' · buzón ' + esc(it.cuenta) + (it.carpeta && it.carpeta !== 'INBOX' ? ' / ' + esc(it.carpeta) : '') : ''}</span></header>
       <h4>${esc(it.asunto || '(sin asunto)')}</h4>
       ${it.resumen ? `<p class="bj-res">${esc(it.resumen)}</p>` : ''}
       <div class="bj-grid"><div>${datos}</div><div>${cuerpo}</div></div>
       <footer>${acc}${it.link ? ` <a class="btn ghost mini" href="${esc(it.link)}" target="_blank" rel="noopener">Ver correo</a>` : ''}${!it.hecho ? ` <button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : ` <button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</footer></article>`;
   };
-  return `<div class="bar bj-bar"><b>Bandeja de correo</b><span class="small muted">${bjPend()} pendiente${bjPend() === 1 ? '' : 's'} · ${all.length} en total</span>
+  return `${coPanel()}<div class="bar bj-bar"><b>Bandeja de correo</b><span class="small muted">${bjPend()} pendiente${bjPend() === 1 ? '' : 's'} · ${all.length} en total</span>
       <span class="grow"></span>
       <select id="bjVer"><option value="pend" ${ver === 'pend' ? 'selected' : ''}>Pendientes</option><option value="todos" ${ver === 'todos' ? 'selected' : ''}>Todos</option></select>
       <label class="btn">Cargar archivo…<input type="file" id="bjFile" accept=".json,application/json" hidden></label>
       <button class="btn ghost" data-bja="pegar">Pegar</button>
       ${all.some(i => i.hecho) ? '<button class="btn ghost" data-bja="limpiar">Borrar procesados</button>' : ''}</div>
-    ${list.length ? list.map(card).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Claude revisa los correos de clientes que llegan a Gmail (etiqueta POWER) y prepara un archivo <b>bandeja_POWER_*.json</b>. Cárgalo aquí con «Cargar archivo…» o pégalo con «Pegar».</span></div>`}
+    ${list.length ? list.map(card).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones ingestructural.cl y vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
     <p class="note">Nada se guarda en POWER hasta que presionas <b>Aplicar cambios</b> o guardas el proyecto. Los datos vienen leídos de correos y PDF: revísalos antes de aceptar.</p>`;
 }
 async function bjImport(txt) {
@@ -2116,6 +2153,7 @@ async function bjImport(txt) {
 async function bjMark(id, txt) { const items = bjItems().map(x => x.id === id ? {...x, hecho: txt} : x); await bjSave(items); }
 function bindBandeja(pane) {
   const f = $('#bjFile', pane); if (f) f.onchange = () => { const file = f.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => bjImport(rd.result); rd.readAsText(file); f.value = ''; };
+  const cp = $('.co-panel', pane); if (cp) cp.ontoggle = () => { S.coAbierto = cp.open; };
   const v = $('#bjVer', pane); if (v) v.onchange = () => { S.bjVer = v.value; render(); };
   pane.querySelectorAll('[data-bjp]').forEach(s => s.onchange = () => { const items = bjItems().map(x => x.id === s.dataset.bjp ? {...x, _pid: s.value} : x); S.imp.bandeja = {...(S.imp.bandeja || {}), items}; render(); });
   pane.querySelectorAll('[data-bja]').forEach(b => b.onclick = async () => {
@@ -2124,6 +2162,17 @@ function bindBandeja(pane) {
       if (a === 'pegar') {
         $('#overlayRoot').innerHTML = `<div class="overlay" id="bjOv"><div class="drawer" role="dialog" aria-modal="true"><h3>Pegar bandeja</h3><p class="small muted">Pega aquí el texto que te entregó Claude.</p><textarea id="bjTxt" rows="14" style="width:100%;font-family:var(--ff-m);font-size:.8rem" data-noupper></textarea><div class="actions"><button class="btn ghost" id="bjCan">Cancelar</button><button class="btn" id="bjOk">Agregar</button></div></div></div>`;
         $('#bjCan').onclick = closeEditor; $('#bjOk').onclick = async () => { const t = $('#bjTxt').value; closeEditor(); await bjImport(t); }; return;
+      }
+      if (a === 'coSave' || a === 'coReset') {
+        const c = coCfg();
+        Object.keys(CO_CTAS).forEach(k => { const on = pane.querySelector(`[data-coon="${k}"]`); if (on) c.cuentas[k].activa = on.checked;
+          const chk = [...pane.querySelectorAll(`[data-cocarp="${k}"]`)], txt = pane.querySelector(`[data-cocarpt="${k}"]`);
+          const f = chk.length ? chk.filter(x => x.checked).map(x => x.value) : String(txt ? txt.value : '').split(',').map(x => x.trim()).filter(Boolean);
+          c.cuentas[k].carpetas = f.length ? f : ['INBOX']; });
+        c.dias = Math.min(365, Math.max(1, parseInt($('#coDias', pane).value) || 30));
+        c.remitentes = coLista($('#coRem', pane).value); c.excluir = coLista($('#coExc', pane).value);
+        if (a === 'coReset') { if (!confirm('¿Volver a leer todos los correos de los últimos ' + c.dias + ' días en la próxima revisión?')) return; c._reiniciar = new Date().toISOString(); }
+        S.coAbierto = true; await putConfig('correo', c); return toast(a === 'coReset' ? 'Listo: la próxima revisión vuelve a leer todo el período' : 'Configuración de correo guardada: se aplica en la próxima revisión');
       }
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; await bjSave(bjItems().filter(x => !x.hecho)); return toast('Procesados borrados'); }
       if (!it) return;
