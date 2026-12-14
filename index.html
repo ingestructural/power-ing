@@ -149,6 +149,8 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
     },
     // un documento puntual que no se sincroniza (p. ej. los PDF de la bandeja de correo, colección *_pdf)
     async getDoc(col, id) { const r = await rest('GET', `docs?select=data&col=eq.${encodeURIComponent(col)}&id=eq.${encodeURIComponent(id)}`); return r && r[0] ? r[0].data : null; },
+    // PDF de cotizaciones de Archivo ING (colección cotizaciones_pdf: data = {meta:{numero, codigo, fecha…}, b64}); solo la ficha, sin el PDF
+    async cotArchivo(codes) { const q = codes.map(c => '"' + String(c).replace(/"/g, '') + '"').join(','); const r = await rest('GET', `docs?select=id,meta:data->meta&col=eq.cotizaciones_pdf&or=(data->meta->>numero.in.(${encodeURIComponent(q)}),data->meta->>codigo.in.(${encodeURIComponent(q)}))&order=id.desc&limit=20`); return (r || []).map(x => ({id: x.id, ...(x.meta || {})})); },
     async bulkSet(rows) { rows.forEach(r => { queue = queue.filter(o => !(o.col === r.col && o.id === r.id)); queue.push({op: 'set', col: r.col, id: r.id, data: r.data}); const m = (cache[r.col] = cache[r.col] || {}); m[r.id] = r.data; });
       LS.set(K_Q, queue); LS.set(K_CACHE, cache); Object.keys(listeners).forEach(emit); await sync(); if (queue.length) throw new Error('Quedaron ' + queue.length + ' cambios por enviar (sin conexión)'); }
   };
@@ -2177,7 +2179,7 @@ function vBandeja() {
   const list = all.filter(i => ver === 'todos' ? true : !i.hecho);
   const dl = (rows) => `<dl class="bj-dl">${rows.filter(r => r[1] != null && r[1] !== '').map(r => `<dt>${r[0]}</dt><dd>${r[2] ? r[1] : esc(r[1])}</dd>`).join('')}</dl>`;
   const pdfBtn = it => (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver documento</button>`).join('');
-  const cotBtn = p => p ? cotDe(p).slice(-2).reverse().map(c => `<a class="bj-vercot" href="${COT_URL}#abrir=${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="Abre la cotización en el Cotizador"><span class="bj-vercot-i">COT</span> Ver cotización${c.numero ? ' ' + esc(c.numero) : ''}</a>`).join('') : '';
+  const cotBtn = p => p ? `<button class="bj-vercot" data-bja="vercot" data-pid="${esc(p.id)}" title="Busca en Archivo ING el PDF de la cotización ${esc(codigosDe(p).join(' / '))}"><span class="bj-vercot-i">COT</span> Ver cotización ${esc(p.codigo)}</button>` : '';
   const cardMini = (it, t) => {
     const cand = bjProyectos(it); const sel = it._pid || (cand[0] && cand[0].p.id) || '';
     const p = S.proyectos.find(x => x.id === sel), plan = p ? bjPlan([it], p) : null;
@@ -2247,13 +2249,23 @@ function vBandeja() {
     ${list.length ? bjAgrupa(list).map(x => Array.isArray(x) ? cardGrupo(x, BJ_TIPOS.actualizar) : card(x)).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
     <p class="note">Nada se guarda en POWER hasta que presionas <b>Aplicar cambios</b> o guardas el proyecto. Los datos vienen leídos de correos y PDF: revísalos antes de aceptar.</p>`;
 }
-async function bjVerPdf(f) {   // vista previa del PDF adjunto del correo (se trae desde la nube solo al abrirlo)
-  $('#overlayRoot').innerHTML = `<div class="overlay" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><button class="bj-pdf-x" id="bjPdfX" title="Cerrar la vista previa y volver a la bandeja (tecla Esc)">← Volver a la bandeja</button><b>${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a></div><div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
+async function bjVerCot(p) {   // cotización del proyecto desde Archivo ING (el más reciente; los demás, como botones)
+  const codes = codigosDe(p);
+  if (!db || !db.cotArchivo) return toast('Disponible solo con la base en la nube');
+  let L; try { L = await db.cotArchivo(codes); } catch (e) { return toast('No se pudo consultar Archivo ING (' + (e.message || e) + ')'); }
+  L = L.filter(x => x.id).sort((a, b) => String(b.guardado || b.id).localeCompare(String(a.guardado || a.id)));
+  if (!L.length) return toast('Archivo ING no tiene PDF de cotización para ' + codes.join(' / '));
+  const f = x => ({id: x.id, col: 'cotizaciones_pdf', nombre: 'Cotización ' + (x.numero || x.codigo || p.codigo) + (x.rev != null && x.rev !== '' ? ' Rev ' + x.rev : '') + (x.fecha ? ' · ' + (fdate(x.fecha) || x.fecha) : '')});
+  bjVerPdf(f(L[0]), L.length > 1 ? L.slice(1, 6).map(f) : null);
+}
+async function bjVerPdf(f, otros) {   // vista previa del PDF adjunto del correo (se trae desde la nube solo al abrirlo)
+  $('#overlayRoot').innerHTML = `<div class="overlay" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><button class="bj-pdf-x" id="bjPdfX" title="Cerrar la vista previa y volver a la bandeja (tecla Esc)">← Volver a la bandeja</button><b>${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a></div>${otros ? `<div class="small" style="margin:-2px 0 6px">Otras versiones: ${otros.map((o, i) => `<button class="btn ghost mini" data-otro="${i}">${esc(o.nombre)}</button>`).join(' ')}</div>` : ''}<div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
   let url = null; const esc_ = e => { if (e.key === 'Escape') cerrar(); }; const cerrar = () => { document.removeEventListener('keydown', esc_); if (url) URL.revokeObjectURL(url); closeEditor(); }; document.addEventListener('keydown', esc_);
   $('#bjPdfX').onclick = cerrar; $('#bjPdfOv').onclick = e => { if (e.target.id === 'bjPdfOv') cerrar(); };
+  document.querySelectorAll('#bjPdfOv [data-otro]').forEach(x => x.onclick = () => { const i = +x.dataset.otro; cerrar(); bjVerPdf(otros[i], [f, ...otros.filter((_, j) => j !== i)]); });
   try {
     if (!db || !db.getDoc) throw new Error('Disponible solo con la base en la nube');
-    const d = await db.getDoc('correo_pdf', f.id); if (!d || !d.b64) throw new Error('El PDF ya no está guardado');
+    const d = await db.getDoc(f.col || 'correo_pdf', f.id); if (!d || !d.b64) throw new Error('El PDF ya no está guardado');
     const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     url = URL.createObjectURL(new Blob([u8], {type: 'application/pdf'}));
     if (!$('#bjPdfB')) return URL.revokeObjectURL(url);
@@ -2295,6 +2307,7 @@ function bindBandeja(pane) {
         if (a === 'coAhora') c._pedido = new Date().toISOString();
         S.coAbierto = true; await putConfig('correo', c); return toast(a === 'coSave' ? 'Configuración de correo guardada: se aplica en la próxima revisión' : 'Revisión solicitada: parte en unos minutos');
       }
+      if (a === 'vercot') { const p = S.proyectos.find(x => x.id === b.dataset.pid); if (!p) return; return bjVerCot(p); }
       if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(f); }
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; const fuera = bjItems().filter(x => x.hecho); await bjSave(bjItems().filter(x => !x.hecho)); for (const x of fuera) for (const f of (x.pdfs || [])) { try { await del('correo_pdf', f.id); } catch (e) {} } return toast('Procesados borrados'); }
       if (!it) return;
