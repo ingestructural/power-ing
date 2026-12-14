@@ -249,7 +249,10 @@ def revisar(clave, cfg, vistos, proyectos, ahora):
 
 def main():
     ahora = dt.datetime.now(dt.timezone.utc)
-    pw = Power(os.environ['POWER_EMAIL'], os.environ['POWER_PASSWORD'])
+    if not (os.environ.get('POWER_EMAIL') and os.environ.get('POWER_PASSWORD')):
+        sys.exit('Faltan los secretos POWER_EMAIL y POWER_PASSWORD (Settings → Secrets and variables → Actions).')
+    try: pw = Power(os.environ['POWER_EMAIL'], os.environ['POWER_PASSWORD'])
+    except Exception as e: sys.exit('No se pudo entrar a POWER con POWER_EMAIL / POWER_PASSWORD: ' + type(e).__name__)
     conf = pw.get('config')
     cfg = {**DEF_CFG, **(conf.get('correo') or {})}
     estado_prev = conf.get('correo_estado') or {}
