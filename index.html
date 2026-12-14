@@ -2106,8 +2106,7 @@ function vCotizaciones() {
 }
 /* lectura automática de correo (GitHub Action «Correo → Bandeja POWER», cada hora por IMAP): estado y qué se revisa */
 const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', vtr: 'jgaguilera@vtr.net'};
-const CO_RUN = 'https://github.com/ingestructural/power-ing/actions/workflows/correo.yml';
-const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null,
+const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null, _pedido: c._pedido || null,
   cuentas: Object.fromEntries(Object.keys(CO_CTAS).map(k => [k, {activa: true, carpetas: ['INBOX'], ...((c.cuentas || {})[k] || {})}]))}; };
 const coLista = t => String(t || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 const coCorriendo = () => { const E = S.imp.correo_estado; return !!(E && E.enCurso && Date.now() - new Date(E.enCurso).getTime() < 30 * 60000); };
@@ -2130,9 +2129,9 @@ function coPanel() {
       <label class="small">Solo de estos remitentes o dominios <span class="muted">(vacío = todos)</span><textarea id="coRem" rows="2" data-noupper placeholder="cmpc.com, arauco.com">${esc(c.remitentes.join(', '))}</textarea></label>
       <label class="small">Nunca leer de<textarea id="coExc" rows="2" data-noupper placeholder="netlify.com">${esc(c.excluir.join(', '))}</textarea></label></div>
     <div class="actions" style="justify-content:flex-start"><button class="btn" data-bja="coSave">Guardar</button>
-      <button class="btn ghost" data-bja="coReset" title="Vuelve a leer todos los correos del período en la próxima revisión (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
-      ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : (c._reiniciar && (!E || c._reiniciar !== E.reinicio)) ? `<span class="co-run co-wait">⏳ En espera: parte en la próxima revisión (a los :23)</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}
-      <a class="btn ghost" style="text-decoration:none" href="${CO_RUN}" target="_blank" rel="noopener" title="En GitHub: «Run workflow» revisa ahora sin esperar la hora">Revisar ahora en GitHub ↗</a></div>
+      <button class="btn ghost" data-bja="coAhora" title="Revisa ahora los correos nuevos, sin esperar la revisión de cada hora">⟳ Revisar ahora</button>
+      <button class="btn ghost" data-bja="coReset" title="Vuelve a leer ahora todos los correos del período (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
+      ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : ((c._reiniciar && (!E || c._reiniciar !== E.reinicio)) || (c._pedido && (!E || c._pedido !== E.pedido))) ? `<span class="co-run co-wait">⏳ Solicitada: parte en unos minutos</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}</div>
   </details>`;
 }
 function vBandeja() {
@@ -2217,7 +2216,7 @@ function bindBandeja(pane) {
         $('#overlayRoot').innerHTML = `<div class="overlay" id="bjOv"><div class="drawer" role="dialog" aria-modal="true"><h3>Pegar bandeja</h3><p class="small muted">Pega aquí el texto que te entregó Claude.</p><textarea id="bjTxt" rows="14" style="width:100%;font-family:var(--ff-m);font-size:.8rem" data-noupper></textarea><div class="actions"><button class="btn ghost" id="bjCan">Cancelar</button><button class="btn" id="bjOk">Agregar</button></div></div></div>`;
         $('#bjCan').onclick = closeEditor; $('#bjOk').onclick = async () => { const t = $('#bjTxt').value; closeEditor(); await bjImport(t); }; return;
       }
-      if (a === 'coSave' || a === 'coReset') {
+      if (a === 'coSave' || a === 'coReset' || a === 'coAhora') {
         const c = coCfg();
         Object.keys(CO_CTAS).forEach(k => { const on = pane.querySelector(`[data-coon="${k}"]`); if (on) c.cuentas[k].activa = on.checked;
           const chk = [...pane.querySelectorAll(`[data-cocarp="${k}"]`)], txt = pane.querySelector(`[data-cocarpt="${k}"]`);
@@ -2225,8 +2224,9 @@ function bindBandeja(pane) {
           c.cuentas[k].carpetas = f.length ? f : ['INBOX']; });
         c.dias = Math.min(365, Math.max(1, parseInt($('#coDias', pane).value) || 30));
         c.remitentes = coLista($('#coRem', pane).value); c.excluir = coLista($('#coExc', pane).value);
-        if (a === 'coReset') { if (!confirm('¿Volver a leer todos los correos de los últimos ' + c.dias + ' días en la próxima revisión?')) return; c._reiniciar = new Date().toISOString(); }
-        S.coAbierto = true; await putConfig('correo', c); return toast(a === 'coReset' ? 'Listo: la próxima revisión vuelve a leer todo el período' : 'Configuración de correo guardada: se aplica en la próxima revisión');
+        if (a === 'coReset') { if (!confirm('¿Volver a leer ahora todos los correos de los últimos ' + c.dias + ' días?')) return; c._reiniciar = new Date().toISOString(); }
+        if (a === 'coAhora') c._pedido = new Date().toISOString();
+        S.coAbierto = true; await putConfig('correo', c); return toast(a === 'coSave' ? 'Configuración de correo guardada: se aplica en la próxima revisión' : 'Revisión solicitada: parte en unos minutos');
       }
       if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(f); }
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; const fuera = bjItems().filter(x => x.hecho); await bjSave(bjItems().filter(x => !x.hecho)); for (const x of fuera) for (const f of (x.pdfs || [])) { try { await del('correo_pdf', f.id); } catch (e) {} } return toast('Procesados borrados'); }

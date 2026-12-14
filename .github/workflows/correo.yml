@@ -1,4 +1,4 @@
-# Lector de correo para POWER: cada hora revisa por IMAP los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net,
+# Lector de correo para POWER: cada hora (o al pedirlo en POWER con «Revisar ahora», se mira cada 5 min) revisa por IMAP los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net,
 # busca números HES, WE, HAS y OC/ODC y los deja como propuestas en la Bandeja de POWER.
 # Servidores tomados de Outlook (ING usa POP en ambas cuentas, con copia en el servidor): mail.ingestructural.cl por IMAP 993
 # (el mismo servidor que la cuenta IMAP ingestructural@) y mail.vtr.net por POP 110.
@@ -6,7 +6,7 @@
 name: Correo → Bandeja POWER
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
