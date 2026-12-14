@@ -827,6 +827,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-badge{display:inline-block;margin-left:5px;min-width:18px;padding:0 5px;border-radius:9px;background:#dc2626;color:#fff;font-size:.7rem;font-weight:700;line-height:18px;text-align:center}
 .bj-badge[hidden]{display:none !important}
 .bj-bar{align-items:center;gap:8px;flex-wrap:wrap}
+.bj-verpdf{display:inline-flex;align-items:center;gap:8px;margin:0 6px;padding:8px 14px;border:2px solid #b91c1c;border-radius:6px;background:#fff5f5;color:#991b1b;font-family:inherit;font-weight:700;font-size:.95rem;cursor:pointer;vertical-align:middle}.bj-verpdf:hover{background:#fee2e2}.bj-verpdf-i{background:#b91c1c;color:#fff;font-size:.7rem;padding:2px 5px;border-radius:3px;letter-spacing:.04em}.bj-verpdf-n{font-weight:400;font-size:.8rem;color:#7f1d1d;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bj-pdf{width:min(1100px,96vw);max-width:none;display:flex;flex-direction:column}
 .bj-pdf-h{display:flex;gap:6px;align-items:center;margin-bottom:6px}.bj-pdf-h .grow{flex:1}
 .bj-pdf-b{flex:1;min-height:0}.bj-pdf-b iframe{width:100%;height:100%;border:1px solid var(--line);border-radius:4px}
@@ -2169,7 +2170,7 @@ function vBandeja() {
       <h4>${esc(it.asunto || '(sin asunto)')}</h4>${glosa}
       ${it.resumen ? `<p class="bj-res">${esc(it.resumen)}</p>` : ''}
       <div class="bj-grid"><div>${datos}</div><div>${cuerpo}</div></div>${origen}
-      <footer>${acc}${(it.pdfs || []).map(f => ` <button class="btn ghost mini" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)">👁 ${esc(f.nombre)}</button>`).join('')}${it.link ? ` <a class="btn ghost mini" href="${esc(it.link)}" target="_blank" rel="noopener">Ver correo</a>` : ''}${!it.hecho ? ` <button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : ` <button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</footer></article>`;
+      <footer>${acc}${(it.pdfs || []).map(f => ` <button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver documento <span class="bj-verpdf-n">${esc(f.nombre)}</span></button>`).join('')}${it.link ? ` <a class="btn ghost mini" href="${esc(it.link)}" target="_blank" rel="noopener">Ver correo</a>` : ''}${!it.hecho ? ` <button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : ` <button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</footer></article>`;
   };
   return `${coPanel()}<div class="bar bj-bar"><b>Bandeja de correo</b><span class="small muted">${bjPend()} pendiente${bjPend() === 1 ? '' : 's'} · ${all.length} en total</span>
       <span class="grow"></span>
