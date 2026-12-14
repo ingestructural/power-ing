@@ -1,6 +1,8 @@
 # Lector de correo para POWER: cada hora revisa por IMAP los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net,
 # busca números HES, WE, HAS y OC/ODC y los deja como propuestas en la Bandeja de POWER.
-# Las claves están en Settings → Secrets and variables → Actions. Los registros solo muestran conteos.
+# Servidores tomados de Outlook (ING usa POP en ambas cuentas, con copia en el servidor): mail.ingestructural.cl por IMAP 993
+# (el mismo servidor que la cuenta IMAP ingestructural@) y mail.vtr.net por POP 110.
+# Solo las contraseñas van en Settings → Secrets and variables → Actions. Los registros solo muestran conteos.
 name: Correo → Bandeja POWER
 on:
   schedule:
@@ -25,12 +27,12 @@ jobs:
           SB_KEY: sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h
           POWER_EMAIL: ${{ secrets.POWER_EMAIL }}
           POWER_PASSWORD: ${{ secrets.POWER_PASSWORD }}
-          IMAP_ING_HOST: ${{ secrets.IMAP_ING_HOST }}
-          IMAP_ING_PORT: ${{ secrets.IMAP_ING_PORT }}
-          IMAP_ING_USER: ${{ secrets.IMAP_ING_USER }}
+          IMAP_ING_HOST: ${{ secrets.IMAP_ING_HOST || 'mail.ingestructural.cl' }}
+          IMAP_ING_PORT: ${{ secrets.IMAP_ING_PORT || '993' }}
+          IMAP_ING_USER: ${{ secrets.IMAP_ING_USER || 'jgaguilera@ingestructural.cl' }}
           IMAP_ING_PASS: ${{ secrets.IMAP_ING_PASS }}
-          IMAP_VTR_HOST: ${{ secrets.IMAP_VTR_HOST }}
-          IMAP_VTR_PORT: ${{ secrets.IMAP_VTR_PORT }}
-          IMAP_VTR_USER: ${{ secrets.IMAP_VTR_USER }}
+          IMAP_VTR_HOST: ${{ secrets.IMAP_VTR_HOST || 'mail.vtr.net' }}
+          IMAP_VTR_PORT: ${{ secrets.IMAP_VTR_PORT || '110' }}
+          IMAP_VTR_USER: ${{ secrets.IMAP_VTR_USER || 'jgaguilera@vtr.net' }}
           IMAP_VTR_PASS: ${{ secrets.IMAP_VTR_PASS }}
         run: python3 .github/scripts/correo_power.py
