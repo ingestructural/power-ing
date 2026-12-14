@@ -917,7 +917,7 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .et-sum .imp .ir b{font-size:.95rem}
 .et-sum .ps{display:block;font-size:.72rem;color:var(--muted);font-family:var(--ff-m)}
 .etapas{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
-.etapas .et{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;flex:1 1 0;min-width:160px;text-align:left;background:var(--panel);border:1px solid var(--line);border-top:8px solid var(--c);border-radius:6px;padding:5px 10px;font-family:var(--ff-d);color:var(--ink);cursor:pointer;line-height:1.2}
+.etapas .et{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;flex:1 1 0;min-width:160px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-family:var(--ff-d);color:var(--ink);cursor:pointer;line-height:1.2}
 .etapas .et:hover{background:color-mix(in srgb,var(--c) 8%,var(--panel))}
 .etapas .et.on{background:color-mix(in srgb,var(--c) 14%,var(--panel));border-color:var(--c);box-shadow:inset 0 0 0 2px var(--c)}
 .etapas .et .t{display:block;font-size:.85rem;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
@@ -937,6 +937,11 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .etapas .et .tl .lq{color:#15803d;font-weight:700;font-size:.82rem}
 .etapas{gap:6px!important} .etapas .et{min-width:118px!important;padding:5px 8px!important} .etapas .et.all{flex:0 0 66px!important;min-width:66px!important} .etapas .et .t{font-size:.78rem!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .etapas .et.all{flex:0 0 96px;min-width:96px}
+/* nombre de la etapa sobre un rectángulo del color de la etapa (ING 2026-12-14); letra blanca en colores oscuros, negra en celeste y amarillo */
+.etapas .et{overflow:hidden;padding-top:0!important}
+.etapas .et .t{background:var(--c);margin:0 -8px 5px;padding:6px 8px 5px}
+.etapas .et[data-etapa="factu"] .t,.etapas .et[data-etapa="cobro"] .t,.etapas .et[data-etapa="oferta"] .t,.etapas .et[data-etapa="pagados"] .t,.etapas .et[data-etapa="cerr"] .t,.etapas .et.all .t{color:#fff}
+.etapas .et .t .ts{color:inherit;opacity:.85}
 .et-sub{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 8px;font-size:.78rem;color:var(--muted)}
 .et-sub .rs-chip{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;cursor:pointer;font:inherit;color:var(--ink)}
 .et-sub .rs-chip.on{border-color:var(--ink)} .et-sub .rs-chip b{font-family:var(--ff-m)}
