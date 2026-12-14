@@ -10,6 +10,7 @@ Repositorio público: los registros (logs) solo muestran conteos, nunca asuntos,
 Secrets:  POWER_EMAIL, POWER_PASSWORD            (usuario de POWER: escribe con sus propios permisos)
           IMAP_ING_HOST, IMAP_ING_USER, IMAP_ING_PASS, IMAP_ING_PORT (opcional, 993)
           IMAP_VTR_HOST, IMAP_VTR_USER, IMAP_VTR_PASS, IMAP_VTR_PORT (opcional, 993)
+Con puerto 110 o 995 (o IMAP_*_PROTO=pop) se lee por POP3: solo Bandeja de entrada.
 Si la cuenta está como POP en Outlook: dejar activado «Dejar una copia de los mensajes en el servidor», si no el lector no los ve.
 Configuración editable en POWER (Parámetros → Lectura de correo): config/correo
 Estado de la última revisión (lo muestra la Bandeja): config/correo_estado
@@ -21,6 +22,7 @@ import email.utils
 import hashlib
 import html
 import imaplib
+import poplib
 import io
 import json
 import os
@@ -146,12 +148,71 @@ def carpetas_de(M):
         if m: out.append((m.group(1) or m.group(2)))
     return out
 
+def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
+    msg = email.message_from_bytes(raw)
+    if d0:   # POP no filtra por fecha: se descartan aquí los correos más antiguos que el período
+        try:
+            if email.utils.parsedate_to_datetime(msg.get('Date')) < d0: return
+        except Exception: pass
+    est['revisados'] += 1
+    de_nom, de_dir = email.utils.parseaddr(dec(msg.get('From')))
+    if coincide(de_dir, cfg.get('excluir') or []): return
+    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return
+    asunto = dec(msg.get('Subject'))
+    cuerpo, adj, pdf = partes(msg)
+    # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
+    cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
+    nums = {}
+    for t in (asunto, pdf, cuerpo_nuevo, ' '.join(adj)):
+        for k, v in extraer(t).items(): nums.setdefault(k, v)
+    if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
+    try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
+    except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
+    mid = (msg.get('Message-ID') or vid).strip()
+    cods = codigos_proyecto('\n'.join([asunto, cuerpo_nuevo, pdf]), proyectos)
+    it = {'id': 'm' + hashlib.sha1(mid.encode()).hexdigest()[:14], 'tipo': 'actualizar', 'origen': 'correo',
+          'cuenta': est['cuenta'], 'carpeta': carpeta, 'recibido': rec,
+          'de': (de_nom + ' <' + de_dir + '>') if de_nom else de_dir, 'asunto': asunto,
+          'resumen': re.sub(r'\s+', ' ', cuerpo_nuevo).strip()[:400], 'adjuntos': adj[:10]}
+    it.update(nums)
+    if cods: it['codigo'] = cods[0]
+    items.append(it); est['nuevos'] += 1
+
+
+def revisar_pop(clave, host, port, user, pw, cfg, vistos, proyectos, ahora, est):
+    """POP3 (p. ej. mail.vtr.net:110): solo Bandeja de entrada. Requiere «Dejar una copia de los mensajes en el servidor» en Outlook."""
+    items = []
+    try:
+        P = poplib.POP3_SSL(host, port, context=ssl.create_default_context(), timeout=60) if port == 995 else poplib.POP3(host, port, timeout=60)
+        if port != 995:
+            try: P.stls(context=ssl.create_default_context())
+            except Exception: pass   # el servidor no ofrece cifrado
+        P.user(user); P.pass_(pw)
+    except Exception as e:
+        est['error'] = 'No se pudo entrar al buzón (POP): ' + type(e).__name__; return items
+    try:
+        est['carpetas'] = ['INBOX']
+        d0 = ahora - dt.timedelta(days=int(cfg.get('dias') or 30))
+        lst = [l.decode(errors='replace').split() for l in P.uidl()[1]]
+        for num, uid in reversed(lst[-MAX_POR_CARPETA:]):
+            vid = f'{clave}:INBOX:{uid}'
+            if vid in vistos: continue
+            vistos[vid] = ahora.strftime('%Y-%m-%d')
+            raw = b'\r\n'.join(P.retr(int(num))[1])   # RETR no borra: el borrado solo ocurre con DELE
+            procesar(raw, 'INBOX', vid, cfg, proyectos, ahora, est, items, d0)
+    finally:
+        try: P.quit()
+        except Exception: pass
+    return items
+
 def revisar(clave, cfg, vistos, proyectos, ahora):
     host = os.environ.get(f'IMAP_{clave.upper()}_HOST'); user = os.environ.get(f'IMAP_{clave.upper()}_USER'); pw = os.environ.get(f'IMAP_{clave.upper()}_PASS')
     est = {'cuenta': user or CUENTAS[clave], 'revisados': 0, 'nuevos': 0, 'carpetas': [], 'error': ''}
     if not (host and user and pw):
         est['error'] = 'Faltan las claves de esta cuenta en GitHub (Secrets).'; return [], est
     port = int(os.environ.get(f'IMAP_{clave.upper()}_PORT') or 993)
+    if port in (110, 995) or (os.environ.get(f'IMAP_{clave.upper()}_PROTO') or '').lower() == 'pop':
+        return revisar_pop(clave, host, port, user, pw, cfg, vistos, proyectos, ahora, est), est
     items = []
     try:
         M = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=60) if port == 993 else imaplib.IMAP4(host, port, timeout=60)
@@ -180,30 +241,7 @@ def revisar(clave, cfg, vistos, proyectos, ahora):
                 raw = next((x[1] for x in md if isinstance(x, tuple)), None)
                 vistos[vid] = ahora.strftime('%Y-%m-%d')
                 if not raw: continue
-                est['revisados'] += 1
-                msg = email.message_from_bytes(raw)
-                de_nom, de_dir = email.utils.parseaddr(dec(msg.get('From')))
-                if coincide(de_dir, cfg.get('excluir') or []): continue
-                if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): continue
-                asunto = dec(msg.get('Subject'))
-                cuerpo, adj, pdf = partes(msg)
-                # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
-                cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
-                nums = {}
-                for t in (asunto, pdf, cuerpo_nuevo, ' '.join(adj)):
-                    for k, v in extraer(t).items(): nums.setdefault(k, v)
-                if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): continue
-                try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
-                except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
-                mid = (msg.get('Message-ID') or vid).strip()
-                cods = codigos_proyecto('\n'.join([asunto, cuerpo_nuevo, pdf]), proyectos)
-                it = {'id': 'm' + hashlib.sha1(mid.encode()).hexdigest()[:14], 'tipo': 'actualizar', 'origen': 'correo',
-                      'cuenta': est['cuenta'], 'carpeta': carpeta, 'recibido': rec,
-                      'de': (de_nom + ' <' + de_dir + '>') if de_nom else de_dir, 'asunto': asunto,
-                      'resumen': re.sub(r'\s+', ' ', cuerpo_nuevo).strip()[:400], 'adjuntos': adj[:10]}
-                it.update(nums)
-                if cods: it['codigo'] = cods[0]
-                items.append(it); est['nuevos'] += 1
+                procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items)
     finally:
         try: M.logout()
         except Exception: pass
