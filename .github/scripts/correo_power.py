@@ -16,6 +16,7 @@ Configuración editable en POWER (Parámetros → Lectura de correo): config/cor
 Estado de la última revisión (lo muestra la Bandeja): config/correo_estado
 """
 import datetime as dt
+import base64
 import email
 import email.header
 import email.utils
@@ -43,6 +44,7 @@ DEF_CFG = {
     'excluir': [],              # dominios o direcciones que nunca se leen
 }
 MAX_POR_CARPETA = 2000          # correos por carpeta y revisión (los más recientes); los ya leídos se saltan
+MAX_PDF_BYTES = 3_000_000      # PDF guardados para la vista previa
 MAX_PDF = 4                     # PDF leídos por correo
 MAX_VISTOS = 5000
 
@@ -109,7 +111,7 @@ def partes(msg):
             adj.append(fn)
             if (ct == 'application/pdf' or fn.lower().endswith('.pdf')) and len(pdfs) < MAX_PDF:
                 data = p.get_payload(decode=True) or b''
-                if len(data) < 8_000_000: pdfs.append((fn, pdf_texto(data)))
+                if len(data) < 8_000_000: pdfs.append((fn, pdf_texto(data), data))
             continue
         if ct in ('text/plain', 'text/html'):
             raw = p.get_payload(decode=True) or b''
@@ -191,11 +193,11 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
     cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
     nums, fuentes = {}, {}
-    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(adj))]
+    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t, _ in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(adj))]
     for donde, t in origenes:
         for k, (v, ctx) in extraer(t).items():
             if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
-    pdf = '\n'.join(t for _, t in pdfs)
+    pdf = '\n'.join(t for _, t, _ in pdfs)
     if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
     try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
     except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
@@ -206,9 +208,15 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
           'de': (de_nom + ' <' + de_dir + '>') if de_nom else de_dir, 'asunto': asunto,
           'resumen': re.sub(r'\s+', ' ', cuerpo_nuevo).strip()[:400], 'adjuntos': adj[:10]}
     it.update(nums); it['fuentes'] = fuentes
-    desc = descripciones([t for _, t in pdfs] + [cuerpo_nuevo])
+    desc = descripciones([t for _, t, _ in pdfs] + [cuerpo_nuevo])
     if desc: it['descripcion'] = desc
     if cods: it['codigo'] = cods[0]
+    # PDF adjuntos para la vista previa en POWER (colección correo_pdf, se carga solo al abrirla)
+    it['pdfs'] = []; it['_pdfdata'] = []
+    for n, (fn, _, data) in enumerate(pdfs):
+        if len(data) <= MAX_PDF_BYTES:
+            pid = f"{it['id']}-{n}"; it['pdfs'].append({'id': pid, 'nombre': fn, 'kb': round(len(data) / 1024)})
+            it['_pdfdata'].append((pid, {'nombre': fn, 'b64': base64.b64encode(data).decode()}))
     items.append(it); est['nuevos'] += 1
 
 
@@ -306,9 +314,15 @@ def main():
         items = list(band.get('items') or [])
         ids = {x.get('id') for x in items}
         for it in nuevos:
+            datos = it.pop('_pdfdata', [])
+            for pid, d in datos:
+                try: pw.put('correo_pdf', pid, d)
+                except Exception as e: print('PDF no guardado:', type(e).__name__); it['pdfs'] = [x for x in it['pdfs'] if x['id'] != pid]
+            if not it['pdfs']: it.pop('pdfs')
             if it['id'] not in ids: items.append(it); ids.add(it['id']); agregados += 1
             else:   # tarjeta creada antes de guardar el origen de cada número: se completa
                 for x in items:
+                    if x.get('id') == it['id'] and x.get('origen') == 'correo' and it.get('pdfs') and not x.get('pdfs'): x['pdfs'] = it['pdfs']; actualizadas += 1
                     if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes'):
                         x['fuentes'] = it['fuentes']; actualizadas += 1
                         if it.get('descripcion'): x['descripcion'] = it['descripcion']
