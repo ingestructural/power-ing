@@ -140,7 +140,10 @@ def extraer(texto):
             if m:
                 a, b = max(0, m.start() - 70), min(len(texto), m.end() + 70)
                 ctx = re.sub(r'\s+', ' ', texto[a:b]).strip()
-                out[k] = (m.group(1), ('…' if a else '') + ctx + ('…' if b < len(texto) else ''))
+                # lo escrito antes del número en la misma línea (p. ej. «EGB: Estructura protección salida RECCO WE: 500…»)
+                ini = texto.rfind('\n', 0, m.start()) + 1
+                antes = re.sub(r'\s+', ' ', texto[ini:m.start()]).strip(' :-–_.|')
+                out[k] = (m.group(1), ('…' if a else '') + ctx + ('…' if b < len(texto) else ''), antes if len(antes) >= 8 else '')
                 break
     return out
 
@@ -192,11 +195,12 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     cuerpo, adj, pdfs = partes(msg)
     # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
     cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
-    nums, fuentes = {}, {}
+    nums, fuentes, lineas = {}, {}, []
     origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t, _ in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(adj))]
     for donde, t in origenes:
-        for k, (v, ctx) in extraer(t).items():
+        for k, (v, ctx, antes) in extraer(t).items():
             if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
+            if antes and donde not in ('el asunto', 'el nombre de un adjunto') and antes not in lineas: lineas.append(antes)
     pdf = '\n'.join(t for _, t, _ in pdfs)
     if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
     try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
@@ -209,6 +213,7 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
           'resumen': re.sub(r'\s+', ' ', cuerpo_nuevo).strip()[:400], 'adjuntos': adj[:10]}
     it.update(nums); it['fuentes'] = fuentes
     desc = descripciones([t for _, t, _ in pdfs] + [cuerpo_nuevo])
+    desc += [l for l in lineas if l not in desc][:3]   # línea que acompaña al número en el PDF o el correo
     if desc: it['descripcion'] = desc
     if cods: it['codigo'] = cods[0]
     # PDF adjuntos para la vista previa en POWER (colección correo_pdf, se carga solo al abrirla)
@@ -322,6 +327,7 @@ def main():
             if it['id'] not in ids: items.append(it); ids.add(it['id']); agregados += 1
             else:   # tarjeta creada antes de guardar el origen de cada número: se completa
                 for x in items:
+                    if x.get('id') == it['id'] and x.get('origen') == 'correo' and it.get('descripcion') and x.get('descripcion') != it['descripcion']: x['descripcion'] = it['descripcion']; actualizadas += 1
                     if x.get('id') == it['id'] and x.get('origen') == 'correo' and it.get('pdfs') and not x.get('pdfs'): x['pdfs'] = it['pdfs']; actualizadas += 1
                     if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes'):
                         x['fuentes'] = it['fuentes']; actualizadas += 1
