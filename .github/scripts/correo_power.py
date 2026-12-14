@@ -304,6 +304,9 @@ def main():
     conf = pw.get('config')
     cfg = {**DEF_CFG, **(conf.get('correo') or {})}
     estado_prev = conf.get('correo_estado') or {}
+    # aviso «revisando…» en POWER mientras corre (se borra al terminar; si la revisión se corta, POWER lo ignora pasados 30 min)
+    try: pw.put('config', 'correo_estado', {**estado_prev, 'enCurso': ahora.isoformat()})
+    except Exception: pass
     vistos = dict(estado_prev.get('vistos') or {})
     if cfg.get('_reiniciar') != estado_prev.get('reinicio'): vistos = {}   # «Volver a revisar todo» desde POWER
     proyectos = [p.get('codigo') for p in pw.get('proyectos').values() if isinstance(p, dict)]
@@ -335,7 +338,7 @@ def main():
         if agregados or actualizadas: pw.put('config', 'bandeja', {**band, 'items': items, 'actualizado': ahora.isoformat()})
     if len(vistos) > MAX_VISTOS:
         vistos = dict(sorted(vistos.items(), key=lambda kv: kv[1])[-MAX_VISTOS:])
-    pw.put('config', 'correo_estado', {'ultima': ahora.isoformat(), 'agregados': agregados, 'cuentas': estados,
+    pw.put('config', 'correo_estado', {'ultima': dt.datetime.now(dt.timezone.utc).isoformat(), 'inicio': ahora.isoformat(), 'agregados': agregados, 'cuentas': estados,
                                         'vistos': vistos, 'reinicio': cfg.get('_reiniciar')})
     print(f'agregados a la bandeja: {agregados}')
     if all(e.get('error') for e in estados.values() if not e.get('inactiva')) and estados: sys.exit(1)

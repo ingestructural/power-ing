@@ -835,6 +835,10 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .bj-src ul{margin:4px 0 0;padding-left:18px}.bj-src q{color:#334155;font-style:italic}
 .co-panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 14px;margin:0 0 10px}
 .co-panel summary{cursor:pointer}
+.co-spin{display:inline-block;animation:coGira 1s linear infinite;margin-left:4px;font-weight:700}
+@keyframes coGira{to{transform:rotate(360deg)}}
+.co-wait{background:#e0f2fe;color:#075985}
+.co-run{display:inline-flex;align-items:center;gap:4px;background:#fef3c7;color:#92400e;border-radius:10px;padding:1px 10px;font-weight:600;font-size:.85rem;margin:0 6px}
 .co-cta{border-top:1px solid var(--line);padding:8px 0}
 .co-carp{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem}
 .co-grid{display:grid;grid-template-columns:140px 1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:8px}
@@ -1683,7 +1687,7 @@ function render() {
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = fn();
   bindPane(); if (S.tab === 'bandeja') bindBandeja($('#pane'));
-  { const b = document.getElementById('bjBadge'); if (b) { const n = bjPend(); b.hidden = !n; b.textContent = n; } }
+  { const b = document.getElementById('bjBadge'); if (b) { const n = bjPend(); b.hidden = !n; b.textContent = n; } const t = document.getElementById('tab-bandeja'); if (t) { let sp = document.getElementById('bjSpin'); const on = coCorriendo(); if (on && !sp) { sp = document.createElement('span'); sp.id = 'bjSpin'; sp.className = 'co-spin'; sp.title = 'Revisando correos…'; sp.textContent = '⟳'; t.appendChild(sp); } else if (!on && sp) sp.remove(); } }
   { const f = document.getElementById('flHead'); if (f) f.remove(); } setTimeout(stickHead, 0);
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selS); } catch (e) {} } }
   acSoon();
@@ -2095,8 +2099,10 @@ const CO_RUN = 'https://github.com/ingestructural/power-ing/actions/workflows/co
 const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null,
   cuentas: Object.fromEntries(Object.keys(CO_CTAS).map(k => [k, {activa: true, carpetas: ['INBOX'], ...((c.cuentas || {})[k] || {})}]))}; };
 const coLista = t => String(t || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+const coCorriendo = () => { const E = S.imp.correo_estado; return !!(E && E.enCurso && Date.now() - new Date(E.enCurso).getTime() < 30 * 60000); };
 function coPanel() {
   const E = S.imp.correo_estado, c = coCfg();
+  const corre = coCorriendo();
   const hora = E && E.ultima ? new Date(E.ultima).toLocaleString('es-CL', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
   const est = k => { const e = E && E.cuentas && E.cuentas[k]; if (!e) return '<span class="muted">sin revisar aún</span>'; if (e.inactiva) return '<span class="muted">desactivada</span>';
     return e.error ? `<span class="warn">⚠ ${esc(e.error)}</span>` : `<span class="ok-t">✓ ${e.revisados} correo${e.revisados === 1 ? '' : 's'} nuevo${e.revisados === 1 ? '' : 's'} revisado${e.revisados === 1 ? '' : 's'}, ${e.nuevos} con números</span>`; };
@@ -2104,7 +2110,7 @@ function coPanel() {
     const todas = [...new Set([...conoc, ...cc.carpetas])];
     return todas.length > 1 || conoc.length ? `<div class="co-carp">${todas.map(f => `<label><input type="checkbox" data-cocarp="${k}" value="${esc(f)}" ${cc.carpetas.includes(f) ? 'checked' : ''}> ${esc(f === 'INBOX' ? 'Bandeja de entrada (INBOX)' : f)}</label>`).join('')}</div>`
       : `<input data-cocarpt="${k}" data-noupper value="${esc(cc.carpetas.join(', '))}" placeholder="INBOX"><span class="small muted"> (las demás carpetas aparecen aquí después de la primera revisión)</span>`; };
-  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><b>Lectura automática de correo</b> <span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span></summary>
+  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><b>Lectura automática de correo</b> ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando correos… <span class="small">desde las ${new Date(E.enCurso).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span></span>` : ''}<span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span></summary>
     <p class="small">Revisa los correos de las carpetas marcadas (se omite la publicidad y los boletines masivos), busca números <b>HES, WE, HAS y OC/ODC</b> en el asunto, el texto y los PDF adjuntos, y deja aquí una tarjeta por correo. No marca los correos como leídos ni cambia nada en POWER hasta que presione «Aplicar cambios».</p>
     ${Object.entries(CO_CTAS).map(([k, m]) => `<div class="co-cta"><label class="co-on"><input type="checkbox" data-coon="${k}" ${c.cuentas[k].activa !== false ? 'checked' : ''}> <b>${m}</b></label> <span class="small">${est(k)}</span>
       <div class="small muted" style="margin:4px 0 2px">Carpetas que se revisan</div>${carp(k)}</div>`).join('')}
@@ -2114,6 +2120,7 @@ function coPanel() {
       <label class="small">Nunca leer de<textarea id="coExc" rows="2" data-noupper placeholder="netlify.com">${esc(c.excluir.join(', '))}</textarea></label></div>
     <div class="actions" style="justify-content:flex-start"><button class="btn" data-bja="coSave">Guardar</button>
       <button class="btn ghost" data-bja="coReset" title="Vuelve a leer todos los correos del período en la próxima revisión (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
+      ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : (c._reiniciar && (!E || c._reiniciar !== E.reinicio)) ? `<span class="co-run co-wait">⏳ En espera: parte en la próxima revisión (a los :23)</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}
       <a class="btn ghost" style="text-decoration:none" href="${CO_RUN}" target="_blank" rel="noopener" title="En GitHub: «Run workflow» revisa ahora sin esperar la hora">Revisar ahora en GitHub ↗</a></div>
   </details>`;
 }
