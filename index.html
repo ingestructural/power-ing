@@ -853,7 +853,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .co-panel .warn{color:#b45309}.co-panel .ok-t{color:#15803d}
 @media (max-width:700px){.co-grid{grid-template-columns:1fr}}
 html.pw-visor .co-panel .actions{display:none !important}
-.bj-card{background:var(--panel);border:1px solid var(--line);border-left:5px solid #475569;border-radius:6px;padding:10px 14px;margin:10px 0}
+.bj-card{background:var(--panel);border:2px solid #475569;border-left-width:7px;border-radius:8px;padding:12px 16px;margin:0 0 22px;box-shadow:0 2px 6px rgba(15,23,42,.12)}
 .bj-card.bj-done{opacity:.6}
 .bj-card h4{margin:6px 0 4px;font-size:1rem}
 .bj-res{margin:0 0 8px;font-size:.88rem;color:var(--ink)}
@@ -2164,8 +2164,8 @@ function vBandeja() {
       ['Contacto', it.contacto], ['Glosa sugerida', it.glosa], ['Adjuntos', (it.adjuntos || []).join(', ')]]);
     const ETQ = {hes: 'HES', we: 'WE', has: 'HAS', oc: 'OC / ODC'};
     const glosa = it.descripcion && it.descripcion.length ? `<p class="bj-glosa">📋 ${it.descripcion.map(d => esc(d)).join(' · ')}</p>` : '';
-    const origen = (it.fuentes ? `<div class="bj-src"><b>De dónde salió cada número</b><ul>${Object.entries(it.fuentes).map(([k, f]) => `<li><b>${ETQ[k] || k.toUpperCase()} ${esc(it[k] || '')}</b>, en ${esc(f.donde)}: <q>${esc(f.texto)}</q></li>`).join('')}</ul></div>` : '');
-    return `<article class="bj-card ${it.hecho ? 'bj-done' : ''}" style="border-left-color:${t[1]}">
+    const origen = '';   // ING 2026-12-14: «De dónde salió cada número» quitado (se verifica con «Ver documento»)
+    return `<article class="bj-card ${it.hecho ? 'bj-done' : ''}" style="border-color:${t[1]}">
       <header><span class="pill" style="background:${t[1]};color:#fff">${t[0]}</span> <span class="small muted">${esc(fdate(it.recibido) || '')} · ${esc(it.de || '')}${it.cuenta ? ' · buzón ' + esc(it.cuenta) + (it.carpeta && it.carpeta !== 'INBOX' ? ' / ' + esc(it.carpeta) : '') : ''}</span></header>
       <h4>${esc(it.asunto || '(sin asunto)')}</h4>${glosa}
       ${it.resumen ? `<p class="bj-res">${esc(it.resumen)}</p>` : ''}
