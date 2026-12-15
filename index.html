@@ -2055,10 +2055,11 @@ function bjProyectos(it) {   // proyectos candidatos: por código, OC, HES, HAS 
 }
 /* OC con varias posiciones (Arauco, ING 2026-12-14): cada posición con su HES y WE; p.hes / p.we guardan la lista unida con « / » */
 const POS_MAX = 5;
-function posSync(ps) { const u = k => ps.map(x => x[k]).filter(Boolean).join(' / '), ul = k => ps.map(x => x[k]).filter(Boolean).sort().pop() || '';
+function posSync(ps) { const u = k => [...new Set(ps.map(x => x[k]).filter(Boolean))].join(' / '), ul = k => ps.map(x => x[k]).filter(Boolean).sort().pop() || '';
   return {posiciones: ps, hes: u('hes'), we: u('we'), hesFecha: ul('hesFecha'), weFecha: ul('weFecha')}; }
 const posDe = p => p.multiPos && (p.posiciones || []).length ? p.posiciones.map(x => ({...x})) : (p.hes || p.we ? [{pos: '', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: ''}] : []);
-const posTiene = (ps, it) => ps.some(x => (it.hes && String(x.hes).trim() === String(it.hes).trim()) || (it.we && String(x.we).trim() === String(it.we).trim()));
+// una WE puede repetirse en varias posiciones (Arauco: misma WE para todas las HES de la OC) → si trae HES, se compara por HES
+const posTiene = (ps, it) => ps.some(x => it.hes ? String(x.hes).trim() === String(it.hes).trim() : (it.we && String(x.we).trim() === String(it.we).trim()));
 function bjPlan(items, p) {   // ¿agrega posiciones o actualiza como siempre?
   const it0 = items[0], misma = bjDig(p.oc) && items.every(it => !it.oc || bjDig(it.oc) === bjDig(p.oc));
   const varias = items.length > 1 || p.multiPos || (misma && it0.hes && p.hes && !posTiene(posDe(p), it0));
@@ -2094,12 +2095,14 @@ function bjAgregarPlan(p, x) {   // x = {hes, hesFecha, has, hasFecha, we, weFec
     if (x.hasFecha && x.hasFecha !== p.hasFecha) upd.hasFecha = x.hasFecha; }
   if (x.hes || x.we) {
     const ps = posDe(p), dist = (k) => x[k] && p[k] && !String(p[k]).split(' / ').some(v => mismo(v, x[k]));
-    if (p.multiPos || dist('hes') || dist('we')) {   // ya tiene otra HES o WE → posición
+    if (p.multiPos || dist('hes') || dist('we') || (x.pos && !p.hes && !p.we)) {   // ya tiene otra HES o WE, o el PDF trae N° de posición → posición
       let pos = null;
       if (x.hes && !x.we) pos = ps.find(r => mismo(r.hes, x.hes)) || ps.find(r => !r.hes && r.we);
       if (x.we && !x.hes) pos = ps.find(r => mismo(r.we, x.we)) || ps.find(r => r.hes && !r.we);
-      if (x.hes && x.we) pos = ps.find(r => mismo(r.hes, x.hes) || mismo(r.we, x.we));
+      if (x.hes && x.we) pos = ps.find(r => mismo(r.hes, x.hes)) || ps.find(r => !r.hes && mismo(r.we, x.we));
+      if (!pos && x.pos) pos = ps.find(r => r.pos && String(r.pos) === String(x.pos) && !r.hes && !r.we);
       if (!pos) { if (ps.length >= POS_MAX) return {error: 'El proyecto ya tiene ' + POS_MAX + ' posiciones'}; pos = {pos: '', hes: '', hesFecha: '', we: '', weFecha: '', desc: ''}; ps.push(pos); }
+      if (x.pos && !pos.pos) pos.pos = String(x.pos); if (x.desc && !pos.desc) pos.desc = x.desc;
       ['hes', 'we'].forEach(k => { if (x[k] && !mismo(pos[k], x[k])) { pos[k] = x[k]; txt.push(k.toUpperCase() + ' ' + x[k]); } if (x[k] && x[k + 'Fecha']) pos[k + 'Fecha'] = x[k + 'Fecha']; });
       if (txt.length || ps.some((r, i) => JSON.stringify(r) !== JSON.stringify(posDe(p)[i]))) Object.assign(upd, {multiPos: true}, posSync(ps));
     } else ['hes', 'we'].forEach(k => { if (x[k] && !mismo(p[k], x[k])) { upd[k] = x[k]; txt.push(k.toUpperCase() + ' ' + x[k]); } if (x[k] && x[k + 'Fecha'] && x[k + 'Fecha'] !== p[k + 'Fecha']) upd[k + 'Fecha'] = x[k + 'Fecha']; });
@@ -2118,26 +2121,41 @@ async function pdfTexto(file) {
   const lib = await pdfLib(), pdf = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise, L = [];
   for (let n = 1; n <= Math.min(pdf.numPages, 6); n++) { const tc = await (await pdf.getPage(n)).getTextContent(), rows = new Map();
     tc.items.forEach(i => { if (!i.str || !i.str.trim()) return; const y = Math.round(i.transform[5] / 3) * 3; if (!rows.has(y)) rows.set(y, []); rows.get(y).push(i); });
-    [...rows.entries()].sort((a, b) => b[0] - a[0]).forEach(([, r]) => L.push(r.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim())); }
+    [...rows.entries()].sort((a, b) => b[0] - a[0]).forEach(([, r]) => { r.sort((a, b) => a.transform[4] - b.transform[4]); let o = '', fin = null;
+      r.forEach(i => { const x = i.transform[4]; o += (fin != null && x - fin > 1.5 ? ' ' : '') + i.str; fin = x + (i.width || 0); }); L.push(o.replace(/\s+/g, ' ').trim()); }); }
   return L.filter(Boolean).join('\n');
 }
 const BJ_SEP = String.raw`[\s:#.\-–/]*(?:[Nn][°ºo.]?|NRO\.?|Nro\.?|N[ÚU]MERO|N[úu]mero|NUM\.?)?[\s:#.\-–]*`, BJ_NUM = String.raw`(\d{6,12})`;
 const BJ_PAT = {hes: [String.raw`\bHES\b` + BJ_SEP + BJ_NUM, String.raw`[Hh][Oo][Jj][Aa]\s+[Dd][Ee]\s+[Ee][Nn][Tt][Rr][Aa][Dd][Aa](?:\s+[Dd][Ee]\s+[Ss][Ee][Rr][Vv][Ii][Cc][Ii][Oo][Ss]?)?` + BJ_SEP + BJ_NUM],
-  we: [String.raw`\bWE\b` + BJ_SEP + BJ_NUM], has: [String.raw`\bHAS\b` + BJ_SEP + BJ_NUM, String.raw`[Hh][Oo][Jj][Aa]\s+[Dd][Ee]\s+[Aa][Cc][Ee][Pp][Tt][Aa][Cc][Ii][ÓOóo][Nn]` + BJ_SEP + BJ_NUM]};
+  we: [String.raw`\bWE\b` + BJ_SEP + BJ_NUM],
+  oc: [String.raw`\b(?:OC|ODC|O\.C\.|OS|PO)\b` + BJ_SEP + BJ_NUM, String.raw`[Oo][Rr][Dd][Ee][Nn]\s+[Dd][Ee]\s+(?:[Cc][Oo][Mm][Pp][Rr][Aa]|[Ss][Ee][Rr][Vv][Ii][Cc][Ii][Oo][Ss]?)` + BJ_SEP + BJ_NUM, String.raw`[Pp]urchase\s+[Oo]rder` + BJ_SEP + BJ_NUM], has: [String.raw`\bHAS\b` + BJ_SEP + BJ_NUM, String.raw`[Hh][Oo][Jj][Aa]\s+[Dd][Ee]\s+[Aa][Cc][Ee][Pp][Tt][Aa][Cc][Ii][ÓOóo][Nn]` + BJ_SEP + BJ_NUM]};
 function bjLeerNums(t) {   // {hes, hesFecha, has, hasFecha, we, weFecha} desde el texto del PDF
   const out = {}, iso = m => { const d = +m[1], mo = +m[2], y = +m[3]; return d >= 1 && d <= 31 && mo >= 1 && mo <= 12 ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : ''; };
   const FEC = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/;
   const fGen = (() => { const m = t.match(/fecha[^\n\d]{0,40}(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/i); return m ? iso(m) : ''; })();
-  Object.entries(BJ_PAT).forEach(([k, pats]) => { for (const p of pats) { const m = new RegExp(p).exec(t); if (!m) continue;
-    out[k] = m[1]; const cerca = t.slice(m.index, m.index + m[0].length + 160).match(FEC); out[k + 'Fecha'] = (cerca && iso(cerca)) || fGen; break; } });
+  /* HES de SAP (Arauco, ING 2026-12-15): «Hoja de entrada de servicios · Número/Fecha/Pago Final 1010584222 / 22.06.2026 ·
+     Posición pedido/Fecha 4507492273/1 / 01.06.2026 · WE: 5004235890 · Fecha Contabilización: 22/06/2026» (no dice «HES») */
+  if (/hoja\s+de\s+entrada\s+de\s+servicio/i.test(t)) {
+    const h = t.match(/N[uú]mero\s*\/\s*Fecha(?:\s*\/\s*Pago\s+Final)?\D{0,40}?(\d{8,12})\s*\/\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/i);
+    if (h) { out.hes = h[1]; out.hesFecha = iso([0, h[2], h[3], h[4]]); }
+    const o = t.match(/Posici[oó]n\s+(?:de\s+)?pedido\s*\/\s*Fecha\D{0,20}?(\d{8,12})\s*\/\s*(\d{1,5})\s*\/\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/i);
+    if (o) { out.oc = o[1]; out.pos = o[2]; out.ocFecha = iso([0, o[3], o[4], o[5]]); }
+    const c = t.match(/Fecha\s+Contabilizaci[oó]n\s*:?\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/i); if (c) out.weFecha = iso(c);
+    const L = t.split('\n').map(x => x.trim()), iw = L.findIndex(x => /^WE\s*:/.test(x)), ant = iw > 0 ? L[iw - 1] : '';
+    const tit = ant && !/responsable|proveedor|n[uú]mero|ref\.|servicio\s*$|^\d+$/i.test(ant) && /[A-Za-zÁÉÍÓÚÑ]{3}/.test(ant) ? ant : '';
+    const il = L.findIndex(x => /Denominaci[oó]n/i.test(x)), lin = il >= 0 ? (L.slice(il + 1).find(x => /^\d{1,3}\s+[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(x)) || '').replace(/^\d{1,3}\s+/, '') : '';
+    out.desc = [tit, lin].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ').slice(0, 120);
+  }
+  Object.entries(BJ_PAT).forEach(([k, pats]) => { if (out[k]) return; for (const p of pats) { const m = new RegExp(p).exec(t); if (!m) continue;
+    out[k] = m[1]; const cerca = t.slice(m.index, m.index + m[0].length + 160).match(FEC); out[k + 'Fecha'] = out[k + 'Fecha'] || (cerca && iso(cerca)) || fGen; break; } });
   return out;
 }
 async function bjLeerPdf(file) {   // devuelve {x, msg}
   if (!file || !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) return {x: {}, msg: 'Arrastre un archivo PDF'};
   let t; try { t = await pdfTexto(file); } catch (e) { return {x: {}, msg: 'No se pudo leer el PDF (' + (e.message || e) + ')'}; }
   if (!t.trim()) return {x: {}, msg: 'El PDF es una imagen escaneada, sin texto: escriba los números a mano'};
-  const x = bjLeerNums(t), n = ['hes', 'has', 'we'].filter(k => x[k]);
-  return {x, msg: n.length ? 'Leído de «' + file.name + '»: ' + n.map(k => k.toUpperCase() + ' ' + x[k]).join(' · ') + '. Revise antes de agregar.' : 'No encontré HES, HAS ni WE en «' + file.name + '»'};
+  const x = bjLeerNums(t), n = ['oc', 'hes', 'has', 'we'].filter(k => x[k]);
+  return {x, msg: n.some(k => k !== 'oc') || n.length ? 'Leído de «' + file.name + '»: ' + n.map(k => k.toUpperCase() + ' ' + x[k]).join(' · ') + '. Revise antes de agregar.' : 'No encontré HES, HAS ni WE en «' + file.name + '»'};
 }
 function bjAgregarForm(it, archivo) {
   const p = bjProyDe(it); if (!p) return toast('Elija primero el proyecto de la tarjeta');
@@ -2147,30 +2165,45 @@ function bjAgregarForm(it, archivo) {
     <p class="bjm-proy" style="margin:0 0 10px;border-radius:6px"><span class="bjm-pc">${esc(p.codigo)}</span> ${esc(projName(p))}</p>
     <p class="small muted" style="margin:0 0 4px">Hoy en POWER:</p><div class="bjm-nums">${ref.map(r => `<span class="bjm-n"><small>${r[0]}</small>${esc(r[1] || '—')}</span>`).join('')}</div>
     ${p.multiPos && (p.posiciones || []).length ? `<table class="bjm-pos"><tr><th>Pos.</th><th>HES</th><th>WE</th><th>Descripción</th></tr>${p.posiciones.map((r, i) => `<tr><td>${esc(r.pos || String(i + 1))}</td><td class="n">${esc(r.hes || '—')}</td><td class="n">${esc(r.we || '—')}</td><td>${esc(r.desc || '')}</td></tr>`).join('')}</table>` : ''}
-    <label class="bja-drop" id="bjaDrop">📄 Arrastre aquí el PDF de la HES, HAS o WE para leer los números, o <u>elíjalo</u><input type="file" id="bjaFile" accept=".pdf,application/pdf" hidden></label>
-    <p class="small" id="bjaLeido"></p>
+    <label class="bja-drop" id="bjaDrop">📄 Arrastre aquí los PDF de HES, HAS, WE u OC (uno o varios a la vez) para leer los números, o <u>elíjalos</u><input type="file" id="bjaFile" accept=".pdf,application/pdf" multiple hidden></label>
+    <div id="bjaLote"></div>
+    <p class="small muted" style="margin:10px 0 0">Escribir a mano (opcional):</p>
     <div class="bja-g">${fila('hes', 'HES', 'Hoja de entrada de servicio')}${fila('has', 'HAS', 'Hoja de aceptación de servicio')}${fila('we', 'WE', 'Recepción de servicio (WE)')}</div>
-    <p class="small muted">Llene solo lo que llegó. Si el proyecto ya tiene otra HES o WE, la nueva queda como otra posición de la misma OC (máximo ${POS_MAX}); una WE sola completa la posición que tiene HES y le falta WE.</p>
+    <p class="small muted">Si el proyecto ya tiene otra HES o WE, la nueva queda como otra posición de la misma OC (máximo ${POS_MAX}); una WE sola completa la posición que tiene HES y le falta WE.</p>
     <p class="small" id="bjaPrev"></p>
     <div class="actions"><button class="btn ghost" id="bjaCan">Cancelar</button><button class="btn" id="bjaOk" disabled>Agregar al proyecto</button></div></div></div>`;
+  const lote = [];   // PDF leídos: {nombre, x, msg}
   const leer = () => { const v = id => ($('#bja-' + id).value || '').trim(); return {hes: v('hes'), hesFecha: v('hesFecha'), has: v('has'), hasFecha: v('hasFecha'), we: v('we'), weFecha: v('weFecha')}; };
-  const prev = () => { const x = leer(), r = bjAgregarPlan(p, x), ok = !r.error && (r.txt.length || Object.keys(r.upd).length);
-    $('#bjaPrev').innerHTML = r.error ? `<b style="color:var(--accent)">${esc(r.error)}</b>` : r.txt.length ? 'Se agrega: <b>' + esc(r.txt.join(' · ')) + '</b>' + (r.upd.multiPos && !p.multiPos ? ' (el proyecto pasa a tener posiciones)' : '') : (x.hes || x.has || x.we) ? 'El proyecto ya tiene ese número' + (Object.keys(r.upd).length ? '; se actualiza la fecha.' : '.') : '';
-    $('#bjaOk').disabled = !ok; return {x, r}; };
-  $('#bjaOv').querySelectorAll('input').forEach(i => i.oninput = prev);
-  const leer1 = async file => { $('#bjaLeido').textContent = 'Leyendo PDF…'; const {x, msg} = await bjLeerPdf(file); if (!$('#bjaLeido')) return;
-    ['hes', 'hesFecha', 'has', 'hasFecha', 'we', 'weFecha'].forEach(k => { if (x[k]) $('#bja-' + k).value = x[k]; }); $('#bjaLeido').textContent = msg; prev(); };
+  const plan = () => {   // todos los PDF + lo escrito a mano, uno tras otro sobre una copia del proyecto
+    const q = JSON.parse(JSON.stringify({...p})), txt = [], avisos = []; let error = '';
+    const xs = [...lote.map(l => l.x), leer()].filter(x => x.hes || x.has || x.we || x.oc);
+    xs.forEach(x => { if (error) return;
+      if (x.oc) { if (!q.oc) { q.oc = x.oc; txt.push('OC ' + x.oc); } else if (bjDig(q.oc) !== bjDig(x.oc) && !avisos.includes(x.oc)) avisos.push(x.oc);
+        if (x.ocFecha && !q.ocFecha && bjDig(q.oc) === bjDig(x.oc)) { q.ocFecha = x.ocFecha; txt.push('fecha OC ' + fdate(x.ocFecha)); } }
+      const r = bjAgregarPlan(q, x); if (r.error) { error = r.error; return; } Object.assign(q, r.upd); txt.push(...r.txt); });
+    const upd = {}; Object.keys(q).forEach(k => { if (JSON.stringify(q[k]) !== JSON.stringify(p[k])) upd[k] = q[k]; });
+    return {upd, txt: [...new Set(txt)], error, avisos, xs}; };
+  const prev = () => { const r = plan(), ok = !r.error && Object.keys(r.upd).length;
+    $('#bjaPrev').innerHTML = (r.error ? `<b style="color:var(--accent)">${esc(r.error)}</b>` : r.txt.length ? 'Se agrega: <b>' + esc(r.txt.join(' · ')) + '</b>' + (r.upd.multiPos && !p.multiPos ? ' (el proyecto pasa a tener posiciones)' : '') : r.xs.length ? 'El proyecto ya tiene esos números' + (Object.keys(r.upd).length ? '; se actualizan fechas.' : '.') : '')
+      + (r.avisos.length ? `<br><b style="color:var(--warn,#b45309)">Ojo: OC ${esc(r.avisos.join(', '))} del PDF no coincide con la OC del proyecto (${esc(p.oc)}); no se cambia.</b>` : '');
+    $('#bjaOk').disabled = !ok; return r; };
+  const pintaLote = () => { $('#bjaLote').innerHTML = lote.length ? `<table class="bjm-pos"><tr><th>PDF</th><th>OC / pos.</th><th>HES</th><th>WE</th><th>HAS</th><th></th></tr>${lote.map((l, i) => `<tr><td title="${esc(l.msg)}">${esc(l.nombre)}${l.x.desc ? `<br><small>${esc(l.x.desc)}</small>` : ''}</td><td class="n">${esc(l.x.oc || '—')}${l.x.pos ? ' / ' + esc(l.x.pos) : ''}${l.x.ocFecha ? `<br><small>${esc(fdate(l.x.ocFecha))}</small>` : ''}</td><td class="n">${esc(l.x.hes || '—')}${l.x.hesFecha ? `<br><small>${esc(fdate(l.x.hesFecha))}</small>` : ''}</td><td class="n">${esc(l.x.we || '—')}${l.x.weFecha ? `<br><small>${esc(fdate(l.x.weFecha))}</small>` : ''}</td><td class="n">${esc(l.x.has || '—')}</td><td><button type="button" class="btn ghost mini" data-qx="${i}" title="Quitar este PDF">✕</button></td></tr>${l.x.hes || l.x.we || l.x.has || l.x.oc ? '' : `<tr><td colspan="6" class="small" style="color:var(--accent)">${esc(l.msg)}</td></tr>`}`).join('')}</table>` : '';
+    $('#bjaLote').querySelectorAll('[data-qx]').forEach(b => b.onclick = () => { lote.splice(+b.dataset.qx, 1); pintaLote(); prev(); }); };
+  $('#bjaOv').querySelectorAll('.bja-g input').forEach(i => i.oninput = prev);
+  const leerVarios = async files => { files = [...files].filter(Boolean); if (!files.length) return;
+    for (const file of files) { $('#bjaPrev').textContent = 'Leyendo ' + file.name + '…'; const {x, msg} = await bjLeerPdf(file); if (!$('#bjaLote')) return; lote.push({nombre: file.name, x, msg}); lote.sort((a, b) => (+a.x.pos || 999) - (+b.x.pos || 999)); pintaLote(); }
+    prev(); };
   const dz = $('#bjaDrop'); dz.ondragover = e => { e.preventDefault(); dz.classList.add('on'); }; dz.ondragleave = () => dz.classList.remove('on');
-  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('on'); const fl = e.dataTransfer.files[0]; if (fl) leer1(fl); };
-  $('#bjaFile').onchange = e => { const fl = e.target.files[0]; if (fl) leer1(fl); e.target.value = ''; };
-  if (archivo) leer1(archivo);
+  dz.ondrop = e => { e.preventDefault(); dz.classList.remove('on'); leerVarios(e.dataTransfer.files); };
+  $('#bjaFile').onchange = e => { leerVarios(e.target.files); e.target.value = ''; };
+  if (archivo) leerVarios(archivo.length != null ? archivo : [archivo]);
   $('#bjaCan').onclick = closeEditor;
-  $('#bjaOk').onclick = async () => { const {x, r} = prev(); if (r.error || !(r.txt.length || Object.keys(r.upd).length)) return;
-    const {id, ...old} = p, lista = r.txt.length ? r.txt.join(', ') : 'fecha actualizada';
+  $('#bjaOk').onclick = async () => { const r = prev(); if (r.error || !Object.keys(r.upd).length) return;
+    const {id, ...old} = p, lista = r.txt.length ? r.txt.join(', ') : 'fechas actualizadas';
     try {
       await put('proyectos', p.id, {...old, ...r.upd, obs: ((old.obs || '').trim() + `\n[${fdate(today())}] Agregado desde la Bandeja: ${lista}`).trim()});
-      const ag = {...Object.fromEntries(Object.entries(x).filter(([, v]) => v)), el: today()};
-      await bjSave(bjItems().map(y => y.id === it.id ? {...y, _apl: y._apl || (y.hecho ? p.id : undefined), agregados: [...(y.agregados || []), ag]} : y));
+      const ags = r.xs.map(x => ({...Object.fromEntries(Object.entries(x).filter(([k, v]) => v && k !== 'oc')), el: today()})).filter(a => a.hes || a.we || a.has);
+      await bjSave(bjItems().map(y => y.id === it.id ? {...y, _apl: y._apl || (y.hecho ? p.id : undefined), agregados: [...(y.agregados || []), ...ags]} : y));
       closeEditor(); toast('Proyecto ' + p.codigo + ': ' + lista);
     } catch (e) { toast('No se pudo guardar: ' + (e.code || e.message)); } };
   if (!archivo) setTimeout(() => $('#bja-hes').focus(), 50);
@@ -2486,7 +2519,7 @@ function bindBandeja(pane) {
   pane.querySelectorAll('[data-bjdrop]').forEach(c => { const it = bjItems().find(x => x.id === c.dataset.bjdrop); if (!it) return;
     c.ondragover = e => { if (![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); c.classList.add('bj-drop-on'); };
     c.ondragleave = e => { if (!c.contains(e.relatedTarget)) c.classList.remove('bj-drop-on'); };
-    c.ondrop = e => { const fl = e.dataTransfer.files[0]; if (!fl) return; e.preventDefault(); c.classList.remove('bj-drop-on'); bjAgregarForm(it, fl); }; });
+    c.ondrop = e => { const fl = [...e.dataTransfer.files]; if (!fl.length) return; e.preventDefault(); c.classList.remove('bj-drop-on'); bjAgregarForm(it, fl); }; });
   pane.querySelectorAll('[data-bja]').forEach(b => b.onclick = async () => {
     const a = b.dataset.bja, it = bjItems().find(x => x.id === b.dataset.id);
     try {
@@ -2710,7 +2743,7 @@ function openEditor(kind, id, preProy, pre) {
         <div><button type="button" class="btn ghost mini" id="bAddTerc">+ Agregar tercero</button></div>
         <div id="tercSum" class="tercsum"></div></div>
       <div class="refs full"><div class="rt">Referencias del cliente (informativo)</div>
-        <label class="bja-drop" id="epDrop" style="grid-column:1/-1">📄 Arrastre aquí el PDF de una HES, HAS o WE para llenar los números, o <u>elíjalo</u><input type="file" id="epFile" accept=".pdf,application/pdf" hidden></label>
+        <label class="bja-drop" id="epDrop" style="grid-column:1/-1">📄 Arrastre aquí los PDF de HES, HAS, WE u OC (uno o varios a la vez) para llenar los números, o <u>elíjalos</u><input type="file" id="epFile" accept=".pdf,application/pdf" multiple hidden></label>
         <p class="small" id="epLeido" style="margin:0;grid-column:1/-1"></p>
         <label title="Número de orden de compra, orden de servicio u ODC">N° OC / OS / ODC<input id="e-oc" value="${esc(r.oc||'')}"><input id="e-ocFecha" class="rfec" type="date" value="${r.ocFecha||''}" title="Fecha de emisión de la OC"></label>
         <label id="w-hes" ${r.multiPos?'hidden':''}>HES<input id="e-hes" value="${esc(r.hes||'')}" title="Hoja de entrada de servicio"><input id="e-hesFecha" class="rfec" type="date" value="${r.hesFecha||''}" title="Fecha de emisión de la HES"></label>
@@ -3415,27 +3448,35 @@ function wireTerceros(rec) {
         if (x.has) { const ya = E('e-has').value.split(' / ').map(t => t.trim()).filter(Boolean); if (!ya.some(h => mismo(h, x.has))) { E('e-has').value = [...ya, x.has].join(' / '); hecho.push('HAS ' + x.has); } if (x.hasFecha) E('e-hasFecha').value = x.hasFecha; }
         if (x.hes || x.we) {
           const otra = k => x[k] && E('e-' + k).value.trim() && !E('e-' + k).value.split(' / ').some(t => mismo(t, x[k]));
-          if (!chk.checked && (otra('hes') || otra('we'))) { chk.checked = true; chk.onchange(); if (!pr.querySelector('.p-hes').value && !pr.querySelector('.p-we').value) { pr.innerHTML = ''; fila({hes: E('e-hes').value.split(' / ')[0], hesFecha: E('e-hesFecha').value, we: E('e-we').value.split(' / ')[0], weFecha: E('e-weFecha').value}); } hecho.push('pasa a varias posiciones'); }
+          if (!chk.checked && (otra('hes') || otra('we') || (x.pos && !E('e-hes').value.trim() && !E('e-we').value.trim()))) { chk.checked = true; chk.onchange(); if (!pr.querySelector('.p-hes').value && !pr.querySelector('.p-we').value) { pr.innerHTML = ''; fila({hes: E('e-hes').value.split(' / ')[0], hesFecha: E('e-hesFecha').value, we: E('e-we').value.split(' / ')[0], weFecha: E('e-weFecha').value}); } hecho.push('pasa a varias posiciones'); }
           if (chk.checked) {
             const R = [...pr.querySelectorAll('.pos-row')], val = (d, c) => d.querySelector(c).value.trim();
             let d = null;
-            if (x.hes && x.we) d = R.find(r => mismo(val(r, '.p-hes'), x.hes) || mismo(val(r, '.p-we'), x.we));
+            if (x.hes && x.we) d = R.find(r => mismo(val(r, '.p-hes'), x.hes)) || R.find(r => !val(r, '.p-hes') && mismo(val(r, '.p-we'), x.we));
             else if (x.hes) d = R.find(r => mismo(val(r, '.p-hes'), x.hes)) || R.find(r => !val(r, '.p-hes') && val(r, '.p-we'));
             else d = R.find(r => mismo(val(r, '.p-we'), x.we)) || R.find(r => val(r, '.p-hes') && !val(r, '.p-we'));
             d = d || R.find(r => !val(r, '.p-hes') && !val(r, '.p-we'));
             if (!d) { if (pr.children.length >= POS_MAX) return {msg: 'El proyecto ya tiene ' + POS_MAX + ' posiciones: no se agregó'}; fila(); d = pr.lastChild; }
             [['hes', '.p-hes', '.p-hesF'], ['we', '.p-we', '.p-weF']].forEach(([k, c, cf]) => { if (x[k]) { if (!mismo(val(d, c), x[k])) hecho.push(k.toUpperCase() + ' ' + x[k]); d.querySelector(c).value = x[k]; if (x[k + 'Fecha']) d.querySelector(cf).value = x[k + 'Fecha']; } });
+            if (x.pos && !val(d, '.p-pos')) d.querySelector('.p-pos').value = x.pos; if (x.desc && !val(d, '.p-desc')) d.querySelector('.p-desc').value = x.desc;
             d.classList.add('pos-nueva');
           } else ['hes', 'we'].forEach(k => { if (x[k]) { if (!mismo(E('e-' + k).value, x[k])) hecho.push(k.toUpperCase() + ' ' + x[k]); E('e-' + k).value = x[k]; if (x[k + 'Fecha']) E('e-' + k + 'Fecha').value = x[k + 'Fecha']; } });
         }
         return {msg: hecho.length ? 'Se llenó: ' + hecho.join(' · ') + '. Revise y presione Guardar.' : ''}; };
-      const leerEp = async file => { const L = $('#epLeido'); L.textContent = 'Leyendo PDF…'; const {x, msg} = await bjLeerPdf(file); if (!$('#epLeido')) return;
-        const r = (x.hes || x.has || x.we) ? poner(x) : {msg: ''}; L.textContent = r.msg || msg; };
+      const leerEp = async files => { files = [...files].filter(Boolean); const L = $('#epLeido'), out = [];
+        const leidos = []; for (const file of files) { L.textContent = 'Leyendo ' + file.name + '…'; leidos.push({file, ...(await bjLeerPdf(file))}); if (!$('#epLeido')) return; }
+        leidos.sort((a, b) => (+a.x.pos || 999) - (+b.x.pos || 999));   // en orden de posición de la OC
+        for (const {file, x, msg} of leidos) {
+          let oc = ''; if (x.oc) { const e = document.getElementById('e-oc'), ef = document.getElementById('e-ocFecha'); if (!e.value.trim()) { e.value = x.oc; oc = 'OC ' + x.oc; } else if (bjDig(e.value) !== bjDig(x.oc)) oc = '⚠ OC ' + x.oc + ' distinta de la del proyecto (no se cambia)';
+            if (x.ocFecha && ef && !ef.value && bjDig(e.value) === bjDig(x.oc)) { ef.value = x.ocFecha; oc = (oc ? oc + ' · ' : '') + 'fecha OC ' + fdate(x.ocFecha); } }
+          const r = (x.hes || x.has || x.we) ? poner(x) : {msg: ''};
+          out.push(file.name + ': ' + ([oc, r.msg.replace(/^Se llenó: /, '').replace(/\. Revise y presione Guardar\.$/, '')].filter(Boolean).join(' · ') || (x.hes || x.we || x.has ? 'ya estaba' : msg))); }
+        L.innerHTML = out.map(t => esc(t)).join('<br>') + (out.length ? '<br><b>Revise y presione Guardar.</b>' : ''); };
       const dz = $('#epDrop'), dw = dz && dz.closest('.drawer');
-      if (dz) { $('#epFile').onchange = e => { const fl = e.target.files[0]; if (fl) leerEp(fl); e.target.value = ''; };
+      if (dz) { $('#epFile').onchange = e => { leerEp(e.target.files); e.target.value = ''; };
         [dz, dw].forEach(t => { t.addEventListener('dragover', e => { if (![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); dz.classList.add('on'); });
           t.addEventListener('dragleave', e => { if (!dw.contains(e.relatedTarget)) dz.classList.remove('on'); });
-          t.addEventListener('drop', e => { const fl = e.dataTransfer.files[0]; if (!fl) return; e.preventDefault(); e.stopPropagation(); dz.classList.remove('on'); leerEp(fl); }); }); }
+          t.addEventListener('drop', e => { const fl = [...e.dataTransfer.files]; if (!fl.length) return; e.preventDefault(); e.stopPropagation(); dz.classList.remove('on'); leerEp(fl); }); }); }
     } }
   ['e-montoUF','e-documento','e-anio'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('input', sumT); });
   { const dSel = document.getElementById('e-documento'), eSel = document.getElementById('e-estado');
