@@ -151,6 +151,8 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
     async getDoc(col, id) { const r = await rest('GET', `docs?select=data&col=eq.${encodeURIComponent(col)}&id=eq.${encodeURIComponent(id)}`); return r && r[0] ? r[0].data : null; },
     // PDF de cotizaciones de Archivo ING (colección cotizaciones_pdf: data = {meta:{numero, codigo, fecha…}, b64}); solo la ficha, sin el PDF
     async cotArchivo(codes) { const q = codes.map(c => '"' + String(c).replace(/"/g, '') + '"').join(','); const r = await rest('GET', `docs?select=id,meta:data->meta&col=eq.cotizaciones_pdf&or=(data->meta->>numero.in.(${encodeURIComponent(q)}),data->meta->>codigo.in.(${encodeURIComponent(q)}))&order=id.desc&limit=20`); return (r || []).map(x => ({id: x.id, ...(x.meta || {})})); },
+    // todas las fichas de cotizaciones_pdf (sin el PDF) para la pestaña Cotizaciones
+    async cotArchivoTodo() { const r = await rest('GET', `docs?select=id,meta:data->meta&col=eq.cotizaciones_pdf&order=id.desc&limit=5000`); return (r || []).map(x => ({id: x.id, ...(x.meta || {})})); },
     async bulkSet(rows) { rows.forEach(r => { queue = queue.filter(o => !(o.col === r.col && o.id === r.id)); queue.push({op: 'set', col: r.col, id: r.id, data: r.data}); const m = (cache[r.col] = cache[r.col] || {}); m[r.id] = r.data; });
       LS.set(K_Q, queue); LS.set(K_CACHE, cache); Object.keys(listeners).forEach(emit); await sync(); if (queue.length) throw new Error('Quedaron ' + queue.length + ' cambios por enviar (sin conexión)'); }
   };
@@ -1702,7 +1704,7 @@ function render() {
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = fn();
-  bindPane(); if (S.tab === 'bandeja') bindBandeja($('#pane'));
+  bindPane(); if (S.tab === 'bandeja') bindBandeja($('#pane')); if (S.tab === 'cotizaciones') bindCotizaciones($('#pane'));
   { const b = document.getElementById('bjBadge'); if (b) { const n = bjPend(); b.hidden = !n; b.textContent = n; } const t = document.getElementById('tab-bandeja'); if (t) { let sp = document.getElementById('bjSpin'); const on = coCorriendo(); if (on && !sp) { sp = document.createElement('span'); sp.id = 'bjSpin'; sp.className = 'co-spin'; sp.title = 'Revisando correos…'; sp.textContent = '⟳'; t.appendChild(sp); } else if (!on && sp) sp.remove(); } }
   { const f = document.getElementById('flHead'); if (f) f.remove(); } setTimeout(stickHead, 0);
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selS); } catch (e) {} } }
@@ -2112,17 +2114,81 @@ function aplicarCotizaciones() {
 const cotTag = p => p._cot ? `<span class="fing" title="Monto 0 en POWER: se usa la cotización ${esc(p._cot.numero || '')}${p._cot.rev ? ' Rev. ' + esc(p._cot.rev) : ''} (${esc(p._cot.estado || 'Borrador')})">desde cotización</span>` : '';
 const COT_TIPO = {rapida: 'Express', formal: 'Formal', flexible: 'Flexible', marco: 'Contrato marco'};
 const COT_EST = {Borrador: '', Emitida: 'p-warn', Aceptada: 'p-ok', Rechazada: 'p-bad'};
+/* Pestaña Cotizaciones (2026-12-15, ING): orden y filtros + cotizaciones que están solo en Archivo ING (PDF sin datos en el Cotizador).
+   Mismo criterio que «Cotizaciones guardadas» del Cotizador (archivadas): PDF subidos a mano, externos, o de cotizaciones borradas (solo su último PDF).
+   «Pasar al Cotizador» abre cotizador-ing.netlify.app/#archivo=<id>, que la crea y guarda en POWER. */
+S.cotArch = null; S.cotArchErr = ''; S.cotOrd = {k: 'fecha', d: -1}; S.cotCli = ''; S.cotEst = ''; S.cotOri = '';
+let cotArchBusy = false;
+async function cotArchCargar(forzar) {
+  if (!db || !db.cotArchivoTodo) { S.cotArch = []; S.cotArchErr = 'disponible solo con la base en la nube'; return; }
+  if (cotArchBusy || (S.cotArch && !forzar)) return; cotArchBusy = true;
+  try { S.cotArch = await db.cotArchivoTodo(); S.cotArchErr = ''; } catch (e) { S.cotArch = S.cotArch || []; S.cotArchErr = e.message || String(e); }
+  finally { cotArchBusy = false; if (S.tab === 'cotizaciones') render(); }
+}
+const cotIso = f => { const m = String(f || '').match(/^(\d{2})-(\d{2})-(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}/.test(f || '') ? String(f).slice(0, 10) : ''; };
+function cotSoloArchivo() {
+  const R = (S.cotArch || []).slice().sort((a, b) => String(b.guardado || b.id).localeCompare(String(a.guardado || a.id)));
+  const cots = new Set(S.cotizaciones.map(c => c.id)), usadas = new Set(S.cotizaciones.map(c => c.arch).filter(Boolean)), vistos = new Set(R.filter(r => r.cot && usadas.has(r.id)).map(r => r.cot));
+  return R.filter(r => { if (usadas.has(r.id)) return false;
+    if (r.cot) { if (cots.has(r.cot) || vistos.has(r.cot)) return false; vistos.add(r.cot); }
+    return true; });
+}
+function cotFilas() {
+  const iva = c => (parseFloat(c.iva) || P().iva * 100) / 100;
+  const A = S.cotizaciones.map(c => { const n = cotNeto(c); return {src: 'cot', id: c.id, numero: c.numero || '', rev: c.rev || '', fecha: cotIso(c.fecha), mandante: c.mandante || '', proyecto: c.proyecto || '',
+    tipo: COT_TIPO[c.tipo] || '', estado: c.estado || 'Borrador', neto: n, total: cotTotal(c), doc: c.documento, guardado: c.guardado || ''}; });
+  const B = cotSoloArchivo().map(r => { const ext = !!r.externo, v = (r.neto != null && r.neto !== '' && isFinite(+r.neto) && +r.neto > 0) ? +r.neto : null;
+    return {src: 'arch', id: r.id, numero: r.numero || r.codigo || '', rev: r.rev || '', fecha: cotIso(r.fecha) || String(r.guardado || '').slice(0, 10), mandante: r.mandante || '', proyecto: r.proyecto || r.titulo || '',
+      tipo: ext ? 'Externa' : (COT_TIPO[r.tipo] || ''), estado: r.estado || 'Emitida', ext, archivo: r.archivo || '',
+      // externa: el valor leído del PDF puede ser neto o total → se muestra solo como «valor leído del PDF»
+      neto: ext ? null : v, total: v == null ? null : ext ? v : (r.documento === 'B' ? v : v * (1 + iva({}))), doc: ext ? '' : r.documento, guardado: r.guardado || ''}; });
+  return [...A, ...B];
+}
+const COT_ORD = {fecha: ['Fecha', r => r.fecha || ''], numero: ['N°', r => r.numero], mandante: ['Cliente', r => mandCorto(r.mandante).toUpperCase()], proyecto: ['Proyecto', r => r.proyecto.toUpperCase()],
+  estado: ['Estado', r => r.estado], total: ['Monto', r => r.total == null ? -1 : r.total]};
 function vCotizaciones() {
-  const q = (S.q || '').toLowerCase();
-  const rows = S.cotizaciones.filter(c => !q || [c.numero, c.rev, c.mandante, c.proyecto, c.estado, COT_TIPO[c.tipo]].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => String(a.numero || '~').localeCompare(String(b.numero || '~')) || String(b.guardado || '').localeCompare(String(a.guardado || '')));
-  return `<div class="bar"><input class="grow" id="q" type="search" placeholder="Buscar por N°, mandante, proyecto o estado" value="${esc(S.q)}"><a class="btn" style="text-decoration:none" href="${COT_URL}" target="_blank" rel="noopener">Abrir Cotizador</a></div>
-  ${rows.length ? `<div class="tbl"><table><thead><tr><th>N° / Rev.</th><th>Fecha</th><th>Empresa mandante</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th class="n">Neto (UF)</th><th class="n">Total (UF)</th><th></th></tr></thead><tbody>
-  ${rows.map(c => { const n = cotNeto(c), iva = (parseFloat(c.iva) || 0) / 100;
-    return `<tr><td class="code keep">${esc(c.numero || '—')}${c.rev ? `<span class="fing">Rev. ${esc(c.rev)}</span>` : ''}</td><td class="nw">${fdate(c.fecha)}</td><td class="mand" title="${esc(c.mandante || '')}">${esc(mandCorto(c.mandante))}</td><td class="pname">${esc(c.proyecto || '')}</td>
-    <td>${esc(COT_TIPO[c.tipo] || '')}</td><td><span class="pill ${COT_EST[c.estado] || ''}">${esc(c.estado || 'Borrador')}</span></td><td class="n">${uf(n)}</td><td class="n">${uf(cotTotal(c))}<span class="fing">${c.documento === 'B' ? 'boleta, bruto' : 'factura, c/IVA'}</span></td>
-    <td><a class="btn ghost" style="text-decoration:none" href="${COT_URL}#abrir=${encodeURIComponent(c.id)}" target="_blank" rel="noopener">Abrir</a></td></tr>`; }).join('')}
-  </tbody></table></div>` : `<div class="empty">${S.cotizaciones.length ? 'Sin resultados para la búsqueda.' : 'Aún no hay cotizaciones. Se guardan desde el Cotizador con «Guardar en POWER».'}</div>`}`;
+  if (S.cotArch === null) cotArchCargar(false);
+  const q = (S.q || '').toLowerCase(), all = cotFilas();
+  const nArch = all.filter(r => r.src === 'arch').length, nCot = all.length - nArch;
+  const clis = [...new Set(all.map(r => mandCorto(r.mandante)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const ests = [...new Set(all.map(r => r.estado))].sort((a, b) => a.localeCompare(b, 'es'));
+  const o = COT_ORD[S.cotOrd.k] ? S.cotOrd : {k: 'fecha', d: -1}, fv = COT_ORD[o.k][1];
+  const cmp = (a, b) => { const x = fv(a), y = fv(b); return typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'es'); };
+  const rows = all.filter(r => (!q || [r.numero, r.rev, r.mandante, r.proyecto, r.estado, r.tipo, r.archivo].join(' ').toLowerCase().includes(q))
+      && (!S.cotCli || mandCorto(r.mandante) === S.cotCli) && (!S.cotEst || r.estado === S.cotEst) && (!S.cotOri || r.src === S.cotOri))
+    .sort((a, b) => o.d * cmp(a, b) || String(b.fecha).localeCompare(String(a.fecha)) || String(b.guardado).localeCompare(String(a.guardado)));
+  const ufCel = v => v == null ? '—' : `${uf(v)}<span class="fing">${clp(v * P().ufRef)}</span>`;
+  const th = (k, l, cls) => k ? `<th class="${cls || ''} sortable" data-cotord="${k}" title="Ordenar por ${COT_ORD[k][0].toLowerCase()} (clic de nuevo invierte)" style="cursor:pointer">${l} <span style="opacity:.85">${o.k === k ? (o.d < 0 ? '▼' : '▲') : '⇅'}</span></th>` : `<th class="${cls || ''}">${l}</th>`;
+  const sel = (id, lbl, v, opts) => `<label class="small" style="display:flex;align-items:center;gap:6px">${lbl}<select id="${id}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const ordOpts = [['fecha:-1', 'Fecha (más reciente primero)'], ['fecha:1', 'Fecha (más antigua primero)'], ['mandante:1', 'Cliente (A–Z)'], ['numero:1', 'N° de cotización'], ['proyecto:1', 'Proyecto (A–Z)'], ['estado:1', 'Estado'], ['total:-1', 'Monto (mayor primero)']];
+  const ordV = o.k + ':' + o.d, ordL = ordOpts.some(x => x[0] === ordV) ? ordOpts : [...ordOpts, [ordV, COT_ORD[o.k][0] + (o.d < 0 ? ' (descendente)' : ' (ascendente)')]];
+  const archEst = S.cotArch === null ? ' · <span class="muted">buscando en Archivo ING…</span>' : S.cotArchErr ? ` · <span style="color:var(--accent)">no se pudo leer Archivo ING (${esc(S.cotArchErr)})</span>` : '';
+  return `<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:.85rem;margin:4px 0 10px"><span><b>${all.length}</b> cotizaciones</span><span><b>${nCot}</b> en el Cotizador</span>${S.cotArch !== null ? `<span style="color:var(--accent)"><b>${nArch}</b> solo en Archivo ING (PDF)</span>` : ''}${archEst}</div>
+  <div class="bar" style="flex-wrap:wrap;gap:10px;align-items:center"><input class="grow" id="q" type="search" placeholder="Buscar por N°, mandante, proyecto o estado" value="${esc(S.q)}">
+    ${sel('cotOrd', 'Ordenar por', ordV, ordL)}
+    ${sel('cotCli', 'Cliente', S.cotCli, [['', 'Todos'], ...clis.map(c => [c, c])])}
+    ${sel('cotEst', 'Estado', S.cotEst, [['', 'Todos'], ...ests.map(e => [e, e])])}
+    ${sel('cotOri', 'Origen', S.cotOri, [['', 'Todas'], ['cot', 'Solo Cotizador'], ['arch', 'Solo Archivo ING']])}
+    <button class="btn ghost" id="cotArchRe" title="Volver a leer Archivo ING">↻</button>
+    <a class="btn" style="text-decoration:none" href="${COT_URL}" target="_blank" rel="noopener">Abrir Cotizador</a></div>
+  ${rows.length ? `<div class="tbl"><table><thead><tr>${th('numero', 'N° / Rev.')}${th('fecha', 'Fecha')}${th('mandante', 'Empresa mandante')}${th('proyecto', 'Proyecto')}${th('', 'Tipo')}${th('estado', 'Estado')}${th('', 'Origen')}${th('', 'Neto (UF)', 'n')}${th('total', 'Total (UF)', 'n')}<th></th></tr></thead><tbody>
+  ${rows.map(r => `<tr${r.src === 'arch' ? ' style="background:var(--soft,#f8fafc)"' : ''}><td class="code keep">${esc(r.numero || '—')}${r.rev ? `<span class="fing">Rev. ${esc(r.rev)}</span>` : ''}</td><td class="nw">${r.fecha ? fdate(r.fecha) : '—'}</td><td class="mand" title="${esc(r.mandante)}">${esc(mandCorto(r.mandante)) || '—'}</td><td class="pname">${esc(r.proyecto)}</td>
+    <td>${esc(r.tipo || '—')}</td><td><span class="pill ${COT_EST[r.estado] || ''}">${esc(r.estado)}</span></td>
+    <td>${r.src === 'arch' ? `<span class="pill" style="background:#e5e7eb;color:#374151">SOLO ARCHIVO ING</span><span class="fing">PDF sin datos en el Cotizador</span>` : `<span class="pill" style="background:var(--ing-soft);color:var(--ing)">COTIZADOR</span>`}</td>
+    <td class="n">${ufCel(r.neto)}</td><td class="n">${ufCel(r.total)}${r.total == null ? '' : `<span class="fing">${r.src === 'arch' && r.ext ? 'valor leído del PDF' : r.doc === 'B' ? 'boleta, bruto' : 'factura, c/IVA'}</span>`}</td>
+    <td class="nw">${r.src === 'arch' ? `<button class="btn ghost" data-cotpdf="${esc(r.id)}">Ver PDF</button> <button class="btn" data-coturl="${esc(COT_URL + '#archivo=' + encodeURIComponent(r.id))}" title="Crea la cotización en el Cotizador con los datos del PDF; desde ahí queda en esta lista como cualquier otra">Pasar al Cotizador</button>`
+      : `<button class="btn ghost" data-coturl="${esc(COT_URL + '#abrir=' + encodeURIComponent(r.id))}">Abrir</button>`}</td></tr>`).join('')}
+  </tbody></table></div>` : `<div class="empty">${all.length ? 'Sin resultados para la búsqueda o los filtros.' : 'Aún no hay cotizaciones. Se guardan desde el Cotizador con «Guardar en POWER».'}</div>`}`;
+}
+function bindCotizaciones(pane) {
+  const on = (id, f) => { const e = $('#' + id, pane); if (e) e.onchange = () => { f(e.value); render(); }; };
+  on('cotOrd', v => { const [k, d] = v.split(':'); S.cotOrd = {k, d: +d || 1}; });
+  on('cotCli', v => S.cotCli = v); on('cotEst', v => S.cotEst = v); on('cotOri', v => S.cotOri = v);
+  pane.querySelectorAll('[data-cotord]').forEach(t => t.onclick = () => { const k = t.dataset.cotord; S.cotOrd = S.cotOrd.k === k ? {k, d: -S.cotOrd.d} : {k, d: (k === 'fecha' || k === 'total') ? -1 : 1}; render(); });
+  const re = $('#cotArchRe', pane); if (re) re.onclick = () => { S.cotArch = S.cotArch || []; cotArchCargar(true); toast('Leyendo Archivo ING…'); };
+  pane.querySelectorAll('[data-coturl]').forEach(b => b.onclick = () => window.open(b.dataset.coturl, '_blank', 'noopener'));
+  pane.querySelectorAll('[data-cotpdf]').forEach(b => b.onclick = () => { const r = cotFilas().find(x => x.id === b.dataset.cotpdf); if (!r) return;
+    bjVerPdf({id: r.id, col: 'cotizaciones_pdf', volver: 'Volver a cotizaciones', nombre: 'Cotización ' + (r.numero || '') + (r.rev ? ' Rev ' + r.rev : '') + (r.fecha ? ' · ' + fdate(r.fecha) : '')}); });
 }
 /* lectura automática de correo (GitHub Action «Correo → Bandeja POWER», cada hora por IMAP): estado y qué se revisa */
 const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', vtr: 'jgaguilera@vtr.net'};
@@ -2262,7 +2328,7 @@ async function bjVerCot(p) {   // cotización del proyecto desde Archivo ING (el
   bjVerPdf(f(L[0]), L.length > 1 ? L.slice(1, 6).map(f) : null);
 }
 async function bjVerPdf(f, otros) {   // vista previa del PDF adjunto del correo (se trae desde la nube solo al abrirlo)
-  $('#overlayRoot').innerHTML = `<div class="overlay" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><button class="bj-pdf-x" id="bjPdfX" title="Cerrar la vista previa y volver a la bandeja (tecla Esc)">← Volver a la bandeja</button><b>${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a>${f.pid ? `<button class="bj-pdf-no" id="bjPdfNo" title="Deja de mostrar esta cotización para el proyecto. El PDF no se borra de Archivo ING.">✕ No corresponde a este proyecto</button>` : ''}</div>${otros ? `<div class="small" style="margin:-2px 0 6px">Otras versiones: ${otros.map((o, i) => `<button class="btn ghost mini" data-otro="${i}">${esc(o.nombre)}</button>`).join(' ')}</div>` : ''}<div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
+  $('#overlayRoot').innerHTML = `<div class="overlay" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><button class="bj-pdf-x" id="bjPdfX" title="Cerrar la vista previa (tecla Esc)">← ${esc(f.volver || 'Volver a la bandeja')}</button><b>${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a>${f.pid ? `<button class="bj-pdf-no" id="bjPdfNo" title="Deja de mostrar esta cotización para el proyecto. El PDF no se borra de Archivo ING.">✕ No corresponde a este proyecto</button>` : ''}</div>${otros ? `<div class="small" style="margin:-2px 0 6px">Otras versiones: ${otros.map((o, i) => `<button class="btn ghost mini" data-otro="${i}">${esc(o.nombre)}</button>`).join(' ')}</div>` : ''}<div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
   let url = null; const esc_ = e => { if (e.key === 'Escape') cerrar(); }; const cerrar = () => { document.removeEventListener('keydown', esc_); if (url) URL.revokeObjectURL(url); closeEditor(); }; document.addEventListener('keydown', esc_);
   $('#bjPdfX').onclick = cerrar; $('#bjPdfOv').onclick = e => { if (e.target.id === 'bjPdfOv') cerrar(); };
   { const no = $('#bjPdfNo'); if (no) no.onclick = async () => { const p = S.proyectos.find(x => x.id === f.pid); if (!p) return; const {id, ...old} = p;
