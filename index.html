@@ -2135,13 +2135,17 @@ function cotSoloArchivo() {
     if (r.cot) { if (cots.has(r.cot) || vistos.has(r.cot)) return false; vistos.add(r.cot); }
     return true; });
 }
+// ocultas (ING 2026-12-15): cotizaciones de Archivo ING que no se traspasan; se sacan de la lista sin borrar el PDF (config 'cotOcultas')
+const cotOcultas = () => new Set(((S.imp && S.imp.cotOcultas) || {}).ids || []);
+async function cotOcultar(id, ocultar) { const o = cotOcultas(); ocultar ? o.add(id) : o.delete(id); const d = {ids: [...o]};
+  S.imp.cotOcultas = d; render(); try { await putConfig('cotOcultas', d); toast(ocultar ? 'Cotización ocultada (el PDF sigue en Archivo ING; filtro Origen → Ocultas)' : 'Cotización visible de nuevo'); } catch (e) { toast('No se pudo guardar (' + (e.message || e.code) + ')'); } }
 function cotFilas() {
   const iva = c => (parseFloat(c.iva) || P().iva * 100) / 100;
   const A = S.cotizaciones.map(c => { const n = cotNeto(c); return {src: 'cot', id: c.id, numero: c.numero || '', rev: c.rev || '', fecha: cotIso(c.fecha), mandante: c.mandante || '', proyecto: c.proyecto || '',
     tipo: COT_TIPO[c.tipo] || '', estado: c.estado || 'Borrador', neto: n, total: cotTotal(c), doc: c.documento, guardado: c.guardado || ''}; });
-  const B = cotSoloArchivo().map(r => { const ext = !!r.externo, v = (r.neto != null && r.neto !== '' && isFinite(+r.neto) && +r.neto > 0) ? +r.neto : null;
+  const ocu = cotOcultas(), B = cotSoloArchivo().map(r => { const ext = !!r.externo, v = (r.neto != null && r.neto !== '' && isFinite(+r.neto) && +r.neto > 0) ? +r.neto : null;
     return {src: 'arch', id: r.id, numero: r.numero || r.codigo || '', rev: r.rev || '', fecha: cotIso(r.fecha) || String(r.guardado || '').slice(0, 10), mandante: r.mandante || '', proyecto: r.proyecto || r.titulo || '',
-      tipo: ext ? 'Externa' : (COT_TIPO[r.tipo] || ''), estado: r.estado || 'Emitida', ext, archivo: r.archivo || '',
+      tipo: ext ? 'Externa' : (COT_TIPO[r.tipo] || ''), estado: r.estado || 'Emitida', ext, archivo: r.archivo || '', oculta: ocu.has(r.id),
       // externa: el valor leído del PDF puede ser neto o total → se muestra solo como «valor leído del PDF»
       neto: ext ? null : v, total: v == null ? null : ext ? v : (r.documento === 'B' ? v : v * (1 + iva({}))), doc: ext ? '' : r.documento, guardado: r.guardado || ''}; });
   return [...A, ...B];
@@ -2150,14 +2154,14 @@ const COT_ORD = {fecha: ['Fecha', r => r.fecha || ''], numero: ['N°', r => r.nu
   estado: ['Estado', r => r.estado], total: ['Monto', r => r.total == null ? -1 : r.total]};
 function vCotizaciones() {
   if (S.cotArch === null) cotArchCargar(false);
-  const q = (S.q || '').toLowerCase(), all = cotFilas();
-  const nArch = all.filter(r => r.src === 'arch').length, nCot = all.length - nArch;
+  const q = (S.q || '').toLowerCase(), todas = cotFilas(), nOcu = todas.filter(r => r.oculta).length, all = todas.filter(r => S.cotOri === 'oculta' ? r.oculta : !r.oculta);
+  const vis = todas.filter(r => !r.oculta), nArch = vis.filter(r => r.src === 'arch').length, nCot = vis.length - nArch;
   const clis = [...new Set(all.map(r => mandCorto(r.mandante)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const ests = [...new Set(all.map(r => r.estado))].sort((a, b) => a.localeCompare(b, 'es'));
   const o = COT_ORD[S.cotOrd.k] ? S.cotOrd : {k: 'fecha', d: -1}, fv = COT_ORD[o.k][1];
   const cmp = (a, b) => { const x = fv(a), y = fv(b); return typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'es'); };
   const rows = all.filter(r => (!q || [r.numero, r.rev, r.mandante, r.proyecto, r.estado, r.tipo, r.archivo].join(' ').toLowerCase().includes(q))
-      && (!S.cotCli || mandCorto(r.mandante) === S.cotCli) && (!S.cotEst || r.estado === S.cotEst) && (!S.cotOri || r.src === S.cotOri))
+      && (!S.cotCli || mandCorto(r.mandante) === S.cotCli) && (!S.cotEst || r.estado === S.cotEst) && (!S.cotOri || S.cotOri === 'oculta' || r.src === S.cotOri))
     .sort((a, b) => o.d * cmp(a, b) || String(b.fecha).localeCompare(String(a.fecha)) || String(b.guardado).localeCompare(String(a.guardado)));
   const ufCel = v => v == null ? '—' : `${uf(v)}<span class="fing">${clp(v * P().ufRef)}</span>`;
   const th = (k, l, cls) => k ? `<th class="${cls || ''} sortable" data-cotord="${k}" title="Ordenar por ${COT_ORD[k][0].toLowerCase()} (clic de nuevo invierte)" style="cursor:pointer">${l} <span style="opacity:.85">${o.k === k ? (o.d < 0 ? '▼' : '▲') : '⇅'}</span></th>` : `<th class="${cls || ''}">${l}</th>`;
@@ -2165,20 +2169,20 @@ function vCotizaciones() {
   const ordOpts = [['fecha:-1', 'Fecha (más reciente primero)'], ['fecha:1', 'Fecha (más antigua primero)'], ['mandante:1', 'Cliente (A–Z)'], ['numero:1', 'N° de cotización'], ['proyecto:1', 'Proyecto (A–Z)'], ['estado:1', 'Estado'], ['total:-1', 'Monto (mayor primero)']];
   const ordV = o.k + ':' + o.d, ordL = ordOpts.some(x => x[0] === ordV) ? ordOpts : [...ordOpts, [ordV, COT_ORD[o.k][0] + (o.d < 0 ? ' (descendente)' : ' (ascendente)')]];
   const archEst = S.cotArch === null ? ' · <span class="muted">buscando en Archivo ING…</span>' : S.cotArchErr ? ` · <span style="color:var(--accent)">no se pudo leer Archivo ING (${esc(S.cotArchErr)})</span>` : '';
-  return `<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:.85rem;margin:4px 0 10px"><span><b>${all.length}</b> cotizaciones</span><span><b>${nCot}</b> en el Cotizador</span>${S.cotArch !== null ? `<span style="color:var(--accent)"><b>${nArch}</b> solo en Archivo ING (PDF)</span>` : ''}${archEst}</div>
+  return `<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:.85rem;margin:4px 0 10px"><span><b>${vis.length}</b> cotizaciones</span><span><b>${nCot}</b> en el Cotizador</span>${S.cotArch !== null ? `<span style="color:var(--accent)"><b>${nArch}</b> solo en Archivo ING (PDF)</span>` : ''}${nOcu ? `<span class="muted">${nOcu} oculta${nOcu === 1 ? '' : 's'}</span>` : ''}${archEst}</div>
   <div class="bar" style="flex-wrap:wrap;gap:10px;align-items:center"><input class="grow" id="q" type="search" placeholder="Buscar por N°, mandante, proyecto o estado" value="${esc(S.q)}">
     ${sel('cotOrd', 'Ordenar por', ordV, ordL)}
     ${sel('cotCli', 'Cliente', S.cotCli, [['', 'Todos'], ...clis.map(c => [c, c])])}
     ${sel('cotEst', 'Estado', S.cotEst, [['', 'Todos'], ...ests.map(e => [e, e])])}
-    ${sel('cotOri', 'Origen', S.cotOri, [['', 'Todas'], ['cot', 'Solo Cotizador'], ['arch', 'Solo Archivo ING']])}
+    ${sel('cotOri', 'Origen', S.cotOri, [['', 'Todas'], ['cot', 'Solo Cotizador'], ['arch', 'Solo Archivo ING'], ['oculta', 'Ocultas' + (nOcu ? ' (' + nOcu + ')' : '')]])}
     <button class="btn ghost" id="cotArchRe" title="Volver a leer Archivo ING">↻</button>
     <a class="btn" style="text-decoration:none" href="${COT_URL}" target="_blank" rel="noopener">Abrir Cotizador</a></div>
   ${rows.length ? `<div class="tbl"><table><thead><tr>${th('numero', 'N° / Rev.')}${th('fecha', 'Fecha')}${th('mandante', 'Empresa mandante')}${th('proyecto', 'Proyecto')}${th('', 'Tipo')}${th('estado', 'Estado')}${th('', 'Origen')}${th('', 'Neto (UF)', 'n')}${th('total', 'Total (UF)', 'n')}<th></th></tr></thead><tbody>
   ${rows.map(r => `<tr${r.src === 'arch' ? ' style="background:var(--soft,#f8fafc)"' : ''}><td class="code keep">${esc(r.numero || '—')}${r.rev ? `<span class="fing">Rev. ${esc(r.rev)}</span>` : ''}</td><td class="nw">${r.fecha ? fdate(r.fecha) : '—'}</td><td class="mand" title="${esc(r.mandante)}">${esc(mandCorto(r.mandante)) || '—'}</td><td class="pname">${esc(r.proyecto)}</td>
     <td>${esc(r.tipo || '—')}</td><td><span class="pill ${COT_EST[r.estado] || ''}">${esc(r.estado)}</span></td>
-    <td>${r.src === 'arch' ? `<span class="pill" style="background:#e5e7eb;color:#374151">SOLO ARCHIVO ING</span><span class="fing">PDF sin datos en el Cotizador</span>` : `<span class="pill" style="background:var(--ing-soft);color:var(--ing)">COTIZADOR</span>`}</td>
+    <td>${r.src === 'arch' ? `<span class="pill" style="background:#e5e7eb;color:#374151">${r.oculta ? 'OCULTA' : 'SOLO ARCHIVO ING'}</span><span class="fing">PDF sin datos en el Cotizador</span>` : `<span class="pill" style="background:var(--ing-soft);color:var(--ing)">COTIZADOR</span>`}</td>
     <td class="n">${ufCel(r.neto)}</td><td class="n">${ufCel(r.total)}${r.total == null ? '' : `<span class="fing">${r.src === 'arch' && r.ext ? 'valor leído del PDF' : r.doc === 'B' ? 'boleta, bruto' : 'factura, c/IVA'}</span>`}</td>
-    <td class="nw">${r.src === 'arch' ? `<button class="btn ghost" data-cotpdf="${esc(r.id)}">Ver PDF</button> <button class="btn" data-coturl="${esc(COT_URL + '#archivo=' + encodeURIComponent(r.id))}" title="Crea la cotización en el Cotizador con los datos del PDF; desde ahí queda en esta lista como cualquier otra">Pasar al Cotizador</button>`
+    <td class="nw">${r.src === 'arch' ? `<button class="btn ghost" data-cotpdf="${esc(r.id)}">Ver PDF</button> <button class="btn" data-coturl="${esc(COT_URL + '#archivo=' + encodeURIComponent(r.id))}" title="Crea la cotización en el Cotizador con los datos del PDF; desde ahí queda en esta lista como cualquier otra">Pasar al Cotizador</button> ${r.oculta ? `<button class="btn ghost" data-cotocu="${esc(r.id)}" data-v="0" title="Volver a mostrarla en la lista">Mostrar</button>` : `<button class="btn ghost" data-cotocu="${esc(r.id)}" data-v="1" title="La saca de esta lista; el PDF sigue en Archivo ING (se recupera con Origen → Ocultas)">Ocultar</button>`}`
       : `<button class="btn ghost" data-coturl="${esc(COT_URL + '#abrir=' + encodeURIComponent(r.id))}">Abrir</button>`}</td></tr>`).join('')}
   </tbody></table></div>` : `<div class="empty">${all.length ? 'Sin resultados para la búsqueda o los filtros.' : 'Aún no hay cotizaciones. Se guardan desde el Cotizador con «Guardar en POWER».'}</div>`}`;
 }
@@ -2188,6 +2192,7 @@ function bindCotizaciones(pane) {
   on('cotCli', v => S.cotCli = v); on('cotEst', v => S.cotEst = v); on('cotOri', v => S.cotOri = v);
   pane.querySelectorAll('[data-cotord]').forEach(t => t.onclick = () => { const k = t.dataset.cotord; S.cotOrd = S.cotOrd.k === k ? {k, d: -S.cotOrd.d} : {k, d: (k === 'fecha' || k === 'total') ? -1 : 1}; render(); });
   const re = $('#cotArchRe', pane); if (re) re.onclick = () => { S.cotArch = S.cotArch || []; cotArchCargar(true); toast('Leyendo Archivo ING…'); };
+  pane.querySelectorAll('[data-cotocu]').forEach(b => b.onclick = () => cotOcultar(b.dataset.cotocu, b.dataset.v === '1'));
   pane.querySelectorAll('[data-coturl]').forEach(b => b.onclick = () => window.open(b.dataset.coturl, '_blank', 'noopener'));
   pane.querySelectorAll('[data-cotpdf]').forEach(b => b.onclick = () => { const r = cotFilas().find(x => x.id === b.dataset.cotpdf); if (!r) return;
     bjVerPdf({id: r.id, col: 'cotizaciones_pdf', volver: 'Volver a cotizaciones', nombre: 'Cotización ' + (r.numero || '') + (r.rev ? ' Rev ' + r.rev : '') + (r.fecha ? ' · ' + fdate(r.fecha) : '')}); });
