@@ -852,6 +852,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .co-run{display:inline-flex;align-items:center;gap:4px;background:#fef3c7;color:#92400e;border-radius:10px;padding:1px 10px;font-weight:600;font-size:.85rem;margin:0 6px}
 .co-cta{border-top:1px solid var(--line);padding:8px 0}
 .co-carp{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem}
+.co-gh{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.co-gh label{display:flex;flex-direction:column;gap:3px;flex:1;min-width:300px}
 .co-grid{display:grid;grid-template-columns:140px 1fr 1fr;gap:10px;border-top:1px solid var(--line);padding-top:8px}
 .co-grid label{display:flex;flex-direction:column;gap:3px}
 .co-panel .warn{color:#b45309}.co-panel .ok-t{color:#15803d}
@@ -1072,7 +1073,7 @@ try { FS.auto = localStorage.getItem('ing_fs_auto') === '1'; } catch (e) {}
 function idb() { return new Promise((res, rej) => { const r = indexedDB.open('ing_fs', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 async function idbSet(k, v) { try { const d = await idb(); await new Promise((res, rej) => { const tx = d.transaction('h', 'readwrite'); tx.objectStore('h').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) {} }
 async function idbGet(k) { try { const d = await idb(); return await new Promise((res) => { const tx = d.transaction('h'); const r = tx.objectStore('h').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); } catch (e) { return null; } }
-const snapshotData = () => JSON.stringify({app: 'POWER — ING Estructural', version: 1, guardado: new Date().toISOString(), clientes: S.clientes, proyectos: S.proyectos, facturas: S.facturas, boletas: S.boletas, cotizaciones: S.cotizaciones, params: S.params, imp: S.imp}, null, 1);   // cotizaciones: solo informativas (no se restauran)
+const snapshotData = () => JSON.stringify({app: 'POWER — ING Estructural', version: 1, guardado: new Date().toISOString(), clientes: S.clientes, proyectos: S.proyectos, facturas: S.facturas, boletas: S.boletas, cotizaciones: S.cotizaciones, params: S.params, imp: (({correo_gh, ...r}) => r)(S.imp)}, null, 1);   // la clave de GitHub no va en los respaldos   // cotizaciones: solo informativas (no se restauran)
 function loadData(o) { COLS.forEach(c => { if (Array.isArray(o[c]) && (c !== 'clientes' || o[c].length)) S[c] = o[c]; else if (c !== 'clientes') S[c] = []; }); S.params = {...DEF_PARAMS, ...(o.params || {})}; S.imp = o.imp || {}; try { localStorage.setItem('ing_admin_local', snapshotData()); } catch (e) {} }
 const curDir = () => FS.path.length ? FS.path[FS.path.length - 1] : FS.dir;
 const dirLabel = () => FS.dir ? [FS.dir.name, ...FS.path.map(d => d.name)].join(' / ') : '';
@@ -1699,6 +1700,7 @@ function render() {
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
   migrarSuspendidos();
+  try { coAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = fn();
@@ -2129,9 +2131,26 @@ const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', vtr: 'jgaguilera@vtr.net'}
 const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null, _pedido: c._pedido || null,
   cuentas: Object.fromEntries(Object.keys(CO_CTAS).map(k => [k, {activa: true, carpetas: ['INBOX'], ...((c.cuentas || {})[k] || {})}]))}; };
 const coLista = t => String(t || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+/* revisión al instante (ING 2026-12-15): Power lanza el lector en GitHub con una clave limitada (fine-grained, solo «Actions» de power-ing),
+   guardada en config/correo_gh. Sin clave, el pedido queda anotado y lo atiende la corrida automática (GitHub la lanza de forma irregular). */
+const CO_GH = 'https://api.github.com/repos/ingestructural/power-ing/actions/workflows/correo.yml/dispatches';
+async function coDisparar(silencio) {
+  const t = (S.imp.correo_gh || {}).token; if (!t) return false;
+  try { const r = await fetch(CO_GH, {method: 'POST', headers: {Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}, body: JSON.stringify({ref: 'main'})});
+    if (r.status === 204) { S.coTokErr = ''; return true; }
+    S.coTokErr = r.status === 401 ? 'La clave de GitHub venció o no es válida: pegue una nueva' : (r.status === 403 || r.status === 404) ? 'La clave de GitHub no tiene el permiso «Actions: Read and write» en power-ing' : 'GitHub respondió con error ' + r.status;
+  } catch (e) { S.coTokErr = 'No se pudo contactar a GitHub'; }
+  if (!silencio) toast(S.coTokErr); return false;
+}
+function coAuto() {   // al usar Power: si la última revisión tiene más de 1 hora, se lanza una (como máximo cada 30 min por equipo)
+  if (!(S.imp.correo_gh || {}).token || coCorriendo()) return;
+  const E = S.imp.correo_estado, u = E && (E.inicio || E.ultima) ? new Date(E.inicio || E.ultima).getTime() : 0; if (Date.now() - u < 60 * 60000) return;
+  let k = 0; try { k = +localStorage.getItem('pw_co_auto') || 0; } catch (e) {} if (Date.now() - k < 30 * 60000) return;
+  try { localStorage.setItem('pw_co_auto', String(Date.now())); } catch (e) {} coDisparar(true);
+}
 const coCorriendo = () => { const E = S.imp.correo_estado; return !!(E && E.enCurso && Date.now() - new Date(E.enCurso).getTime() < 30 * 60000); };
 function coPanel() {
-  const E = S.imp.correo_estado, c = coCfg();
+  const E = S.imp.correo_estado, c = coCfg(), gh = S.imp.correo_gh || {};
   const corre = coCorriendo();
   const hora = E && E.ultima ? new Date(E.ultima).toLocaleString('es-CL', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '';
   const est = k => { const e = E && E.cuentas && E.cuentas[k]; if (!e) return '<span class="muted">sin revisar aún</span>'; if (e.inactiva) return '<span class="muted">desactivada</span>';
@@ -2148,10 +2167,13 @@ function coPanel() {
       <label class="small">Días hacia atrás<input id="coDias" type="number" min="1" max="365" value="${c.dias}"></label>
       <label class="small">Solo de estos remitentes o dominios <span class="muted">(vacío = todos)</span><textarea id="coRem" rows="2" data-noupper placeholder="cmpc.com, arauco.com">${esc(c.remitentes.join(', '))}</textarea></label>
       <label class="small">Nunca leer de<textarea id="coExc" rows="2" data-noupper placeholder="netlify.com">${esc(c.excluir.join(', '))}</textarea></label></div>
+    <div class="co-gh"><label class="small">Clave de GitHub para revisar al instante <span class="muted">(solo permiso «Actions» del repositorio power-ing)</span>
+      <input id="coGh" type="password" data-noupper autocomplete="off" placeholder="${gh.token ? '•••••••• guardada el ' + esc(fdate(String(gh.guardado || '').slice(0, 10)) || '') + ' · pegue otra para cambiarla' : 'github_pat_…'}"></label>
+      ${S.coTokErr ? `<span class="warn small">⚠ ${esc(S.coTokErr)}</span>` : gh.token ? '<span class="ok-t small">✓ Clave guardada: «Revisar ahora» revisa al instante</span>' : '<span class="muted small">Sin clave, la revisión pedida espera a la corrida automática de GitHub.</span>'}</div>
     <div class="actions" style="justify-content:flex-start"><button class="btn" data-bja="coSave">Guardar</button>
       <button class="btn ghost" data-bja="coAhora" title="Revisa ahora los correos nuevos, sin esperar la revisión de cada hora">⟳ Revisar ahora</button>
       <button class="btn ghost" data-bja="coReset" title="Vuelve a leer ahora todos los correos del período (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
-      ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : ((c._reiniciar && (!E || c._reiniciar !== E.reinicio)) || (c._pedido && (!E || c._pedido !== E.pedido))) ? `<span class="co-run co-wait">⏳ Solicitada: parte en unos minutos</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}</div>
+      ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : ((c._reiniciar && (!E || c._reiniciar !== E.reinicio)) || (c._pedido && (!E || c._pedido !== E.pedido))) ? `<span class="co-run co-wait">⏳ Pedida: espera la corrida automática</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}</div>
   </details>`;
 }
 /* tarjeta resumida (ING 2026-12-14): empresa · números · palabra clave del trabajo */
@@ -2311,7 +2333,11 @@ function bindBandeja(pane) {
         c.remitentes = coLista($('#coRem', pane).value); c.excluir = coLista($('#coExc', pane).value);
         if (a === 'coReset') { if (!confirm('¿Volver a leer ahora todos los correos de los últimos ' + c.dias + ' días?')) return; c._reiniciar = new Date().toISOString(); }
         if (a === 'coAhora') c._pedido = new Date().toISOString();
-        S.coAbierto = true; await putConfig('correo', c); return toast(a === 'coSave' ? 'Configuración de correo guardada: se aplica en la próxima revisión' : 'Revisión solicitada: parte en unos minutos');
+        const tk = ($('#coGh', pane) || {}).value; if (tk && tk.trim()) { S.coTokErr = ''; await putConfig('correo_gh', {token: tk.trim(), guardado: new Date().toISOString()}); }
+        S.coAbierto = true; await putConfig('correo', c);
+        if (a === 'coSave') return toast('Configuración de correo guardada');
+        if (await coDisparar()) { S.imp.correo_estado = {...(S.imp.correo_estado || {}), enCurso: new Date().toISOString()}; render(); return toast('Revisando el correo ahora…'); }
+        render(); return toast((S.imp.correo_gh || {}).token ? 'No se pudo lanzar al instante: queda pedida para la corrida automática' : 'Revisión pedida: la atiende la corrida automática de GitHub');
       }
       if (a === 'vercot') { const p = S.proyectos.find(x => x.id === b.dataset.pid); if (!p) return; return bjVerCot(p); }
       if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(f); }
