@@ -2244,8 +2244,9 @@ function coPanel() {
 }
 /* tarjeta resumida (ING 2026-12-14): empresa · números · palabra clave del trabajo */
 function bjAgrupa(list) {   // correos pendientes «actualizar» con la misma OC → una tarjeta
-  const por = {}; list.forEach(it => { const k = !it.hecho && it.tipo === 'actualizar' && bjDig(it.oc); if (k) (por[k] = por[k] || []).push(it); });
-  const hecho = new Set(); return list.flatMap(it => { const k = !it.hecho && it.tipo === 'actualizar' && bjDig(it.oc); if (!k || por[k].length < 2) return [it]; if (hecho.has(k)) return []; hecho.add(k); return [por[k]]; });
+  const clave = it => !it.hecho && it.tipo === 'actualizar' && (it.hes || it.we) && bjDig(it.oc);   // solo correos con HES o WE (posiciones); una OC sola no se agrupa
+  const por = {}; list.forEach(it => { const k = clave(it); if (k) (por[k] = por[k] || []).push(it); });
+  const hecho = new Set(); return list.flatMap(it => { const k = clave(it); if (!k || por[k].length < 2) return [it]; if (hecho.has(k)) return []; hecho.add(k); return [por[k]]; });
 }
 function bjEmpresa(it, p) {
   if (it.cliente) return it.cliente;
@@ -2409,13 +2410,13 @@ function bindBandeja(pane) {
       if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(f); }
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; const fuera = bjItems().filter(x => x.hecho); await bjSave(bjItems().filter(x => !x.hecho)); for (const x of fuera) for (const f of (x.pdfs || [])) { try { await del('correo_pdf', f.id); } catch (e) {} } return toast('Procesados borrados'); }
       if (!it) return;
-      if (a === 'descartarG') { const ids = new Set(bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && bjDig(x.oc) === b.dataset.grupo).map(x => x.id)); await bjSave(bjItems().map(x => ids.has(x.id) ? {...x, hecho: 'Descartado ' + fdate(today())} : x)); return toast('Descartados'); }
+      if (a === 'descartarG') { const ids = new Set(bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && (x.hes || x.we) && bjDig(x.oc) === b.dataset.grupo).map(x => x.id)); await bjSave(bjItems().map(x => ids.has(x.id) ? {...x, hecho: 'Descartado ' + fdate(today())} : x)); return toast('Descartados'); }
       if (a === 'descartar') { await bjMark(it.id, 'Descartado ' + fdate(today())); return toast('Descartado'); }
       if (a === 'listo') { await bjMark(it.id, 'Leído ' + fdate(today())); return; }
       if (a === 'reabrir') { const items = bjItems().map(x => x.id === it.id ? (({hecho, ...r}) => r)(x) : x); await bjSave(items); return; }
       if (a === 'aplicar') {
         const pid = it._pid || (bjProyectos(it)[0] || {}).p?.id; const p = S.proyectos.find(x => x.id === pid); if (!p) return toast('Elija el proyecto');
-        const grupo = b.dataset.grupo ? bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && bjDig(x.oc) === b.dataset.grupo) : [it];
+        const grupo = b.dataset.grupo ? bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && (x.hes || x.we) && bjDig(x.oc) === b.dataset.grupo) : [it];
         const plan = bjPlan(grupo, p); if (!plan.n) return toast(plan.lleno ? 'El proyecto ya tiene ' + POS_MAX + ' posiciones' : 'No hay cambios');
         const {id, ...old} = p; const upd = {...old};
         if (plan.multi) { Object.assign(upd, {multiPos: true}, posSync(plan.ps)); if (plan.oc) upd.oc = plan.oc; }
