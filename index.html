@@ -2141,13 +2141,15 @@ async function cotOcultar(id, ocultar) { const o = cotOcultas(); ocultar ? o.add
   S.imp.cotOcultas = d; render(); try { await putConfig('cotOcultas', d); toast(ocultar ? 'Cotización ocultada (el PDF sigue en Archivo ING; filtro Origen → Ocultas)' : 'Cotización visible de nuevo'); } catch (e) { toast('No se pudo guardar (' + (e.message || e.code) + ')'); } }
 function cotFilas() {
   const iva = c => (parseFloat(c.iva) || P().iva * 100) / 100;
+  // boleta (ING 2026-12-15): bruto y líquido = bruto − retención del año de la cotización (misma tasa que calcBoleta)
+  const liq = (b, f) => b * (1 - rateFor(+(String(f || '') || today()).slice(0, 4) || new Date().getFullYear()));
   const A = S.cotizaciones.map(c => { const n = cotNeto(c); return {src: 'cot', id: c.id, numero: c.numero || '', rev: c.rev || '', fecha: cotIso(c.fecha), mandante: c.mandante || '', proyecto: c.proyecto || '',
-    tipo: COT_TIPO[c.tipo] || '', estado: c.estado || 'Borrador', neto: n, total: cotTotal(c), doc: c.documento, guardado: c.guardado || ''}; });
+    tipo: COT_TIPO[c.tipo] || '', estado: c.estado || 'Borrador', neto: n, total: c.documento === 'B' ? liq(n, cotIso(c.fecha)) : cotTotal(c), doc: c.documento, guardado: c.guardado || ''}; });
   const ocu = cotOcultas(), B = cotSoloArchivo().map(r => { const ext = !!r.externo, v = (r.neto != null && r.neto !== '' && isFinite(+r.neto) && +r.neto > 0) ? +r.neto : null;
     return {src: 'arch', id: r.id, numero: r.numero || r.codigo || '', rev: r.rev || '', fecha: cotIso(r.fecha) || String(r.guardado || '').slice(0, 10), mandante: r.mandante || '', proyecto: r.proyecto || r.titulo || '',
       tipo: ext ? 'Externa' : (COT_TIPO[r.tipo] || ''), estado: r.estado || 'Emitida', ext, archivo: r.archivo || '', oculta: ocu.has(r.id),
       // externa: el valor leído del PDF puede ser neto o total → se muestra solo como «valor leído del PDF»
-      neto: ext ? null : v, total: v == null ? null : ext ? v : (r.documento === 'B' ? v : v * (1 + iva({}))), doc: ext ? '' : r.documento, guardado: r.guardado || ''}; });
+      neto: ext ? null : v, total: v == null ? null : ext ? v : (r.documento === 'B' ? liq(v, cotIso(r.fecha)) : v * (1 + iva({}))), doc: ext ? '' : r.documento, guardado: r.guardado || ''}; });
   return [...A, ...B];
 }
 const COT_ORD = {fecha: ['Fecha', r => r.fecha || ''], numero: ['N°', r => r.numero], mandante: ['Cliente', r => mandCorto(r.mandante).toUpperCase()], proyecto: ['Proyecto', r => r.proyecto.toUpperCase()],
@@ -2177,11 +2179,11 @@ function vCotizaciones() {
     ${sel('cotOri', 'Origen', S.cotOri, [['', 'Todas'], ['cot', 'Solo Cotizador'], ['arch', 'Solo Archivo ING'], ['oculta', 'Ocultas' + (nOcu ? ' (' + nOcu + ')' : '')]])}
     <button class="btn ghost" id="cotArchRe" title="Volver a leer Archivo ING">↻</button>
     <a class="btn" style="text-decoration:none" href="${COT_URL}" target="_blank" rel="noopener">Abrir Cotizador</a></div>
-  ${rows.length ? `<div class="tbl"><table><thead><tr>${th('numero', 'N° / Rev.')}${th('fecha', 'Fecha')}${th('mandante', 'Empresa mandante')}${th('proyecto', 'Proyecto')}${th('', 'Tipo')}${th('estado', 'Estado')}${th('', 'Origen')}${th('', 'Neto (UF)', 'n')}${th('total', 'Total (UF)', 'n')}<th></th></tr></thead><tbody>
+  ${rows.length ? `<div class="tbl"><table><thead><tr>${th('numero', 'N° / Rev.')}${th('fecha', 'Fecha')}${th('mandante', 'Empresa mandante')}${th('proyecto', 'Proyecto')}${th('', 'Tipo')}${th('estado', 'Estado')}${th('', 'Origen')}${th('', 'Neto / Bruto (UF)', 'n')}${th('total', 'Total / Líquido (UF)', 'n')}<th></th></tr></thead><tbody>
   ${rows.map(r => `<tr${r.src === 'arch' ? ' style="background:var(--soft,#f8fafc)"' : ''}><td class="code keep">${esc(r.numero || '—')}${r.rev ? `<span class="fing">Rev. ${esc(r.rev)}</span>` : ''}</td><td class="nw">${r.fecha ? fdate(r.fecha) : '—'}</td><td class="mand" title="${esc(r.mandante)}">${esc(mandCorto(r.mandante)) || '—'}</td><td class="pname">${esc(r.proyecto)}</td>
     <td>${esc(r.tipo || '—')}</td><td><span class="pill ${COT_EST[r.estado] || ''}">${esc(r.estado)}</span></td>
     <td>${r.src === 'arch' ? `<span class="pill" style="background:#e5e7eb;color:#374151">${r.oculta ? 'OCULTA' : 'SOLO ARCHIVO ING'}</span><span class="fing">PDF sin datos en el Cotizador</span>` : `<span class="pill" style="background:var(--ing-soft);color:var(--ing)">COTIZADOR</span>`}</td>
-    <td class="n">${ufCel(r.neto)}</td><td class="n">${ufCel(r.total)}${r.total == null ? '' : `<span class="fing">${r.src === 'arch' && r.ext ? 'valor leído del PDF' : r.doc === 'B' ? 'boleta, bruto' : 'factura, c/IVA'}</span>`}</td>
+    <td class="n">${ufCel(r.neto)}${r.neto == null ? '' : `<span class="fing">${r.doc === 'B' ? 'bruto' : 'neto'}</span>`}</td><td class="n">${ufCel(r.total)}${r.total == null ? '' : `<span class="fing">${r.src === 'arch' && r.ext ? 'valor leído del PDF' : r.doc === 'B' ? 'líquido (− retención)' : 'factura, c/IVA'}</span>`}</td>
     <td class="nw">${r.src === 'arch' ? `<button class="btn ghost" data-cotpdf="${esc(r.id)}">Ver PDF</button> <button class="btn" data-coturl="${esc(COT_URL + '#archivo=' + encodeURIComponent(r.id))}" title="Crea la cotización en el Cotizador con los datos del PDF; desde ahí queda en esta lista como cualquier otra">Pasar al Cotizador</button> ${r.oculta ? `<button class="btn ghost" data-cotocu="${esc(r.id)}" data-v="0" title="Volver a mostrarla en la lista">Mostrar</button>` : `<button class="btn ghost" data-cotocu="${esc(r.id)}" data-v="1" title="La saca de esta lista; el PDF sigue en Archivo ING (se recupera con Origen → Ocultas)">Ocultar</button>`}`
       : `<button class="btn ghost" data-coturl="${esc(COT_URL + '#abrir=' + encodeURIComponent(r.id))}">Abrir</button>`}</td></tr>`).join('')}
   </tbody></table></div>` : `<div class="empty">${all.length ? 'Sin resultados para la búsqueda o los filtros.' : 'Aún no hay cotizaciones. Se guardan desde el Cotizador con «Guardar en POWER».'}</div>`}`;
