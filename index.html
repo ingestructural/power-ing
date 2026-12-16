@@ -1670,6 +1670,36 @@ const docsPagMsg = n => n ? ` · ${n} documento${n===1?'':'s'} marcado${n===1?''
 // Una sola vez (Germán, 02-12-2026): «Suspendido / Terminado» pasa a «Cancelado», motivo «Detenido por el mandante»
 // y fecha de hoy si no tenía. Solo cambia estado, fecha y motivo de cancelación; el resto del proyecto queda igual.
 let migST = false;
+/* Datos SII leídos de las OC que envió ING (2026-12-16). Solo llena casillas vacías; nunca sobrescribe lo que ING ya escribió.
+   Busca el cliente por RUT y, si no tiene RUT, por nombre. Camanchaca son sociedades distintas (RUT propio): cada una es un
+   cliente con su propia sigla, para que el código del proyecto diga a cuál pertenece (ING: «muy importante»).
+   Arauco e Inchalam reciben boleta de honorarios (ING): retiene el cliente. CMPC y Camanchaca reciben factura. */
+const CLI_SII_OC = [
+  {rut: '96.510.970-6', nombres: ['ARAUCO S.A', 'ARAUCO S.A.', 'ARAUCO', 'MADERAS ARAUCO S.A.', 'MADERAS ARAUCO S.A'], retencion: 'R'},
+  {rut: '95.304.000-K', nombres: ['CMPC', 'CMPC MADERAS', 'CMPC MADERAS SPA'], giro: 'ASERRADERO Y ACEPILLADURA DE MADERAS', domicilio: 'AGUSTINAS 1343 PISO 4', region: 'REGION METROPOLITANA DE SANTIAGO', comuna: 'SANTIAGO', formaPago: 'Crédito', correoEnvio: 'cmpcmaderas_dte@paperless.cl'},
+  {rut: '91.868.000-4', nombres: ['INCHALAM', 'INCHALAM S.A.', 'INCHALAM S.A', 'INDUSTRIAS CHILENAS DE ALAMBRE INCHALAM S.A.'], giro: 'FABRICACION DE CABLES, ALAMBRES Y PRODUCTOS DE ALAMBRE', domicilio: 'AVDA. GRAN BRETAÑA 2675', region: 'REGION DEL BIO BIO', comuna: 'TALCAHUANO', retencion: 'R', correoEnvio: 'dte_inchalam@goplicity.com'},
+  {rut: '93.711.000-6', nombres: ['CAMANCHACA S.A.', 'CAMANCHACA S.A', 'CAMANCHACA', 'CAMACHACA'], nuevo: 'CAMANCHACA S.A.', sigla: 'CAM', domicilio: 'AV. GRAL. CARLOS PRATS 80', region: 'REGION DEL BIO BIO', comuna: 'CORONEL', formaPago: 'Crédito'},
+  {rut: '76.065.596-1', nombres: ['SALMONES CAMANCHACA S.A.', 'SALMONES CAMANCHACA'], nuevo: 'SALMONES CAMANCHACA S.A.', sigla: 'SCA', domicilio: 'MANUEL MONTT 1941', region: 'REGION DEL BIO BIO', comuna: 'TOME', formaPago: 'Crédito'},
+  {rut: '96.633.150-K', nombres: ['CAMANCHACA CULTIVOS SUR S.A.', 'CAMANCHACA CULTIVOS SUR'], nuevo: 'CAMANCHACA CULTIVOS SUR S.A.', sigla: 'CCS', domicilio: 'CAMINO RAUCO S/N', region: 'REGION DE LOS LAGOS', comuna: 'CHONCHI', formaPago: 'Crédito'}];
+let migCS = false;
+function migrarClientesSII() {
+  if (migCS || VISOR() || LOCAL) return; migCS = true;
+  const rd = v => String(v || '').toUpperCase().replace(/[^0-9K]/g, ''), nn = v => String(v || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  (async () => { let n = 0;
+    for (const x of CLI_SII_OC) {
+      let c = S.clientes.find(k => rd(k.rut) === rd(x.rut)) || S.clientes.find(k => !rd(k.rut) && x.nombres.includes(nn(k.nombre)));
+      const datos = {rut: x.rut, giro: x.giro, domicilio: x.domicilio, region: x.region, comuna: x.comuna, retencion: x.retencion, formaPago: x.formaPago, correoEnvio: x.correoEnvio};
+      try {
+        if (!c) { if (!x.nuevo) continue; const d = {nombre: x.nuevo, siglaManual: x.sigla}; Object.entries(datos).forEach(([k, v]) => { if (v) d[k] = v; }); await put('clientes', uid(), d); n++; continue; }
+        const {id, ...old} = c, upd = {...old}; let ch = false;
+        Object.entries(datos).forEach(([k, v]) => { if (v && !old[k]) { upd[k] = v; ch = true; } });
+        if (x.sigla && !old.siglaManual) { upd.siglaManual = x.sigla; ch = true; }
+        // CAMACHACA (mal escrito) sin proyectos → pasa a llamarse como la sociedad
+        if (x.nuevo && nn(old.nombre) !== x.nuevo && !S.proyectos.some(p => p.mandante === old.nombre)) { upd.nombre = x.nuevo; ch = true; }
+        if (ch) { await put('clientes', id, upd); n++; }
+      } catch (e) {} }
+    if (n) toast(`Datos SII de ${n} cliente${n === 1 ? '' : 's'} completados desde las órdenes de compra.`); })();
+}
 function migrarSuspendidos() {
   if (migST || VISOR()) return; migST = true;
   const ps = S.proyectos.filter(p => p.estado === EST_ST); if (!ps.length) return;
@@ -1704,7 +1734,7 @@ function render() {
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
-  migrarSuspendidos();
+  migrarSuspendidos(); migrarClientesSII();
   try { coAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
@@ -2618,6 +2648,7 @@ const SII_URL = {B: 'https://loa.sii.cl/cgi_IMT/TMBECN_ValidaTimbrajeContrib.cgi
 const SII_LIN = 100;   // caracteres por línea de prestación en el formulario de la BHE
 function cliSiiFalta(c, doc) {   // doc: 'B', 'F' o vacío (ambos)
   const f = []; if (!c) return ['Cliente no registrado en Clientes'];
+  if (!doc) doc = c.retencion && !c.formaPago ? 'B' : c.formaPago && !c.retencion ? 'F' : '';   // cliente que solo recibe boleta o solo factura
   if (!c.rut || !rutOk(c.rut)) f.push('RUT del cliente');
   if (!c.domicilio) f.push('Domicilio del cliente'); if (!c.region) f.push('Región del cliente'); if (!c.comuna) f.push('Comuna del cliente');
   if (doc !== 'B') { if (!c.giro) f.push('Giro del cliente' + (doc ? '' : ' (factura)')); if (!c.formaPago) f.push('Forma de pago' + (doc ? '' : ' (factura)')); }
