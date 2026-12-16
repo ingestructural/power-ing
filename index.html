@@ -11,6 +11,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <style>[hidden]:not([hidden=until-found i]){display:none!important}</style>
 </head><body>
+<!-- norma de emisión PDF ING: fuente única en mesa-ing/norma/ing-norma.js; lo que sigue es el respaldo -->
+<script src="/mesa-ing/norma/ing-norma.js"></script>
+<script>window.ING_NORMA=window.ING_NORMA||{empresa:'ING ESTRUCTURAL — Proyectos Civiles e Industriales',direccion:'Angol 47, of. 404, Concepción · +56 9 9884 7164',personal:'J. GERMÁN AGUILERA HAFNER — Ingeniero Civil',firma:['J. GERMÁN AGUILERA HAFNER','Ingeniero Civil','ING Estructural'],autor:'ING Estructural',papel:'letter'};</script>
 <script>window.PW_CFG = {"url": "https://tayuwtdfeworgvnzmwkz.supabase.co", "key": "sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h"};</script>
 <style>#pwLogin{position:fixed;inset:0;z-index:100000;background:var(--bg,#eef4fa);display:flex;align-items:center;justify-content:center;padding:20px;padding-top:calc(20px + env(safe-area-inset-top,0px))}
 #pwLogin[hidden]{display:none}
@@ -2854,7 +2857,7 @@ function resumenProyectos() {
   const cerrar = () => { host.remove(); document.body.classList.remove('print-doc'); };
   host.querySelector('#rpClose').onclick = cerrar;
   host.querySelector('.docout-bg').onclick = e => { if (e.target.classList.contains('docout-bg')) cerrar(); };
-  host.querySelector('#rpPrint').onclick = () => { document.body.classList.add('print-doc'); const off = () => { document.body.classList.remove('print-doc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); };
+  host.querySelector('#rpPrint').onclick = () => { if (ING_NORMA.hoja) ING_NORMA.hoja('normaPag', '', 'size:letter;margin:12mm 14mm 18mm 14mm;'); document.body.classList.add('print-doc'); const off = () => { document.body.classList.remove('print-doc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); };
 }
 function docCardHtml(D) {
   const c = D.isF ? '#1d4f91' : '#2f6b2f', bg = D.isF ? '#eef4fb' : '#eef7ee';
@@ -2868,7 +2871,7 @@ function docCardHtml(D) {
   const p = D.p, refs = p ? [['OC', p.oc], ['HES', p.hes], ['HAS', p.has], ['WE', p.we]].filter(x => x[1]).map(x => `${x[0]} <b>${esc(x[1])}</b>`).join(' · ') : '';
   return `<div class="doccard" style="font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;border:2px solid ${c};border-radius:8px;overflow:hidden;max-width:640px;margin:0 auto;background:#fff">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #ddd">${lg}
-      <div style="text-align:right"><div style="font-size:12px;color:#555">${D.isF ? 'ING Estructural — Proyectos Civiles e Industriales' : 'Germán Aguilera — Ingeniero Civil'}</div>
+      <div style="text-align:right"><div style="font-size:12px;color:#555">${D.isF ? 'ING Estructural — Proyectos Civiles e Industriales' : esc(ING_NORMA.personal)}</div>
       <div style="font-size:20px;font-weight:700;color:${c}">${D.isF ? 'FACTURA' : 'BOLETA DE HONORARIOS'} N° ${esc(D.numero || '—')}</div>
       <div style="font-size:13px">Fecha de emisión: <b>${esc(fdate(D.fecha) || '—')}</b></div></div></div>
     <div style="padding:10px 16px"><table style="border-collapse:collapse;font-size:13px;width:100%">
@@ -2962,7 +2965,7 @@ async function docPDF(D) {
   const logo = document.querySelector('img.logo');
   if (logo && logo.complete) { try { doc.addImage(logo, 'JPEG', X0 + 3, y, 52, 16.8); } catch (e) {} }
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(90);
-  doc.text(pdfTxt(D.isF ? 'ING Estructural - Proyectos Civiles e Industriales' : 'Germán Aguilera - Ingeniero Civil'), X1 - 3, y + 3, {align: 'right'});
+  doc.text(pdfTxt(D.isF ? 'ING Estructural - Proyectos Civiles e Industriales' : ING_NORMA.personal), X1 - 3, y + 3, {align: 'right'});
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...C);
   doc.text(pdfTxt(`${D.isF ? 'FACTURA' : 'BOLETA DE HONORARIOS'} N° ${D.numero || '-'}`), X1 - 3, y + 10.5, {align: 'right'});
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(20);
@@ -3015,7 +3018,11 @@ async function docPDF(D) {
   doc.setDrawColor(...C); doc.setLineWidth(0.7); doc.roundedRect(X0, yTop, W, y - yTop, 2.5, 2.5, 'S');
   doc.setFontSize(7.5); doc.setTextColor(140);
   doc.text(pdfTxt('Resumen del documento generado en POWER. El documento tributario oficial es el emitido en el SII.'), X0, y + 6);
-  doc.setProperties({title: docNombrePDF(D).replace(/\.pdf$/, ''), author: D.isF ? 'ING Estructural' : 'Germán Aguilera'});
+  // pie de la norma PDF ING (en boletas, el nombre personal en vez de la empresa)
+  doc.setDrawColor(31, 56, 100); doc.setLineWidth(0.4); doc.line(X0, 279.4 - 13, X1, 279.4 - 13);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(31, 56, 100); doc.text(pdfTxt(D.isF ? ING_NORMA.empresa : ING_NORMA.personal), X0, 279.4 - 9);
+  doc.setFont('helvetica', 'normal'); doc.setTextColor(89); doc.text(pdfTxt(ING_NORMA.direccion), X0, 279.4 - 5.6); doc.text('Página 1 de 1', X1, 279.4 - 9, {align: 'right'});
+  doc.setProperties({title: docNombrePDF(D).replace(/\.pdf$/, ''), author: D.isF ? 'ING Estructural' : 'J. Germán Aguilera Hafner'});
   return doc.output();
 }
 async function descargarBlob(blob, name) {
@@ -3051,7 +3058,7 @@ function docSalida(kind) {
   gEd.addEventListener('input', () => { D.glosa = gEd.textContent.replace(/\s+/g, ' ').trim(); blobP = null; const f = document.getElementById('e-glosa'); if (f) f.value = D.glosa; });
   host.querySelector('#dClose').onclick = cerrar;
   host.querySelector('.docout-bg').onclick = e => { if (e.target.classList.contains('docout-bg')) cerrar(); };
-  host.querySelector('#dPrint').onclick = () => { document.body.classList.add('print-doc'); const off = () => { document.body.classList.remove('print-doc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); };
+  host.querySelector('#dPrint').onclick = () => { if (ING_NORMA.hoja) ING_NORMA.hoja('normaPag', '', 'size:letter;margin:12mm 14mm 18mm 14mm;', D.isF ? ING_NORMA.empresa : ING_NORMA.personal); document.body.classList.add('print-doc'); const off = () => { document.body.classList.remove('print-doc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); };
   host.querySelector('#dPdf').onclick = conPDF(async b => { if (await descargarBlob(b, nom)) msg('PDF descargado: ' + nom); });
   const abrir = href => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); };
   host.querySelector('#dMail').onclick = conPDF(async b => { if (!(await descargarBlob(b, nom))) return; abrir('mailto:?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(nota)); msg('PDF descargado (' + nom + '). Adjúntelo al correo que se abrió.'); });
@@ -3283,8 +3290,8 @@ function epFirmaImg() { const F = S.firmaCot; if (!F || !F.png) return Promise.r
 function epPie(doc, E, X0, X1, BL, GR) {   // pie en todas las páginas
   const nP = doc.pages.length;
   for (let i = 0; i < nP; i++) { doc.setPage(i); doc.setDrawColor(...BL); doc.setLineWidth(0.4); doc.line(X0, 279.4 - 13, X1, 279.4 - 13);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...BL); doc.text(pdfTxt('ING ESTRUCTURAL — Proyectos Civiles e Industriales'), X0, 279.4 - 9);
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...GR); doc.text(`Página ${i + 1} de ${nP}`, X1, 279.4 - 9, {align: 'right'}); }
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...BL); doc.text(pdfTxt(ING_NORMA.empresa), X0, 279.4 - 9);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...GR); doc.text(pdfTxt(ING_NORMA.direccion), X0, 279.4 - 5.6); doc.text(`Página ${i + 1} de ${nP}`, X1, 279.4 - 9, {align: 'right'}); }
   doc.setProperties({title: epNombrePDF(E).replace(/\.pdf$/, ''), author: 'ING Estructural'});
   return doc.output();
 }
