@@ -684,6 +684,7 @@ th.cen,td.cen{text-align:center!important}
 .epb-corr{border-color:#C55A11;border-style:solid} .epb-corr>.rt{color:#C55A11}
 #docOut .docout-bg:has(.docout-box.ep){padding:8px} #docOut .docout-box.ep{max-width:none;width:min(1400px,100%);padding:10px 12px}
 #docOut .docout-box.ep #epView{height:calc(100vh - 150px);min-height:480px}
+.sii-box{margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,#15803d 5%,var(--panel))}.sii-box ul{margin:4px 0 0 18px;padding:0}.sii-box table{font-size:.78rem;margin-top:6px}.cli-sii td{background:color-mix(in srgb,#1d4ed8 4%,var(--panel))}.cli-sii .csg{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 10px;align-items:end}.cli-sii label{display:flex;flex-direction:column;font-size:.75rem;color:var(--muted)}.cli-ok{color:var(--ok)}.cli-no{color:#b45309}
 .tercsum{font-size:.8rem} .tercsum .prop{color:var(--ok)} .warnt{color:#b45309;font-size:.74rem}
 td.prop{color:var(--ok);font-weight:700}
 .cobrar.pag{color:#c2410c;background:#ffedd5;border-color:#ea580c;margin-right:3px}
@@ -2581,6 +2582,75 @@ function bindBandeja(pane) {
   });
 }
 
+/* ------------------------------------------------------------------ Emisión en el SII (ING 2026-12-16)
+   Datos fijos del cliente (ficha) + último EP emitido → borrador «Por emitir» en el proyecto. El botón queda bloqueado
+   si falta un dato. El llenado en sii.cl lo hace la extensión de ING; la clave y el botón «Emitir» los pone ING. */
+const SII_REGIONES = ['REGION DE ARICA Y PARINACOTA','REGION DE TARAPACA','REGION DE ANTOFAGASTA','REGION DE ATACAMA','REGION DE COQUIMBO','REGION DE VALPARAISO','REGION METROPOLITANA DE SANTIAGO',"REGION DEL LIBERTADOR BERNARDO O'HIGGINS",'REGION DEL MAULE','REGION DE NUBLE','REGION DEL BIO BIO','REGION DE LA ARAUCANIA','REGION DE LOS RIOS','REGION DE LOS LAGOS','REGION DE AYSEN DEL GENERAL CARLOS IBAÑEZ DEL CAMPO','REGION DE MAGALLANES Y LA ANTARTICA CHILENA'];
+const SII_URL = {B: 'https://loa.sii.cl/cgi_IMT/TMBECN_ValidaTimbrajeContrib.cgi?modo=1', F: 'https://www.sii.cl/factura_electronica/factura_sii.htm'};
+const SII_LIN = 100;   // caracteres por línea de prestación en el formulario de la BHE
+function cliSiiFalta(c, doc) {   // doc: 'B', 'F' o vacío (ambos)
+  const f = []; if (!c) return ['Cliente no registrado en Clientes'];
+  if (!c.rut || !rutOk(c.rut)) f.push('RUT del cliente');
+  if (!c.domicilio) f.push('Domicilio del cliente'); if (!c.region) f.push('Región del cliente'); if (!c.comuna) f.push('Comuna del cliente');
+  if (doc !== 'B') { if (!c.giro) f.push('Giro del cliente' + (doc ? '' : ' (factura)')); if (!c.formaPago) f.push('Forma de pago' + (doc ? '' : ' (factura)')); }
+  if (doc !== 'F' && !c.retencion) f.push('Quién retiene' + (doc ? '' : ' (boleta)'));
+  return f; }
+function cliSiiFila(c) {
+  const o = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`, fa = cliSiiFalta(c);
+  return `<tr class="cli-sii" data-csf="${c.id}" hidden><td colspan="6"><div class="csg">
+    <label>Giro (factura)<input data-k="giro" value="${esc(c.giro || '')}"></label>
+    <label>Domicilio<input data-k="domicilio" value="${esc(c.domicilio || '')}" maxlength="100"></label>
+    <label>Región<select data-k="region"><option value="">—</option>${SII_REGIONES.map(x => o(x, x, c.region)).join('')}</select></label>
+    <label>Comuna (como en el SII)<input data-k="comuna" value="${esc(c.comuna || '')}"></label>
+    <label>Quién retiene (boleta)<select data-k="retencion"><option value="">—</option>${o('R', 'El cliente retiene', c.retencion)}${o('E', 'ING paga el PPM (F29)', c.retencion)}</select></label>
+    <label>Forma de pago (factura)<select data-k="formaPago"><option value="">—</option>${o('Contado', 'Contado', c.formaPago)}${o('Crédito', 'Crédito', c.formaPago)}</select></label>
+    <label>Correo para enviar el documento<input data-k="correoEnvio" data-noupper value="${esc(c.correoEnvio || '')}"></label>
+    <div><button class="btn" data-csg="${c.id}">Guardar datos SII</button></div></div>
+    ${fa.length ? `<div class="warnt">Falta: ${esc(fa.join(' · '))}</div>` : ''}</td></tr>`; }
+const f6 = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '-' + d.slice(5, 7) + '-' + d.slice(2, 4) : '';
+function siiBorrador(p) {   // {falta: [...], b: borrador}
+  const isF = p.documento === 'F', doc = isF ? 'F' : 'B', c = S.clientes.find(x => x.nombre === p.mandante) || null;
+  const eps = p.eps || [], ep = eps[eps.length - 1], ufd = P().ufRef, falta = [];
+  const mUF = ep ? +(isF ? (ep.netoUF != null ? ep.netoUF : ep.aPagarUF / (1 + P().iva)) : (ep.brutoUF != null ? ep.brutoUF : ep.aPagarUF)) || 0 : 0;
+  if (!ep) falta.push('Emitir primero el estado de pago');
+  else if (!(mUF > 0)) falta.push('El EP N° ' + ep.num + ' no tiene monto a cobrar (avance del período en 0 %)');
+  cliSiiFalta(c, doc).forEach(x => falta.push(x + ' (pestaña Clientes)'));
+  if (!p.oc) falta.push('N° de orden de compra'); if (!p.ocFecha) falta.push('Fecha de la orden de compra');
+  if (!(ufd > 0)) falta.push('Valor de la UF del día');
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], oc = `OC ${p.oc || ''} ${f6(p.ocFecha)}`.trim();
+  let lin;
+  if (PS.length) {   // una línea por posición: su HES, su WE, la misma OC y su propio monto
+    PS.forEach((x, i) => { const n = ' de la posición ' + (x.pos || i + 1); if (!x.hes) falta.push('HES' + n); if (!x.we) falta.push('WE' + n); if (!(x.montoUF > 0)) falta.push('Monto UF' + n); });
+    const sum = PS.reduce((a, x) => a + (+x.montoUF || 0), 0);
+    if (mUF > 0 && PS.every(x => x.montoUF > 0) && Math.abs(sum - mUF) > 0.005) falta.push(`La suma de las posiciones (${uf(sum)} UF) no coincide con el monto del EP (${uf(mUF)} UF)`);
+    lin = PS.map(x => ({t: [oc, x.hes && 'HES ' + x.hes + (x.hesFecha ? ' ' + f6(x.hesFecha) : ''), x.we && 'WE ' + x.we + (x.weFecha ? ' ' + f6(x.weFecha) : ''), x.desc].filter(Boolean).join(' '), uf: +x.montoUF || 0}));
+  } else {
+    const refs = [['HES', p.hes, p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', p.we, p.weFecha]].filter(x => x[1]).map(x => x[0] + ' ' + x[1] + (x[2] ? ' ' + f6(x[2]) : '')).join(' ');
+    lin = [{t: [p.codigo + (ep ? ' EP ' + ep.num : ''), oc, refs].filter(Boolean).join(' '), uf: mUF}];
+  }
+  lin.forEach((l, i) => { l.t = l.t.replace(/\s+/g, ' ').trim().toUpperCase(); l.clp = Math.round(l.uf * ufd);
+    if (l.t.length > SII_LIN) falta.push(`La línea ${i + 1} tiene ${l.t.length} caracteres (máximo ${SII_LIN} en el SII): acorte la descripción de la posición`); });
+  const total = lin.reduce((a, l) => a + l.clp, 0), rp = isF ? 0 : rateFor(+hoyCL().slice(0, 4));
+  return {falta, b: {tipo: doc, proyectoId: p.id, codigo: p.codigo, ep: ep ? ep.num : '', fecha: hoyCL(), uf: ufd, montoUF: mUF,
+    rut: c ? c.rut || '' : '', nombre: c ? c.nombre : p.mandante, giro: c ? c.giro || '' : '', domicilio: c ? c.domicilio || '' : '', region: c ? c.region || '' : '', comuna: c ? c.comuna || '' : '',
+    retencion: c ? c.retencion || '' : '', formaPago: c ? c.formaPago || '' : '', correo: c ? c.correoEnvio || '' : '', lineas: lin, total,
+    ...(isF ? {iva: Math.round(total * P().iva)} : {tasaRet: rp, retenido: Math.round(total * rp)})}}; }
+function siiBoxHtml(p) {
+  const {falta, b} = siiBorrador(p), lab = b.tipo === 'F' ? 'Emitir factura' : 'Emitir boleta', ya = p.siiBorrador && p.siiBorrador.ep === b.ep && b.ep;
+  return `<div class="sii-box"><button type="button" class="btn" id="bSII"${falta.length || VISOR() ? ' disabled' : ''}>🧾 ${lab}${b.ep ? ' · EP N° ' + esc(b.ep) : ''}</button>
+    ${ya ? ` <span class="muted small">Borrador ${esc(p.siiBorrador.estado || '')} del ${esc(fdate(p.siiBorrador.fecha))}</span>` : ''}
+    ${falta.length ? `<div class="warnt"><b>No se puede emitir: falta</b><ul>${falta.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>`
+      : `<table class="ept"><thead><tr><th>${b.tipo === 'F' ? 'Detalle' : 'Prestación'}</th><th class="n">UF</th><th class="n">$ (UF ${esc(clp2(b.uf))})</th></tr></thead><tbody>${b.lineas.map(l => `<tr><td>${esc(l.t)}</td><td class="n">${uf(l.uf)}</td><td class="n">${clp(l.clp)}</td></tr>`).join('')}</tbody></table>
+        <div class="muted small">${b.tipo === 'F' ? `Neto ${clp(b.total)} + IVA ${clp(b.iva)} = ${clp(b.total + b.iva)}` : `Bruto ${clp(b.total)} · retención ${(b.tasaRet * 100).toLocaleString('es-CL')} % ${clp(b.retenido)} · líquido ${clp(b.total - b.retenido)} · ${b.retencion === 'E' ? 'ING paga el PPM' : 'retiene el cliente'}`} · ${esc(b.nombre)} ${esc(b.rut)}</div>`}</div>`; }
+function wireSII(rec) {
+  const btn = $('#bSII'); if (!btn) return;
+  btn.onclick = async () => { const p = proyById(rec.id) || rec, {falta, b} = siiBorrador(p); if (falta.length || VISOR()) return;
+    const lab = b.tipo === 'F' ? 'factura' : 'boleta de honorarios';
+    if (!confirm(`Se guarda el borrador de la ${lab} del EP N° ${b.ep} por ${clp(b.total)} y se abre el sitio del SII.\nInicie sesión; el formulario se completa hasta la vista previa y usted decide si emite.`)) return;
+    const {id, ...old} = p;
+    try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, siiBorrador: {...b, estado: 'Por emitir', creado: new Date().toISOString()}}); }
+    catch (e) { return toast('No se pudo guardar el borrador (' + (e.code || e.message) + ')'); }
+    window.open(SII_URL[b.tipo], '_blank', 'noopener'); toast('Borrador guardado: inicie sesión en el SII'); }; }
 function vClientes() {
   const rows = S.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
   const cnt = {}; rows.forEach(c => { const s = sigla(c.nombre); cnt[s] = (cnt[s]||0) + 1; });
@@ -2588,7 +2658,7 @@ function vClientes() {
   <div class="tbl"><table><thead><tr><th>Empresa mandante</th><th>RUT</th><th>Sigla</th><th>Sigla manual</th><th class="n">Proyectos</th><th></th></tr></thead><tbody>
   ${rows.map(c => { const s = sigla(c.nombre); const n = S.proyectos.filter(p=>p.mandante===c.nombre).length;
     return `<tr><td>${esc(c.nombre)}</td><td><input data-rutc="${c.id}" data-noupper size="13" placeholder="—" value="${esc(c.rut||'')}"></td><td class="code" style="${cnt[s]>1?'color:var(--warn)':''}">${esc(s)}</td><td><input id="sm-${c.id}" data-sm="${c.id}" maxlength="3" size="4" value="${esc(c.siglaManual||'')}" style="text-transform:uppercase"></td><td class="n">${n}</td>
-    <td class="nw"><button class="btn ghost" data-act="renCli" data-id="${c.id}" title="Cambiar el nombre del cliente y de todos sus proyectos">Renombrar</button>${n ? '' : ` <button class="btn ghost" data-act="delCli" data-id="${c.id}">Eliminar</button>`}</td></tr>`; }).join('')}</tbody></table></div>
+    <td class="nw"><button class="btn ghost" data-cs="${c.id}" title="Datos que pide el SII para la boleta o factura">Datos SII <span class="${cliSiiFalta(c).length ? 'cli-no' : 'cli-ok'}">${cliSiiFalta(c).length ? '⚠' : '✓'}</span></button> <button class="btn ghost" data-act="renCli" data-id="${c.id}" title="Cambiar el nombre del cliente y de todos sus proyectos">Renombrar</button>${n ? '' : ` <button class="btn ghost" data-act="delCli" data-id="${c.id}">Eliminar</button>`}</td></tr>${cliSiiFila(c)}`; }).join('')}</tbody></table></div>
   <p class="note">La sigla se usa al crear el código de un proyecto nuevo; cambiarla no modifica los códigos ya asignados. En naranjo: siglas repetidas (el correlativo general igual hace único el código).</p>`;
 }
 function vParametros() {
@@ -2675,6 +2745,11 @@ function bindPane() {
     const c = S.clientes.find(x => x.id === inp.dataset.rutc); if (!c) return; const v = rutFmt(inp.value.trim());
     const {id, ...rest} = c; try { await put('clientes', id, {...rest, rut: v}); toast('RUT guardado'); } catch (e) { toast('No se pudo guardar'); } }; });
   wireRut($('#newCliRut', pane));
+  pane.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { const f = pane.querySelector(`tr[data-csf="${b.dataset.cs}"]`); if (f) f.hidden = !f.hidden; });
+  pane.querySelectorAll('[data-csg]').forEach(b => b.onclick = async () => { const c = S.clientes.find(x => x.id === b.dataset.csg); if (!c) return;
+    const f = pane.querySelector(`tr[data-csf="${c.id}"]`), g = k => (f.querySelector(`[data-k="${k}"]`) || {}).value || '';
+    const d = {giro: g('giro').trim().toUpperCase(), domicilio: g('domicilio').trim().toUpperCase(), region: g('region'), comuna: g('comuna').trim().toUpperCase(), retencion: g('retencion'), formaPago: g('formaPago'), correoEnvio: g('correoEnvio').trim()};
+    const {id, ...rest} = c; try { await put('clientes', id, {...rest, ...d}); toast('Datos SII guardados'); } catch (e) { toast('No se pudo guardar'); } });
   pane.querySelectorAll('[data-sm]').forEach(inp => inp.onchange = async () => {
     const c = S.clientes.find(x => x.id === inp.dataset.sm); if (!c) return;
     const {id, ...rest} = c; try { await put('clientes', id, {...rest, siglaManual: inp.value.trim().toUpperCase()}); toast('Sigla guardada'); } catch (e) { toast('No se pudo guardar'); } });
@@ -3134,7 +3209,7 @@ function epFichaHtml(r, corr) {
     ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
     <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
-    <div>${cr ? `<button type="button" class="btn" id="bEP">📄 Reemitir estado de pago N° ${esc(last.num)}</button> <button type="button" class="btn ghost" id="epCanc">Cancelar corrección</button>` : '<button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button>'}</div></div>`;
+    <div>${cr ? `<button type="button" class="btn" id="bEP">📄 Reemitir estado de pago N° ${esc(last.num)}</button> <button type="button" class="btn ghost" id="epCanc">Cancelar corrección</button>` : '<button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button>'}</div>${cr ? '' : siiBoxHtml(cur)}</div>`;
 }
 function leerEP() { const o = {}; document.querySelectorAll('.ep-pct').forEach(i => { const v = numIn(i.value); if (v != null) o[i.dataset.k] = v; }); return o; }
 let EP_REFRESH = null;   // vuelve a dibujar el bloque EP de la ficha abierta (tras registrar, corregir o anular)
@@ -3153,6 +3228,7 @@ function wireEP(rec, corr) {
     if (Object.values(av).some(v => v < 0 || v > 100)) return toast('El avance debe estar entre 0 y 100 %');
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
     epSalida(E); };
+  wireSII(rec);
   const bc = $('#epCorr'); if (bc) bc.onclick = () => redibuja(true);
   const bx = $('#epCanc'); if (bx) bx.onclick = () => redibuja(false);
   const ba = $('#epAnul'); if (ba) ba.onclick = async () => { const p = cur(), eps = p.eps || [], last = eps[eps.length - 1]; if (!last || VISOR()) return;
