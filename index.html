@@ -2604,6 +2604,7 @@ function cliSiiFila(c) {
     <label>Comuna (como en el SII)<input data-k="comuna" value="${esc(c.comuna || '')}"></label>
     <label>Quién retiene (boleta)<select data-k="retencion"><option value="">—</option>${o('R', 'El cliente retiene', c.retencion)}${o('E', 'ING paga el PPM (F29)', c.retencion)}</select></label>
     <label>Forma de pago (factura)<select data-k="formaPago"><option value="">—</option>${o('Contado', 'Contado', c.formaPago)}${o('Crédito', 'Crédito', c.formaPago)}</select></label>
+    <label title="Obligatorias: no deja emitir sin OC y HES/WE/HAS. No exige: solo advierte.">Referencias (OC, HES/WE/HAS)<select data-k="exigeRef">${o('S', 'Obligatorias', c.exigeRef === 'N' ? 'N' : 'S')}${o('N', 'No exige (solo advertencia)', c.exigeRef === 'N' ? 'N' : 'S')}</select></label>
     <label>Correo para enviar el documento<input data-k="correoEnvio" data-noupper value="${esc(c.correoEnvio || '')}"></label>
     <div><button class="btn" data-csg="${c.id}">Guardar datos SII</button></div></div>
     ${fa.length ? `<div class="warnt">Falta: ${esc(fa.join(' · '))}</div>` : ''}</td></tr>`; }
@@ -2615,12 +2616,14 @@ function siiBorrador(p) {   // {falta: [...], b: borrador}
   if (!ep) falta.push('Emitir primero el estado de pago');
   else if (!(mUF > 0)) falta.push('El EP N° ' + ep.num + ' no tiene monto a cobrar (avance del período en 0 %)');
   cliSiiFalta(c, doc).forEach(x => falta.push(x + ' (pestaña Clientes)'));
-  if (!p.oc) falta.push('N° de orden de compra'); if (!p.ocFecha) falta.push('Fecha de la orden de compra');
+  const exige = !c || c.exigeRef !== 'N', aviso = [], ref = exige ? falta : aviso;   // cliente sin exigencia: solo advertencia
+  if (!p.oc) ref.push('N° de orden de compra'); else if (!p.ocFecha) ref.push('Fecha de la orden de compra');
+  if (!p.multiPos && !p.hes && !p.has && !p.we) ref.push('N° de recepción del cliente (HES, WE o HAS)');
   if (!(ufd > 0)) falta.push('Valor de la UF del día');
-  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], oc = `OC ${p.oc || ''} ${f6(p.ocFecha)}`.trim();
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], oc = p.oc ? `${p.ocTipo || 'OC'} ${p.oc} ${f6(p.ocFecha)}`.trim() : '';
   let lin;
   if (PS.length) {   // una línea por posición: su HES, su WE, la misma OC y su propio monto
-    PS.forEach((x, i) => { const n = ' de la posición ' + (x.pos || i + 1); if (!x.hes) falta.push('HES' + n); if (!x.we) falta.push('WE' + n); if (!(x.montoUF > 0)) falta.push('Monto UF' + n); });
+    PS.forEach((x, i) => { const n = ' de la posición ' + (x.pos || i + 1); if (!x.hes) ref.push('HES' + n); if (!x.we) ref.push('WE' + n); if (!(x.montoUF > 0)) falta.push('Monto UF' + n); });
     const sum = PS.reduce((a, x) => a + (+x.montoUF || 0), 0);
     if (mUF > 0 && PS.every(x => x.montoUF > 0) && Math.abs(sum - mUF) > 0.005) falta.push(`La suma de las posiciones (${uf(sum)} UF) no coincide con el monto del EP (${uf(mUF)} UF)`);
     lin = PS.map(x => ({t: [oc, x.hes && 'HES ' + x.hes + (x.hesFecha ? ' ' + f6(x.hesFecha) : ''), x.we && 'WE ' + x.we + (x.weFecha ? ' ' + f6(x.weFecha) : ''), x.desc].filter(Boolean).join(' '), uf: +x.montoUF || 0}));
@@ -2631,22 +2634,22 @@ function siiBorrador(p) {   // {falta: [...], b: borrador}
   lin.forEach((l, i) => { l.t = l.t.replace(/\s+/g, ' ').trim().toUpperCase(); l.clp = Math.round(l.uf * ufd);
     if (l.t.length > SII_LIN) falta.push(`La línea ${i + 1} tiene ${l.t.length} caracteres (máximo ${SII_LIN} en el SII): acorte la descripción de la posición`); });
   const total = lin.reduce((a, l) => a + l.clp, 0), rp = isF ? 0 : rateFor(+hoyCL().slice(0, 4));
-  return {falta, b: {tipo: doc, proyectoId: p.id, codigo: p.codigo, ep: ep ? ep.num : '', fecha: hoyCL(), uf: ufd, montoUF: mUF,
+  return {falta, aviso, b: {tipo: doc, proyectoId: p.id, codigo: p.codigo, ep: ep ? ep.num : '', fecha: hoyCL(), uf: ufd, montoUF: mUF,
     rut: c ? c.rut || '' : '', nombre: c ? c.nombre : p.mandante, giro: c ? c.giro || '' : '', domicilio: c ? c.domicilio || '' : '', region: c ? c.region || '' : '', comuna: c ? c.comuna || '' : '',
     retencion: c ? c.retencion || '' : '', formaPago: c ? c.formaPago || '' : '', correo: c ? c.correoEnvio || '' : '', lineas: lin, total,
     ...(isF ? {iva: Math.round(total * P().iva)} : {tasaRet: rp, retenido: Math.round(total * rp)})}}; }
 function siiBoxHtml(p) {
-  const {falta, b} = siiBorrador(p), lab = b.tipo === 'F' ? 'Emitir factura' : 'Emitir boleta', ya = p.siiBorrador && p.siiBorrador.ep === b.ep && b.ep;
+  const {falta, aviso, b} = siiBorrador(p), lab = b.tipo === 'F' ? 'Emitir factura' : 'Emitir boleta', ya = p.siiBorrador && p.siiBorrador.ep === b.ep && b.ep;
   return `<div class="sii-box"><button type="button" class="btn" id="bSII"${falta.length || VISOR() ? ' disabled' : ''}>🧾 ${lab}${b.ep ? ' · EP N° ' + esc(b.ep) : ''}</button>
     ${ya ? ` <span class="muted small">Borrador ${esc(p.siiBorrador.estado || '')} del ${esc(fdate(p.siiBorrador.fecha))}</span>` : ''}
     ${falta.length ? `<div class="warnt"><b>No se puede emitir: falta</b><ul>${falta.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>`
-      : `<table class="ept"><thead><tr><th>${b.tipo === 'F' ? 'Detalle' : 'Prestación'}</th><th class="n">UF</th><th class="n">$ (UF ${esc(clp2(b.uf))})</th></tr></thead><tbody>${b.lineas.map(l => `<tr><td>${esc(l.t)}</td><td class="n">${uf(l.uf)}</td><td class="n">${clp(l.clp)}</td></tr>`).join('')}</tbody></table>
+      : `${aviso.length ? `<div class="warnt" style="background:#fff8e1;border:1px solid #f0c36d;border-radius:6px;padding:6px 10px;margin:6px 0;color:#7a5600"><b>Atención: se emitirá sin</b><ul>${aviso.map(x => '<li>' + esc(x) + '</li>').join('')}</ul><span class="small">El cliente está marcado «No exige referencias» en Clientes.</span></div>` : ''}<table class="ept"><thead><tr><th>${b.tipo === 'F' ? 'Detalle' : 'Prestación'}</th><th class="n">UF</th><th class="n">$ (UF ${esc(clp2(b.uf))})</th></tr></thead><tbody>${b.lineas.map(l => `<tr><td>${esc(l.t)}</td><td class="n">${uf(l.uf)}</td><td class="n">${clp(l.clp)}</td></tr>`).join('')}</tbody></table>
         <div class="muted small">${b.tipo === 'F' ? `Neto ${clp(b.total)} + IVA ${clp(b.iva)} = ${clp(b.total + b.iva)}` : `Bruto ${clp(b.total)} · retención ${(b.tasaRet * 100).toLocaleString('es-CL')} % ${clp(b.retenido)} · líquido ${clp(b.total - b.retenido)} · ${b.retencion === 'E' ? 'ING paga el PPM' : 'retiene el cliente'}`} · ${esc(b.nombre)} ${esc(b.rut)}</div>`}</div>`; }
 function wireSII(rec) {
   const btn = $('#bSII'); if (!btn) return;
-  btn.onclick = async () => { const p = proyById(rec.id) || rec, {falta, b} = siiBorrador(p); if (falta.length || VISOR()) return;
+  btn.onclick = async () => { const p = proyById(rec.id) || rec, {falta, aviso, b} = siiBorrador(p); if (falta.length || VISOR()) return;
     const lab = b.tipo === 'F' ? 'factura' : 'boleta de honorarios';
-    if (!confirm(`Se guarda el borrador de la ${lab} del EP N° ${b.ep} por ${clp(b.total)} y se abre el sitio del SII.\nInicie sesión; el formulario se completa hasta la vista previa y usted decide si emite.`)) return;
+    if (!confirm((aviso.length ? `ATENCIÓN: se emitirá sin ${aviso.join(', ')}.\n\n` : '') + `Se guarda el borrador de la ${lab} del EP N° ${b.ep} por ${clp(b.total)} y se abre el sitio del SII.\nInicie sesión; el formulario se completa hasta la vista previa y usted decide si emite.`)) return;
     const {id, ...old} = p;
     try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, siiBorrador: {...b, estado: 'Por emitir', creado: new Date().toISOString()}}); }
     catch (e) { return toast('No se pudo guardar el borrador (' + (e.code || e.message) + ')'); }
@@ -2748,7 +2751,7 @@ function bindPane() {
   pane.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { const f = pane.querySelector(`tr[data-csf="${b.dataset.cs}"]`); if (f) f.hidden = !f.hidden; });
   pane.querySelectorAll('[data-csg]').forEach(b => b.onclick = async () => { const c = S.clientes.find(x => x.id === b.dataset.csg); if (!c) return;
     const f = pane.querySelector(`tr[data-csf="${c.id}"]`), g = k => (f.querySelector(`[data-k="${k}"]`) || {}).value || '';
-    const d = {giro: g('giro').trim().toUpperCase(), domicilio: g('domicilio').trim().toUpperCase(), region: g('region'), comuna: g('comuna').trim().toUpperCase(), retencion: g('retencion'), formaPago: g('formaPago'), correoEnvio: g('correoEnvio').trim()};
+    const d = {giro: g('giro').trim().toUpperCase(), domicilio: g('domicilio').trim().toUpperCase(), region: g('region'), comuna: g('comuna').trim().toUpperCase(), retencion: g('retencion'), formaPago: g('formaPago'), correoEnvio: g('correoEnvio').trim(), exigeRef: g('exigeRef') === 'N' ? 'N' : 'S'};
     const {id, ...rest} = c; try { await put('clientes', id, {...rest, ...d}); toast('Datos SII guardados'); } catch (e) { toast('No se pudo guardar'); } });
   pane.querySelectorAll('[data-sm]').forEach(inp => inp.onchange = async () => {
     const c = S.clientes.find(x => x.id === inp.dataset.sm); if (!c) return;
@@ -2823,7 +2826,7 @@ function openEditor(kind, id, preProy, pre) {
       <div class="refs full"><div class="rt">Referencias del cliente (informativo)</div>
         <label class="bja-drop" id="epDrop" style="grid-column:1/-1">📄 Arrastre aquí los PDF de HES, HAS, WE u OC (uno o varios a la vez) para llenar los números, o <u>elíjalos</u><input type="file" id="epFile" accept=".pdf,application/pdf" multiple hidden></label>
         <p class="small" id="epLeido" style="margin:0;grid-column:1/-1"></p>
-        <label title="Número de orden de compra, orden de servicio u ODC">N° OC / OS / ODC<input id="e-oc" value="${esc(r.oc||'')}"><input id="e-ocFecha" class="rfec" type="date" value="${r.ocFecha||''}" title="Fecha de emisión de la OC"></label>
+        <label title="Número de orden de compra, orden de servicio u ODC">N° OC / OS / ODC<span style="display:flex;gap:4px"><select id="e-ocTipo" title="Cómo la llama el cliente (va así en la boleta o factura)" style="width:auto">${['OC','ODC','OS','SP'].map(t => `<option${(r.ocTipo||'OC') === t ? ' selected' : ''}>${t}</option>`).join('')}</select><input id="e-oc" value="${esc(r.oc||'')}" style="flex:1"></span><input id="e-ocFecha" class="rfec" type="date" value="${r.ocFecha||''}" title="Fecha de emisión de la OC"></label>
         <label id="w-hes" ${r.multiPos?'hidden':''}>HES<input id="e-hes" value="${esc(r.hes||'')}" title="Hoja de entrada de servicio"><input id="e-hesFecha" class="rfec" type="date" value="${r.hesFecha||''}" title="Fecha de emisión de la HES"></label>
         <label>HAS<input id="e-has" value="${esc(r.has||'')}" title="Hoja de aceptación de servicio"><input id="e-hasFecha" class="rfec" type="date" value="${r.hasFecha||''}" title="Fecha de emisión de la HAS"></label>
         <label id="w-we" ${r.multiPos?'hidden':''}>WE<input id="e-we" value="${esc(r.we||'')}"><input id="e-weFecha" class="rfec" type="date" value="${r.weFecha||''}" title="Fecha de emisión de la WE"></label>
@@ -3630,7 +3633,7 @@ async function save(kind, rec) {
         if (cc && rv !== (cc.rut||'')) { const {id: cid, ...crest} = cc; try { await put('clientes', cid, {...crest, rut: rv}); } catch (e) { toast('No se pudo guardar el RUT'); } } }
       // monto y documento tomados de la cotización y no cambiados: se guarda lo escrito a mano (0) para que siga a la cotización
       const sigueCot = rec && rec._cot && Math.abs((m || 0) - rec.montoUF) < 0.005 && val('documento') === rec.documento;
-      const base = {mandante, anio, oc: val('oc').trim(), hes: val('hes').trim(), has: val('has').trim(), we: val('we').trim(), ocFecha: val('ocFecha') || '', hesFecha: val('hesFecha') || '', hasFecha: val('hasFecha') || '', weFecha: val('weFecha') || '', planta: UP((val('planta')||'').trim()), carpetaRuta: (val('carpetaRuta')||'').trim(), proyecto: UP(val('proyecto').trim().replace(/\s+/g, ' ')), descripcion: '', contacto: TITLE(val('contacto').trim()), documento: sigueCot ? rec._orig.documento : val('documento'),
+      const base = {mandante, anio, oc: val('oc').trim(), ocTipo: val('ocTipo') || 'OC', hes: val('hes').trim(), has: val('has').trim(), we: val('we').trim(), ocFecha: val('ocFecha') || '', hesFecha: val('hesFecha') || '', hasFecha: val('hasFecha') || '', weFecha: val('weFecha') || '', planta: UP((val('planta')||'').trim()), carpetaRuta: (val('carpetaRuta')||'').trim(), proyecto: UP(val('proyecto').trim().replace(/\s+/g, ' ')), descripcion: '', contacto: TITLE(val('contacto').trim()), documento: sigueCot ? rec._orig.documento : val('documento'),
         montoUF: sigueCot ? rec._orig.montoUF : m, entrega: val('entrega'), estado, fechaCancel: estado==='Cancelado' ? val('fechaCancel') : '', motivoCancel: estado==='Cancelado' ? val('motivoCancel') : '', obs: val('obs')};
       if (S.proyectos.some(p => projName(p) === base.proyecto && (!rec || p.id !== rec.id))) return err.textContent = 'Ya existe un proyecto con ese nombre.';
       base.creado = val('creado') || (rec ? rec.creado || '' : today());
