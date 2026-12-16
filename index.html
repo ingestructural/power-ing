@@ -2141,7 +2141,13 @@ const ocTipoDe = s => /servicio|\bOS\b/i.test(s) ? 'OS' : /\bODC\b/i.test(s) ? '
 /* Monto de la posición (ING 2026-12-16): la HES SAP de Arauco trae «Total Valor Neto 8,20» en UF (columna «Valor neto UF»)
    y otra línea «Total Valor Neto: 340.382 CLP» en pesos; se toma la de UF. */
 function hesMontoUF(t) {
-  if (!/valor\s+neto\s+UF|precio\s+unitario\s+UF/i.test(t)) return null;
+  if (!/valor\s+neto\s+(?:total\s+)?UF|precio\s+unitario\s+UF/i.test(t)) return null;
+  const num = x => { const v = parseFloat(String(x).replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.')); return v > 0 ? Math.round(v * 100) / 100 : null; };
+  const cm = t.match(/Valor\s+Neto\s+Total\s+UF\s*:?\s*(\d[\d.]*(?:,\d{1,4})?)/i); if (cm) return num(cm[1]);   // HAS CMPC
+  /* HES SAP Camanchaca: «… Precio unitario UF Valor neto UF Valor total sin IVA UF» y luego «10 3000056 1 UN ASESORIAS AMBIENTALES 61,50000 61,50000 61,50000»: el último número de cada línea */
+  if (/Valor\s+total\s+sin\s+IVA\s+UF/i.test(t)) { const L = t.split('\n'), i = L.findIndex(x => /Valor\s+total\s+sin\s+IVA\s+UF/i.test(x)); let tot = 0;
+    for (const x of L.slice(i + 1)) { const m = x.match(/^\d{1,3}\s+\d+\s.*\s(\d+,\d{1,5})\s*$/); if (m) tot += num(m[1]) || 0; else if (tot) break; }
+    if (tot > 0) return Math.round(tot * 100) / 100; }
   for (const m of t.matchAll(/Total\s+Valor\s+Neto\s*:?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?|\d+(?:,\d{1,4})?)(?![\d.,])([^\n]*)/gi)) {
     if (/CLP|\$/i.test(m[2])) continue; const v = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); if (v > 0) return Math.round(v * 100) / 100; }
   return null;
@@ -3187,7 +3193,10 @@ function docSalida(kind) {
    Boleta de honorarios: todo en bruto, sin IVA. */
 const EP_ICO = [17, 18, 131, 134];   // recorte del ícono dentro del logo (px del PNG 530×171)
 const pc1 = n => (Math.round((n || 0) * 10) / 10).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' %';
-function epAlcances(p) {
+function epAlcances(p) {   // + faltaMonto: posiciones con HES/WE sin monto UF (sin él no se puede repartir el avance por posición)
+  const PH = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], FM = PH.filter(x => !(x.montoUF > 0));
+  const A = epAlcances0(p); if (FM.length) A.faltaMonto = FM; return A; }
+function epAlcances0(p) {
   const c = cotVigente(p);
   /* OC con varias posiciones (ING 2026-12-16): el avance se informa por posición, cada una con el monto que autoriza su HES.
      Si las HES no cubren todo lo contratado, el resto va en una fila «Saldo de la OC sin HES». Con HES, el avance propuesto es 100 %. */
@@ -3239,8 +3248,11 @@ function epFichaHtml(r, corr) {
     <table class="ept"><thead><tr><th>${A.pos ? 'Posición (HES · WE)' : 'Alcance'}</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
     ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : x.def > x.pa ? nv(x.def) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
+    ${A.faltaMonto && !cr && !VISOR() ? `<div class="warnt" style="background:#fff8e1;border:1px solid #f0c36d;border-radius:6px;padding:8px 10px;margin:6px 0;color:#7a5600"><b>Para ver el avance por posición falta el monto UF de cada HES</b> (sin él se usa una sola línea):
+      <table class="ept" style="margin-top:4px"><tbody>${A.faltaMonto.map(x => `<tr><td>Pos. ${esc(x.pos || '—')}${x.hes ? ' · HES ' + esc(x.hes) : ''}${x.we ? ' · WE ' + esc(x.we) : ''}${x.desc ? ' — ' + esc(x.desc) : ''}</td><td class="n"><input class="ep-pmon" data-h="${esc(x.hes || '')}" data-w="${esc(x.we || '')}" data-noupper inputmode="decimal" placeholder="UF" style="width:90px"> UF</td></tr>`).join('')}</tbody></table>
+      <button type="button" class="btn" id="epPMon" style="margin-top:4px">Guardar montos</button></div>` : ''}
     ${A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
-    ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
+    ${E.global && !A.faltaMonto ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
     <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
     <div>${cr ? `<button type="button" class="btn" id="bEP">📄 Reemitir estado de pago N° ${esc(last.num)}</button> <button type="button" class="btn ghost" id="epCanc">Cancelar corrección</button>` : '<button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button>'}</div>${cr ? '' : siiBoxHtml(cur)}</div>`;
@@ -3263,6 +3275,14 @@ function wireEP(rec, corr) {
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
     epSalida(E); };
   wireSII(rec);
+  const bpm = $('#epPMon'); if (bpm) bpm.onclick = async () => { const p = cur(), ps = JSON.parse(JSON.stringify(p.posiciones || [])); let n = 0;
+    document.querySelectorAll('.ep-pmon').forEach(i => { const v = numIn(i.value); if (!(v > 0)) return;
+      const x = ps.find(q => (q.hes || '') === i.dataset.h && (q.we || '') === i.dataset.w && !(q.montoUF > 0)); if (x) { x.montoUF = Math.round(v * 100) / 100; n++; } });
+    if (!n) return toast('Escriba el monto UF de al menos una posición');
+    const {id, ...old} = p;
+    try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, posiciones: ps}); }
+    catch (e) { return toast('No se pudieron guardar los montos (' + (e.code || e.message) + ')'); }
+    toast(n + (n === 1 ? ' monto guardado' : ' montos guardados')); redibuja(false); };
   const bc = $('#epCorr'); if (bc) bc.onclick = () => redibuja(true);
   const bx = $('#epCanc'); if (bx) bx.onclick = () => redibuja(false);
   const ba = $('#epAnul'); if (ba) ba.onclick = async () => { const p = cur(), eps = p.eps || [], last = eps[eps.length - 1]; if (!last || VISOR()) return;
