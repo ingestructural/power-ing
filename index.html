@@ -2680,13 +2680,17 @@ function siiBorrador(p) {   // {falta: [...], b: borrador}
   if (!p.oc) ref.push('N° de orden de compra'); else if (!p.ocFecha) ref.push('Fecha de la orden de compra');
   if (!p.multiPos && !p.hes && !p.has && !p.we) ref.push('N° de recepción del cliente (HES, WE o HAS)');
   if (!(ufd > 0)) falta.push('Valor de la UF del día');
-  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], oc = p.oc ? `${p.ocTipo || (c && c.ocTipo) || 'OC'} ${p.oc} ${f6(p.ocFecha)}`.trim() : '';
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we).map(x => ({...x})) : [], oc = p.oc ? `${p.ocTipo || (c && c.ocTipo) || 'OC'} ${p.oc} ${f6(p.ocFecha)}`.trim() : '';
   let lin;
   if (PS.length) {   // una línea por posición: su HES, su WE, la misma OC y su propio monto
-    PS.forEach((x, i) => { const n = ' de la posición ' + (x.pos || i + 1); if (!x.hes) ref.push('HES' + n); if (!x.we) ref.push('WE' + n); if (!(x.montoUF > 0)) falta.push('Monto UF' + n); });
-    const sum = PS.reduce((a, x) => a + (+x.montoUF || 0), 0);
-    if (mUF > 0 && PS.every(x => x.montoUF > 0) && Math.abs(sum - mUF) > 0.005) falta.push(`La suma de las posiciones (${uf(sum)} UF) no coincide con el monto del EP (${uf(mUF)} UF)`);
-    lin = PS.map(x => ({t: [oc, x.hes && 'HES ' + x.hes + (x.hesFecha ? ' ' + f6(x.hesFecha) : ''), x.we && 'WE ' + x.we + (x.weFecha ? ' ' + f6(x.weFecha) : ''), x.desc].filter(Boolean).join(' '), uf: +x.montoUF || 0}));
+    /* cada línea cobra lo que avanzó esa posición en este EP: monto de la HES × (avance actual − avance del EP anterior) */
+    const avN = (ep && ep.av) || {}, avA = (eps.length > 1 && eps[eps.length - 2].av) || {}, kOf = (x, i) => 'p' + (x.hes || x.we || i);
+    PS.forEach((x, i) => { const n = ' de la posición ' + (x.pos || i + 1); if (!x.hes) ref.push('HES' + n); if (!x.we) ref.push('WE' + n); if (!(x.montoUF > 0)) falta.push('Monto UF' + n);
+      x._uf = Math.round((+x.montoUF || 0) * ((+avN[kOf(x, i)] || 0) - (+avA[kOf(x, i)] || 0))) / 100; });
+    const PE = PS.filter(x => x._uf > 0); if (PE.length) PS.splice(0, PS.length, ...PE);
+    const sum = PS.reduce((a, x) => a + (x._uf || 0), 0);
+    if (mUF > 0 && PS.every(x => x.montoUF > 0) && Math.abs(sum - mUF) > 0.01) falta.push(`La suma de las posiciones (${uf(sum)} UF) no coincide con el monto del EP (${uf(mUF)} UF)`);
+    lin = PS.map(x => ({t: [oc, x.hes && 'HES ' + x.hes + (x.hesFecha ? ' ' + f6(x.hesFecha) : ''), x.we && 'WE ' + x.we + (x.weFecha ? ' ' + f6(x.weFecha) : ''), x.desc].filter(Boolean).join(' '), uf: x._uf || 0}));
   } else {
     const refs = [['HES', p.hes, p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', p.we, p.weFecha]].filter(x => x[1]).map(x => x[0] + ' ' + x[1] + (x[2] ? ' ' + f6(x[2]) : '')).join(' ');
     lin = [{t: [p.codigo + (ep ? ' EP ' + ep.num : ''), oc, refs].filter(Boolean).join(' '), uf: mUF}];
@@ -3224,17 +3228,16 @@ function docSalida(kind) {
    Boleta de honorarios: todo en bruto, sin IVA. */
 const EP_ICO = [17, 18, 131, 134];   // recorte del ícono dentro del logo (px del PNG 530×171)
 const pc1 = n => (Math.round((n || 0) * 10) / 10).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' %';
-function epAlcances(p) {   // + faltaMonto: posiciones con HES/WE sin monto UF (sin él no se puede repartir el avance por posición)
-  const PH = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [], FM = PH.filter(x => !(x.montoUF > 0));
-  const A = epAlcances0(p); if (FM.length) A.faltaMonto = FM; return A; }
-function epAlcances0(p) {
+function epAlcances(p) {
   const c = cotVigente(p);
   /* OC con varias posiciones (ING 2026-12-16): el avance se informa por posición, cada una con el monto que autoriza su HES.
      Si las HES no cubren todo lo contratado, el resto va en una fila «Saldo de la OC sin HES». Con HES, el avance propuesto es 100 %. */
-  const PS = p.multiPos ? (p.posiciones || []).filter(x => (x.hes || x.we) && x.montoUF > 0) : [];
-  if (PS.length) { const isF = p.documento === 'F', M = isF ? (p.montoUF || 0) / (1 + P().iva) : (p.montoUF || 0), sum = PS.reduce((a, x) => a + +x.montoUF, 0), T = Math.max(M, sum);
-    if (T > 0) { const L = PS.map((x, i) => ({k: 'p' + (x.hes || x.we || i), n: ['Pos. ' + (x.pos || i + 1), x.hes && 'HES ' + x.hes, x.we && 'WE ' + x.we].filter(Boolean).join(' · ') + (x.desc ? ' — ' + x.desc : ''), w: +x.montoUF / T, def: x.hes ? 100 : 0}));
-      if (T - sum > 0.005) L.push({k: 'pSaldo', n: 'Saldo de la OC sin HES', w: (T - sum) / T, def: 0});
+  /* Una posición sin monto (HES leída antes de que POWER leyera montos) va igual en la tabla, con una casilla para el monto. */
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [];
+  if (PS.length) { const isF = p.documento === 'F', M = isF ? (p.montoUF || 0) / (1 + P().iva) : (p.montoUF || 0), sum = PS.reduce((a, x) => a + (+x.montoUF || 0), 0), T = Math.max(M, sum);
+    if (T > 0) { const L = PS.map((x, i) => ({k: 'p' + (x.hes || x.we || i), n: ['Pos. ' + (x.pos || i + 1), x.hes && 'HES ' + x.hes, x.we && 'WE ' + x.we].filter(Boolean).join(' · ') + (x.desc ? ' — ' + x.desc : ''), w: (+x.montoUF || 0) / T, def: x.hes ? 100 : 0,
+      sinMonto: !(x.montoUF > 0), h: x.hes || '', we: x.we || ''}));
+      if (T - sum > 0.005 && !L.some(x => x.sinMonto)) L.push({k: 'pSaldo', n: 'Saldo de la OC sin HES', w: (T - sum) / T, def: 0});
       return {cot: c, global: false, pos: true, items: L}; } }
   if (c && Array.isArray(c.items)) {
     const L = c.items.map((it, i) => ({k: 'i' + i, n: String(it.n || '').trim().replace(/\s+/g, ' '), v: (parseFloat(it.hi) || 0) * (parseFloat(c.tIng) || 0) + (parseFloat(it.hp) || 0) * (parseFloat(c.tProy) || 0)})).filter(x => x.n);
@@ -3277,13 +3280,10 @@ function epFichaHtml(r, corr) {
   return `<div class="epb full${cr ? ' epb-corr' : ''}"><div class="rt">${cr ? `Corrigiendo estado de pago N° ${esc(last.num)} (emitido el ${esc(fdate(last.fecha))}) — se reemite con el mismo número y fecha` : 'Estado de pago — % de avance acumulado por ' + (A.pos ? 'posición' : 'alcance')}</div>
     ${lista}
     <table class="ept"><thead><tr><th>${A.pos ? 'Posición (HES · WE)' : 'Alcance'}</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
-    ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : x.def > x.pa ? nv(x.def) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
+    ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.sinMonto && !cr && !VISOR() ? `<input class="ep-pmon" data-h="${esc(x.h)}" data-w="${esc(x.we)}" data-noupper inputmode="decimal" placeholder="monto HES" title="Monto UF de la HES (normalmente se lee del PDF)" style="width:96px">` : uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : x.def > x.pa ? nv(x.def) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
-    ${A.faltaMonto && !cr && !VISOR() ? `<div class="warnt" style="background:#fff8e1;border:1px solid #f0c36d;border-radius:6px;padding:8px 10px;margin:6px 0;color:#7a5600"><b>Para ver el avance por posición falta el monto UF de cada HES</b> (sin él se usa una sola línea):
-      <table class="ept" style="margin-top:4px"><tbody>${A.faltaMonto.map(x => `<tr><td>Pos. ${esc(x.pos || '—')}${x.hes ? ' · HES ' + esc(x.hes) : ''}${x.we ? ' · WE ' + esc(x.we) : ''}${x.desc ? ' — ' + esc(x.desc) : ''}</td><td class="n"><input class="ep-pmon" data-h="${esc(x.hes || '')}" data-w="${esc(x.we || '')}" data-noupper inputmode="decimal" placeholder="UF" style="width:90px"> UF</td></tr>`).join('')}</tbody></table>
-      <button type="button" class="btn" id="epPMon" style="margin-top:4px">Guardar montos</button></div>` : ''}
     ${A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
-    ${E.global && !A.faltaMonto ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
+    ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
     <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
     <div>${cr ? `<button type="button" class="btn" id="bEP">📄 Reemitir estado de pago N° ${esc(last.num)}</button> <button type="button" class="btn ghost" id="epCanc">Cancelar corrección</button>` : '<button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button>'}</div>${cr ? '' : siiBoxHtml(cur)}</div>`;
@@ -3306,14 +3306,12 @@ function wireEP(rec, corr) {
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
     epSalida(E); };
   wireSII(rec);
-  const bpm = $('#epPMon'); if (bpm) bpm.onclick = async () => { const p = cur(), ps = JSON.parse(JSON.stringify(p.posiciones || [])); let n = 0;
-    document.querySelectorAll('.ep-pmon').forEach(i => { const v = numIn(i.value); if (!(v > 0)) return;
-      const x = ps.find(q => (q.hes || '') === i.dataset.h && (q.we || '') === i.dataset.w && !(q.montoUF > 0)); if (x) { x.montoUF = Math.round(v * 100) / 100; n++; } });
-    if (!n) return toast('Escriba el monto UF de al menos una posición');
-    const {id, ...old} = p;
+  document.querySelectorAll('.ep-pmon').forEach(inp => inp.addEventListener('change', async () => { const v = numIn(inp.value); if (!(v > 0) || VISOR()) return;
+    const p = cur(), ps = JSON.parse(JSON.stringify(p.posiciones || [])), x = ps.find(q => (q.hes || '') === inp.dataset.h && (q.we || '') === inp.dataset.w); if (!x) return;
+    x.montoUF = Math.round(v * 100) / 100; const {id, ...old} = p;
     try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, posiciones: ps}); }
-    catch (e) { return toast('No se pudieron guardar los montos (' + (e.code || e.message) + ')'); }
-    toast(n + (n === 1 ? ' monto guardado' : ' montos guardados')); redibuja(false); };
+    catch (e) { return toast('No se pudo guardar el monto (' + (e.code || e.message) + ')'); }
+    redibuja(false); }));
   const bc = $('#epCorr'); if (bc) bc.onclick = () => redibuja(true);
   const bx = $('#epCanc'); if (bx) bx.onclick = () => redibuja(false);
   const ba = $('#epAnul'); if (ba) ba.onclick = async () => { const p = cur(), eps = p.eps || [], last = eps[eps.length - 1]; if (!last || VISOR()) return;
@@ -3631,6 +3629,7 @@ function wireTerceros(rec) {
             if (!d) { if (pr.children.length >= POS_MAX) return {msg: 'El proyecto ya tiene ' + POS_MAX + ' posiciones: no se agregó'}; fila(); d = pr.lastChild; }
             [['hes', '.p-hes', '.p-hesF'], ['we', '.p-we', '.p-weF']].forEach(([k, c, cf]) => { if (x[k]) { if (!mismo(val(d, c), x[k])) hecho.push(k.toUpperCase() + ' ' + x[k]); d.querySelector(c).value = x[k]; if (x[k + 'Fecha']) d.querySelector(cf).value = x[k + 'Fecha']; } });
             if (x.pos && !val(d, '.p-pos')) d.querySelector('.p-pos').value = x.pos; if (x.desc && !val(d, '.p-desc')) d.querySelector('.p-desc').value = x.desc;
+            const pu = d.querySelector('.p-uf'); if (x.posUF > 0 && pu && !(numIn(pu.value) > 0)) { pu.value = String(x.posUF); hecho.push('monto ' + uf(x.posUF) + ' UF'); }   // monto de la HES (ING 2026-12-16: se lee, no se digita)
             d.classList.add('pos-nueva');
           } else ['hes', 'we'].forEach(k => { if (x[k]) { if (!mismo(E('e-' + k).value, x[k])) hecho.push(k.toUpperCase() + ' ' + x[k]); E('e-' + k).value = x[k]; if (x[k + 'Fecha']) E('e-' + k + 'Fecha').value = x[k + 'Fecha']; } });
         }

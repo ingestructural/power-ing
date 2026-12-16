@@ -176,6 +176,14 @@ def hes_posicion(texto):
             if re.search(r'(?i)CLP|\$', m.group(2)): continue
             v = float(m.group(1).replace('.', '').replace(',', '.'))
             if v > 0: uf = round(v, 2); break
+    if uf is None and re.search(r'(?i)valor\s+total\s+sin\s+IVA\s+UF', texto):
+        # HES SAP Camanchaca: «10 3000056 1 UN ASESORIAS AMBIENTALES 61,50000 61,50000 61,50000» → último número de cada línea
+        L = texto.split('\n'); i = next(k for k, x in enumerate(L) if re.search(r'(?i)valor\s+total\s+sin\s+IVA\s+UF', x)); tot = 0.0
+        for x in L[i + 1:]:
+            m = re.match(r'^\s*\d{1,3}\s+\d+\s.*\s(\d+,\d{1,5})\s*$', x)
+            if m: tot += float(m.group(1).replace(',', '.'))
+            elif tot: break
+        if tot > 0: uf = round(tot, 2)
     return pos, uf
 
 def descripciones(textos):
