@@ -2069,8 +2069,11 @@ function bjPlan(items, p) {   // ¿agrega posiciones o actualiza como siempre?
   const varias = items.length > 1 || p.multiPos || (misma && it0.hes && p.hes && !posTiene(posDe(p), it0));
   if (!varias) { const ch = bjCambios(it0, p); return {multi: false, ch, n: ch.length, txt: ch.map(c => c[1]).join(', ')}; }
   const ps = posDe(p); let n = 0, lleno = 0;
-  items.forEach(it => { if (!(it.hes || it.we) || posTiene(ps, it)) return; if (ps.length >= POS_MAX) { lleno++; return; }
-    ps.push({pos: '', hes: it.hes || '', hesFecha: it.hesFecha || '', we: it.we || '', weFecha: it.weFecha || '', desc: bjClave(it)}); n++; });
+  items.forEach(it => { if (!(it.hes || it.we)) return;
+    if (posTiene(ps, it)) { const r = ps.find(x => it.hes ? String(x.hes).trim() === String(it.hes).trim() : String(x.we).trim() === String(it.we).trim());   // completa N° y monto si faltan
+      if (r && ((it.posUF > 0 && !(r.montoUF > 0)) || (it.pos && !r.pos))) { if (it.posUF > 0 && !(r.montoUF > 0)) r.montoUF = +it.posUF; if (it.pos && !r.pos) r.pos = String(it.pos); n++; } return; }
+    if (ps.length >= POS_MAX) { lleno++; return; }
+    ps.push({pos: it.pos ? String(it.pos) : '', hes: it.hes || '', hesFecha: it.hesFecha || '', we: it.we || '', weFecha: it.weFecha || '', desc: bjClave(it), montoUF: it.posUF > 0 ? +it.posUF : null}); n++; });
   return {multi: true, ps, n, lleno, oc: !p.oc ? it0.oc : '', txt: n ? 'agrega ' + n + ' posici' + (n === 1 ? 'ón' : 'ones') : ''};
 }
 function bjCambios(it, p) {   // lo que se modificaría en el proyecto
@@ -2106,7 +2109,7 @@ function bjAgregarPlan(p, x) {   // x = {hes, hesFecha, has, hasFecha, we, weFec
       if (x.hes && x.we) pos = ps.find(r => mismo(r.hes, x.hes)) || ps.find(r => !r.hes && mismo(r.we, x.we));
       if (!pos && x.pos) pos = ps.find(r => r.pos && String(r.pos) === String(x.pos) && !r.hes && !r.we);
       if (!pos) { if (ps.length >= POS_MAX) return {error: 'El proyecto ya tiene ' + POS_MAX + ' posiciones'}; pos = {pos: '', hes: '', hesFecha: '', we: '', weFecha: '', desc: ''}; ps.push(pos); }
-      if (x.pos && !pos.pos) pos.pos = String(x.pos); if (x.desc && !pos.desc) pos.desc = x.desc;
+      if (x.pos && !pos.pos) pos.pos = String(x.pos); if (x.desc && !pos.desc) pos.desc = x.desc; if (x.posUF > 0 && !(pos.montoUF > 0)) pos.montoUF = +x.posUF;
       ['hes', 'we'].forEach(k => { if (x[k] && !mismo(pos[k], x[k])) { pos[k] = x[k]; txt.push(k.toUpperCase() + ' ' + x[k]); } if (x[k] && x[k + 'Fecha']) pos[k + 'Fecha'] = x[k + 'Fecha']; });
       if (txt.length || ps.some((r, i) => JSON.stringify(r) !== JSON.stringify(posDe(p)[i]))) Object.assign(upd, {multiPos: true}, posSync(ps));
     } else ['hes', 'we'].forEach(k => { if (x[k] && !mismo(p[k], x[k])) { upd[k] = x[k]; txt.push(k.toUpperCase() + ' ' + x[k]); } if (x[k] && x[k + 'Fecha'] && x[k + 'Fecha'] !== p[k + 'Fecha']) upd[k + 'Fecha'] = x[k + 'Fecha']; });
@@ -2135,6 +2138,14 @@ const BJ_PAT = {hes: [String.raw`\bHES\b` + BJ_SEP + BJ_NUM, String.raw`[Hh][Oo]
   oc: [String.raw`\b(?:OC|ODC|O\.C\.|OS|SP|PO)\b` + BJ_SEP + BJ_NUM, String.raw`[Oo][Rr][Dd][Ee][Nn]\s+[Dd][Ee]\s+(?:[Cc][Oo][Mm][Pp][Rr][Aa]|[Ss][Ee][Rr][Vv][Ii][Cc][Ii][Oo][Ss]?)` + BJ_SEP + BJ_NUM, String.raw`[Pp]urchase\s+[Oo]rder` + BJ_SEP + BJ_NUM], has: [String.raw`\bHAS\b` + BJ_SEP + BJ_NUM, String.raw`[Hh][Oo][Jj][Aa]\s+[Dd][Ee]\s+[Aa][Cc][Ee][Pp][Tt][Aa][Cc][Ii][ÓOóo][Nn]` + BJ_SEP + BJ_NUM]};
 // cómo llama el cliente a su orden, según el texto del documento (ING 2026-12-16: OC, ODC, OS o SP)
 const ocTipoDe = s => /servicio|\bOS\b/i.test(s) ? 'OS' : /\bODC\b/i.test(s) ? 'ODC' : /\bSP\b/.test(s) ? 'SP' : 'OC';
+/* Monto de la posición (ING 2026-12-16): la HES SAP de Arauco trae «Total Valor Neto 8,20» en UF (columna «Valor neto UF»)
+   y otra línea «Total Valor Neto: 340.382 CLP» en pesos; se toma la de UF. */
+function hesMontoUF(t) {
+  if (!/valor\s+neto\s+UF|precio\s+unitario\s+UF/i.test(t)) return null;
+  for (const m of t.matchAll(/Total\s+Valor\s+Neto\s*:?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?|\d+(?:,\d{1,4})?)(?![\d.,])([^\n]*)/gi)) {
+    if (/CLP|\$/i.test(m[2])) continue; const v = parseFloat(m[1].replace(/\./g, '').replace(',', '.')); if (v > 0) return Math.round(v * 100) / 100; }
+  return null;
+}
 function bjLeerNums(t) {   // {hes, hesFecha, has, hasFecha, we, weFecha} desde el texto del PDF
   const out = {}, iso = m => { const d = +m[1], mo = +m[2], y = +m[3]; return d >= 1 && d <= 31 && mo >= 1 && mo <= 12 ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : ''; };
   const FEC = /(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/;
@@ -2150,6 +2161,7 @@ function bjLeerNums(t) {   // {hes, hesFecha, has, hasFecha, we, weFecha} desde 
     const L = t.split('\n').map(x => x.trim()), iw = L.findIndex(x => /^WE\s*:/.test(x)), ant = iw > 0 ? L[iw - 1] : '';
     const tit = ant && !/responsable|proveedor|n[uú]mero|ref\.|servicio\s*$|^\d+$/i.test(ant) && /[A-Za-zÁÉÍÓÚÑ]{3}/.test(ant) ? ant : '';
     const il = L.findIndex(x => /Denominaci[oó]n/i.test(x)), lin = il >= 0 ? (L.slice(il + 1).find(x => /^\d{1,3}\s+[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(x)) || '').replace(/^\d{1,3}\s+/, '') : '';
+    const mu = hesMontoUF(t); if (mu) out.posUF = mu;
     out.desc = [tit, lin].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ').slice(0, 120);
   }
   /* HAS de CMPC (ING 2026-12-16): «HOJA ACEPTACION DE SERVICIOS · Número : 1022751902 · Orden de servicio : 4902483472/4 · Fech.HAS : 14.12.2026» */
@@ -3177,6 +3189,13 @@ const EP_ICO = [17, 18, 131, 134];   // recorte del ícono dentro del logo (px d
 const pc1 = n => (Math.round((n || 0) * 10) / 10).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' %';
 function epAlcances(p) {
   const c = cotVigente(p);
+  /* OC con varias posiciones (ING 2026-12-16): el avance se informa por posición, cada una con el monto que autoriza su HES.
+     Si las HES no cubren todo lo contratado, el resto va en una fila «Saldo de la OC sin HES». Con HES, el avance propuesto es 100 %. */
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => (x.hes || x.we) && x.montoUF > 0) : [];
+  if (PS.length) { const isF = p.documento === 'F', M = isF ? (p.montoUF || 0) / (1 + P().iva) : (p.montoUF || 0), sum = PS.reduce((a, x) => a + +x.montoUF, 0), T = Math.max(M, sum);
+    if (T > 0) { const L = PS.map((x, i) => ({k: 'p' + (x.hes || x.we || i), n: ['Pos. ' + (x.pos || i + 1), x.hes && 'HES ' + x.hes, x.we && 'WE ' + x.we].filter(Boolean).join(' · ') + (x.desc ? ' — ' + x.desc : ''), w: +x.montoUF / T, def: x.hes ? 100 : 0}));
+      if (T - sum > 0.005) L.push({k: 'pSaldo', n: 'Saldo de la OC sin HES', w: (T - sum) / T, def: 0});
+      return {cot: c, global: false, pos: true, items: L}; } }
   if (c && Array.isArray(c.items)) {
     const L = c.items.map((it, i) => ({k: 'i' + i, n: String(it.n || '').trim().replace(/\s+/g, ' '), v: (parseFloat(it.hi) || 0) * (parseFloat(c.tIng) || 0) + (parseFloat(it.hp) || 0) * (parseFloat(c.tProy) || 0)})).filter(x => x.n);
     const tot = L.reduce((a, x) => a + x.v, 0);
@@ -3194,7 +3213,7 @@ function epCalc(p, av, obs, corr) {
   const corte = cr && last.fecha < fecha ? last.fecha : null;
   if (cr) fecha = last.fecha;   // la corrección conserva el N° y la fecha del EP original
   const A = epAlcances(p), isF = p.documento === 'F', iv = P().iva, M = isF ? (p.montoUF || 0) / (1 + iv) : (p.montoUF || 0);   // factura: monto con IVA → neto
-  const rows = A.items.map(it => { const pa = +ant[it.k] || 0, x = av && av[it.k] != null && av[it.k] !== '' ? +av[it.k] : pa, v = M * it.w;
+  const rows = A.items.map(it => { const pa = +ant[it.k] || 0, x = av && av[it.k] != null && av[it.k] !== '' ? +av[it.k] : Math.max(pa, it.def || 0), v = M * it.w;
     return {...it, val: v, pa, pc: x, pp: x - pa, ej: v * x / 100}; });
   const ej = rows.reduce((a, r) => a + r.ej, 0), ejAnt = rows.reduce((a, r) => a + r.val * r.pa / 100, 0);
   const docsAll = [...S.facturas.filter(f => f.proyectoId === p.id && f.estado !== 'Anulada').map(f => ({...f, t: 'Factura'})),
@@ -3202,7 +3221,7 @@ function epCalc(p, av, obs, corr) {
     .map(d => ({...d, ufN: isF && d.t === 'Factura' ? (d.montoUF || 0) / (1 + iv) : (d.montoUF || 0)}));   // factura (con IVA) → neto; boleta: bruto
   const post = corte ? docsAll.filter(d => String(d.fecha) > corte) : [], docs = corte ? docsAll.filter(d => !(String(d.fecha) > corte)) : docsAll;
   const B = docs.reduce((a, d) => a + d.ufN, 0), C = ej - B, r = isF ? 0 : rateFor(+fecha.slice(0, 4));
-  return {p, fecha, n: cr ? last.n : prev.length + 1, num: cr ? last.num : epNumBase(p) + '-' + (prev.length + 1), corr: cr, fechaOrig: cr ? last.fecha : '', post, rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
+  return {p, pos: !!A.pos, fecha, n: cr ? last.n : prev.length + 1, num: cr ? last.num : epNumBase(p) + '-' + (prev.length + 1), corr: cr, fechaOrig: cr ? last.fecha : '', post, rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
     docs, B, C, isF, iv, ivaUF: isF ? C * iv : 0, tot: isF ? C * (1 + iv) : C, r, ret: C * r, liq: C - C * r, saldo: M - ej, obs: (obs || '').trim(), av: Object.fromEntries(rows.map(x => [x.k, x.pc]))};
 }
 // --- ficha del proyecto: % de avance acumulado por alcance, observaciones y lista de EP emitidos (el último se puede corregir o anular)
@@ -3215,11 +3234,12 @@ function epFichaHtml(r, corr) {
     ${eps.map((e, i) => `<tr${cr && i === eps.length - 1 ? ' class="epl-on"' : ''}><td>N° ${esc(e.num)}</td><td>${esc(fdate(e.fecha))}</td><td class="n">${pc1(avTot(e))}</td><td class="n">${uf(E.isF ? e.aPagarUF : (e.brutoUF != null ? e.brutoUF : e.aPagarUF))} UF</td>
       <td class="n">${i === eps.length - 1 && !cr ? '<button type="button" class="btn ghost epb-s" id="epCorr" title="Cambiar los % de este EP y volver a emitirlo con el mismo número">✎ Corregir</button> <button type="button" class="btn ghost epb-s" id="epAnul" title="Quitar este EP del proyecto">✕ Anular</button>' : ''}</td></tr>`).join('')}
     </tbody></table>` : '';
-  return `<div class="epb full${cr ? ' epb-corr' : ''}"><div class="rt">${cr ? `Corrigiendo estado de pago N° ${esc(last.num)} (emitido el ${esc(fdate(last.fecha))}) — se reemite con el mismo número y fecha` : 'Estado de pago — % de avance acumulado por alcance'}</div>
+  return `<div class="epb full${cr ? ' epb-corr' : ''}"><div class="rt">${cr ? `Corrigiendo estado de pago N° ${esc(last.num)} (emitido el ${esc(fdate(last.fecha))}) — se reemite con el mismo número y fecha` : 'Estado de pago — % de avance acumulado por ' + (A.pos ? 'posición' : 'alcance')}</div>
     ${lista}
-    <table class="ept"><thead><tr><th>Alcance</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
-    ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
+    <table class="ept"><thead><tr><th>${A.pos ? 'Posición (HES · WE)' : 'Alcance'}</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
+    ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : x.def > x.pa ? nv(x.def) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
+    ${A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
     ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
     <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
@@ -3328,9 +3348,9 @@ async function epPDF(E) {
   }
   nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
   st.y += 2.5;
-  sec('3. ALCANCES Y ESTADO DE AVANCE');
+  sec(E.pos ? '3. POSICIONES Y ESTADO DE AVANCE' : '3. ALCANCES Y ESTADO DE AVANCE');
   tabla([{w: 11, al: 'c'}, {w: 60}, {w: 21, al: 'r'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 23, al: 'r'}], [
-    {h: true, c: ['Ítem', 'Alcance', `Valor ${nb} (UF)`, 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
+    {h: true, c: ['Ítem', E.pos ? 'Posición (HES · WE)' : 'Alcance', `Valor ${nb} (UF)`, 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
     ...E.rows.map((r, i) => ({c: [String(i + 1), r.n, uf(r.val), pc1(r.pa), pc1(r.pc), pc1(r.pp), uf(r.ej)]})),
     {b: true, f: LF, c: [{t: 'TOTAL', span: 2, al: 'r'}, uf(E.M), pc1(E.avAnt), pc1(E.avAc), pc1(E.avAc - E.avAnt), uf(E.ej)]}]);
   st.y += 4;

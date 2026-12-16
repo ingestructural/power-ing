@@ -162,6 +162,22 @@ def extraer(texto):
 
 DESC = re.compile(r'(?im)^[ \t]*(?:descripci[oó]n(?:\s+del?\s+(?:servicio|trabajo|proyecto))?|texto\s+breve|glosa|servicio|proyecto|obra|referencia|ref\.?|asunto\s+del\s+servicio)[ \t]*[:.\-][ \t]*(.{6,160})$')
 
+# HES SAP de Arauco (ING 2026-12-16): N° de posición de la OC y monto neto en UF de esa posición
+POS_RE = re.compile(r'(?i)Posici[oó]n\s+(?:de\s+)?pedido\s*/\s*Fecha\D{0,120}?(\d{8,12})\s*/\s*(\d{1,5})\s*/')
+MONTO_RE = re.compile(r'(?i)Total\s+Valor\s+Neto\s*:?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?|\d+(?:,\d{1,4})?)(?![\d.,])([^\n]*)')
+
+def hes_posicion(texto):
+    """(N° de posición, monto neto UF) de una «Hoja de entrada de servicios» SAP; None si no se encuentra."""
+    if not re.search(r'(?i)hoja\s+de\s+entrada\s+de\s+servicio', texto or ''): return None, None
+    m = POS_RE.search(texto); pos = m.group(2) if m else None
+    uf = None
+    if re.search(r'(?i)valor\s+neto\s+UF|precio\s+unitario\s+UF', texto):
+        for m in MONTO_RE.finditer(texto):
+            if re.search(r'(?i)CLP|\$', m.group(2)): continue
+            v = float(m.group(1).replace('.', '').replace(',', '.'))
+            if v > 0: uf = round(v, 2); break
+    return pos, uf
+
 def descripciones(textos):
     """Líneas tipo «Descripción: …», «Servicio: …», «Proyecto: …» del PDF o del correo: ayudan a reconocer el proyecto."""
     out = []
@@ -229,6 +245,10 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     desc += [l for l in lineas if l not in desc][:3]   # línea que acompaña al número en el PDF o el correo
     if desc: it['descripcion'] = desc
     if cods: it['codigo'] = cods[0]
+    for _, t, _ in pdfs:   # posición de la OC y su monto (HES SAP)
+        pos, uf = hes_posicion(t)
+        if pos and 'pos' not in it: it['pos'] = pos
+        if uf and 'posUF' not in it: it['posUF'] = uf
     # PDF adjuntos para la vista previa en POWER (colección correo_pdf, se carga solo al abrirla)
     it['pdfs'] = []; it['_pdfdata'] = []
     for n, (fn, _, data) in enumerate(pdfs):
