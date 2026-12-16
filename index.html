@@ -3600,6 +3600,7 @@ function wireTerceros(rec) {
             if (!d) { if (pr.children.length >= POS_MAX) return {msg: 'El proyecto ya tiene ' + POS_MAX + ' posiciones: no se agregó'}; fila(); d = pr.lastChild; }
             [['hes', '.p-hes', '.p-hesF'], ['we', '.p-we', '.p-weF']].forEach(([k, c, cf]) => { if (x[k]) { if (!mismo(val(d, c), x[k])) hecho.push(k.toUpperCase() + ' ' + x[k]); d.querySelector(c).value = x[k]; if (x[k + 'Fecha']) d.querySelector(cf).value = x[k + 'Fecha']; } });
             if (x.pos && !val(d, '.p-pos')) d.querySelector('.p-pos').value = x.pos; if (x.desc && !val(d, '.p-desc')) d.querySelector('.p-desc').value = x.desc;
+            const pu = d.querySelector('.p-uf'); if (x.posUF > 0 && pu && !(numIn(pu.value) > 0)) { pu.value = String(x.posUF); hecho.push('monto ' + uf(x.posUF) + ' UF'); }   // monto de la HES (ING 2026-12-16: se lee, no se digita)
             d.classList.add('pos-nueva');
           } else ['hes', 'we'].forEach(k => { if (x[k]) { if (!mismo(E('e-' + k).value, x[k])) hecho.push(k.toUpperCase() + ' ' + x[k]); E('e-' + k).value = x[k]; if (x[k + 'Fecha']) E('e-' + k + 'Fecha').value = x[k + 'Fecha']; } });
         }
