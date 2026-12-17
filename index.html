@@ -647,6 +647,10 @@ td.pname{min-width:230px}
 .nw{white-space:nowrap}
 td.pname{font-weight:700;color:var(--ink);font-size:.98rem;letter-spacing:.01em;line-height:1.3}
 td.pname .refl{font-weight:400}
+/* Proyecto en minúscula tipo oración y letra normal; mandante en mayúsculas negrita (ING, 2026-12-17). En tarjetas: mandante arriba, proyecto abajo */
+td.pname{font-weight:500!important;letter-spacing:0!important;font-size:1rem!important}
+.pc-mandt{font-weight:800;color:var(--logo1);font-size:1rem;letter-spacing:.02em;margin-top:6px;text-transform:uppercase;line-height:1.25}
+.pc-name.pc-pnom{text-transform:none;font-weight:500;font-size:1.02rem;margin-top:1px}
 .kpi .kt{display:block;font-style:normal;font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)} .kpi .kt.liq{color:var(--ok)}
 td.mand{font-weight:800;color:var(--logo1);letter-spacing:.02em}
 .toprt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
@@ -1917,6 +1921,13 @@ function renderKpis() {
 
 /* ------------------------------------------------------------------ vistas */
 const projName = p => UP([p.proyecto, p.descripcion].filter(Boolean).join(' – '));
+// Nombre del proyecto para tablas y tarjetas de proyectos: minúscula tipo oración (ING, 2026-12-17, alternativa A), para que no compita
+// con el mandante (mayúsculas negrita). Siglas y códigos (con dígitos o puntos, o de la lista) se mantienen en mayúscula.
+const SIGLAS_PROY = new Set(['HES','WE','HAS','OC','ODC','EP','ING','PTAR','PTAS','RIL','RILES','HA','HDPE','PVC','PEAD','SEC','SAG','SII','DOM','MOP','MINVU','SERVIU','NCH','ACI','AISC','ASTM','AWS','API','ANSI','CMPC','CAP','ENAP','ESSBIO','II','III','IV','VI','VII','VIII','IX','XI','XII','XIV','XV','XVI','EERR','KV','KVA','MW','TPH','SPA','LTDA','S.A.','N°']);
+const projNameVis = p => [p.proyecto, p.descripcion].filter(Boolean).map(t => String(t).split(/(\s+)/).map(w => {
+    const W = w.toLocaleUpperCase('es-CL'), core = W.replace(/^[(\["'«]+|[)\]"'»,;:.]+$/g, '');
+    return /\d/.test(w) || SIGLAS_PROY.has(core) || SIGLAS_PROY.has(W) || /^[A-ZÑ](\.[A-ZÑ])+\.?$/.test(core) ? W : w.toLocaleLowerCase('es-CL'); }).join('')
+  .replace(/^([^\p{L}]*)(\p{L})/u, (m, a, b) => a + b.toLocaleUpperCase('es-CL'))).join(' – ');
 const diasA = f => { if (!f) return null; const a = new Date(f + 'T00:00:00'), b = new Date(today() + 'T00:00:00'); return Math.round((a - b) / 86400000); };
 function semaforo(p) {
   if (['Solicitar HES/WE/HAS','Facturar','Facturado'].includes(p.estado)) return {c: 'ok', t: 'entregado'};
@@ -1999,7 +2010,7 @@ function vProyectos() {
     <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('entrega','Entrega')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
     <tbody>${rows.map(p => { const m = proyMetrics(p); const late = p.entrega && p.entrega < today() && !['Solicitar HES/WE/HAS','Facturar','Facturado','Pagado',EST_ST,'Cancelado','No adjudicado'].includes(p.estado);
       return `<tr class="click ${p.estado==='Cancelado'?'cancel':''} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
-      <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}<span class="fing" title="Fecha de ingreso">${p.creado ? fdate(p.creado) : '—'}</span></td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projName(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
+      <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}<span class="fing" title="Fecha de ingreso">${p.creado ? fdate(p.creado) : '—'}</span></td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
       <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw ${late?'late':''}">${fdate(p.entrega)}</td>
       <td class="keep">${estSelProy(p)}${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}</td>
@@ -2022,8 +2033,9 @@ function cardProy(p) {
   const refs = [['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x => x[1]).map(x => x[0] + ' ' + esc(x[1])).join(' · ');
   return `<div class="pcard click ${p.estado==='Cancelado'?'cancel':''} ${p.documento==='F'?'f':'b'} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
     <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span>${estSelProy(p)}</div>
-    <div class="pc-name">${esc(projName(p))}</div>
-    <div class="pc-sub"><b class="pc-mand">${esc(p.mandante)}</b>${rutDe(p.mandante) ? ' <span class="rutm" style="display:inline">· ' + esc(rutDe(p.mandante)) + '</span>' : ''}${p.contacto ? ' · ' + esc(TITLE(p.contacto)) : ''}${refs ? `<br><span class="refl">${refs}</span>` : ''}</div>
+    <div class="pc-mandt">${esc(p.mandante)}</div>
+    <div class="pc-name pc-pnom">${esc(projNameVis(p))}</div>
+    <div class="pc-sub">${[rutDe(p.mandante) ? '<span class="rutm" style="display:inline">' + esc(rutDe(p.mandante)) + '</span>' : '', p.contacto ? esc(TITLE(p.contacto)) : ''].filter(Boolean).join(' · ')}${refs ? `${rutDe(p.mandante) || p.contacto ? '<br>' : ''}<span class="refl">${refs}</span>` : ''}</div>
     <div class="pc-av">${avisosProy(p, m)}</div>
     <div class="pc-mon"><div><small>Monto</small><b>${uf(p.montoUF)} UF</b><i>${clp(m.totalCLP)} ${p.documento==='F'?'c/IVA':'bruto'}</i>${p.documento==='F'?`<i>${clp(Math.round(m.totalCLP / (1 + P().iva)))} neto</i>`:''}${cotTag(p)}</div>
       <div class="c-fac"><small>% facturado</small><b>${m.pctF==null?'—':pct(m.pctF)}</b></div>
