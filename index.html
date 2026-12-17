@@ -28,6 +28,7 @@
 #pwLogin .pwl-err{min-height:1.2em;color:var(--bad,#b3261e);font-size:.85rem;text-align:center}
 .acbtn{font:inherit;font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid transparent;cursor:pointer;white-space:nowrap;align-self:flex-end}
 .acbtn.ok{background:#dcfce7;color:#15803d} .acbtn.pend{background:#fef3c7;color:#b45309;border-color:#f59e0b}
+.cpbox{grid-column:1/-1;font-size:.8rem;border:1px solid #93c5fd;background:color-mix(in srgb,#3b82f6 7%,var(--panel));border-radius:6px;padding:7px 10px}.cpbox.ok{border-color:#86efac;background:color-mix(in srgb,#22c55e 7%,var(--panel))}.cpbox code{font-size:.76rem;word-break:break-all}.cpr{margin:3px 0}.cpst{font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:8px;background:#e5e7eb;color:#374151;margin:0 4px;text-transform:uppercase}.cpst.nw{background:#dbeafe;color:#1d4ed8}.cpst.ok{background:#dcfce7;color:#15803d}.cpst.q{background:#fef3c7;color:#b45309}.cpbox .chk{margin-top:4px}
 .pwsync{font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
 .pwsync.ok{background:#dcfce7;color:#15803d} .pwsync.pend{background:#fef3c7;color:#b45309} .pwsync.off{background:#fee2e2;color:#b91c1c}
 .pwout{font:600 .74rem var(--ff-d,system-ui);border:1px solid var(--line,#ccc);background:transparent;color:var(--muted,#555);border-radius:4px;padding:2px 8px;cursor:pointer}
@@ -972,7 +973,7 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
     </div></div>
     <div class="toprt"><div class="hoy" id="hoyBox"><span id="hoyFecha"></span><span class="ufv">UF <b id="hoyUF">—</b></span><small id="hoyUFsrc"></small><button type="button" class="ufre" id="ufReload" title="Recargar la UF del día (mindicador.cl)" aria-label="Recargar UF del día"><span>↻</span></button></div>
     <div class="who"><span class="i" title="Facturas · ING Estructural">Facturas</span><span class="g" title="Boletas de honorarios · Germán Aguilera">Boletas</span></div>
-    <button type="button" class="acbtn" id="acBtn" hidden></button></div>
+    <button type="button" class="acbtn" id="acBtn" hidden></button><button type="button" class="acbtn" id="cpBtn" hidden></button></div>
   </header>
   <div id="modeMsg" class="mode" hidden></div>
   <div id="fileBar" class="filebar" hidden>
@@ -1469,8 +1470,149 @@ async function acInit() {
   acBtn(); acSoon();
 }
 
+/* ---------- Carpetas ING (2026-12-17): al crear un proyecto, Power crea en 00_Proyectos ING (Dropbox)
+   Documentos ING\<cliente>_Doc\<Proyecto>_doc y Planos ING\<cliente>_Pl\<Proyecto>_PL.
+   Acceso con File System Access (Chrome/Edge), igual que «Lista AutoCAD»: se elige una vez la carpeta raíz.
+   El prefijo 00_ lo ponen/quitan los pinchos (FijarING): al buscar se ignora. Nunca se borra ni renombra nada.
+   Sin acceso (celular, otro navegador, permiso pendiente) el proyecto queda carpPend y se crea al abrir Power en el PC. */
+const CP = {dir: null, ok: false, ls: null, base: localStorage.getItem('pw_cp_base') || 'C:\\Users\\German\\Dropbox\\00_Proyectos ING', busy: false};
+const CP_LADOS = [{k: 'doc', raiz: 'Documentos ING', cli: '_Doc', pro: '_doc'}, {k: 'pl', raiz: 'Planos ING', cli: '_Pl', pro: '_PL'}];
+const CP_MENOR = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'en', 'a', 'al', 'para', 'por', 'con', 'o', 'u', 'sin']);
+// nombre válido en Windows (Microsoft, «Naming Files, Paths, and Namespaces»)
+const winName = (s, suf = '') => { let t = String(s || '').normalize('NFC').replace(/[\u0000-\u001f]/g, '').replace(/[\\\/:|]/g, '-').replace(/"/g, "'").replace(/[*?<>]/g, '').replace(/\s+/g, ' ').trim();
+  t = t.slice(0, 80).trim(); if (!/(\p{L}\.){2,}$/u.test(t)) t = t.replace(/[. ]+$/, ''); if (!t) return ''; if (!suf && /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$/i.test(t)) t += '_'; return (t + suf).replace(/[. ]+$/, ''); };
+const cpTitulo = s => TITLE(String(s || '').replace(/\s+/g, ' ').trim()).replace(/(["'])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('es-CL')).split(' ').map((w, i) => i && CP_MENOR.has(w.toLocaleLowerCase('es-CL')) ? w.toLocaleLowerCase('es-CL') : w).join(' ');
+const cpSin00 = n => String(n).replace(/^00_+/, '');
+const cpKey = s => cpSin00(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/_(doc|pl)$/, '')
+  .replace(/\b(s\.?\s?a\.?|spa|ltda\.?|limitada|eirl|s\.?\s?p\.?\s?a\.?)(?=\s|$)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+const cpProyNombre = (p, L) => winName(cpTitulo(projName(p)), L.pro);
+const cpCli = nombre => S.clientes.find(c => c.nombre === nombre);
+async function cpSubdirs(h) { const out = []; for await (const [n, x] of h.entries()) if (x.kind === 'directory') out.push(n); return out.sort((a, b) => a.localeCompare(b, 'es')); }
+async function cpRaices() { const r = {}; for (const L of CP_LADOS) r[L.k] = await CP.dir.getDirectoryHandle(L.raiz); return r; }
+async function cpListar() {   // carpetas de cliente de cada lado (caché para la vista previa de la ficha)
+  if (!CP.dir || !CP.ok) return null;
+  try { const r = await cpRaices(), ls = {}; for (const L of CP_LADOS) ls[L.k] = await cpSubdirs(r[L.k]); CP.ls = ls; return ls; } catch (e) { CP.ls = null; return null; }
+}
+// carpeta del cliente en un lado: la recordada, la de nombre equivalente o la única que la contiene; null = hay que preguntar
+function cpBuscaCli(nombre, L, lista) {
+  const c = cpCli(nombre), mem = c && c.carpetas && c.carpetas[L.k];
+  if (mem) { const f = lista.find(n => cpSin00(n).toLowerCase() === mem.toLowerCase()); if (f) return {n: f}; }
+  const k = cpKey(nombre); if (!k) return null;
+  let cand = lista.filter(n => cpKey(n) === k); if (cand.length === 1) return {n: cand[0]};
+  if (cand.length > 1) return null;
+  const kw = new Set(k.split(' '));
+  cand = lista.filter(n => { const w = cpKey(n).split(' ').filter(Boolean); return w.length && w.every(x => kw.has(x)); });
+  if (cand.length === 1) return {n: cand[0]};
+  return null;
+}
+const cpCliNuevo = (nombre, L) => winName(cpTitulo(nombre), L.cli);
+function cpBtn() {
+  const b = document.getElementById('cpBtn'); if (!b || !FS.supported || VISOR()) return;
+  b.hidden = false; const pend = S.proyectos.filter(p => p.carpPend).length, pt = pend ? ` · ${pend} pendiente${pend === 1 ? '' : 's'}` : '';
+  if (!CP.dir) { b.className = 'acbtn pend'; b.textContent = 'Carpetas ING: elegir carpeta' + pt; b.title = 'Elija la carpeta 00_Proyectos ING (Dropbox) para que Power cree las carpetas de cada proyecto nuevo'; }
+  else if (!CP.ok) { b.className = 'acbtn pend'; b.textContent = 'Carpetas ING: activar' + pt; b.title = 'Clic para permitir que Power cree carpetas en ' + CP.dir.name; }
+  else { b.className = 'acbtn ' + (pend ? 'pend' : 'ok'); b.textContent = 'Carpetas ING ' + (pend ? '📁' + pt : '✓'); b.title = (pend ? 'Clic: crear las carpetas pendientes. ' : '') + 'Raíz: ' + CP.dir.name + ' · Clic derecho: cambiar carpeta o ruta'; }
+}
+async function cpPick() {
+  try { const d = await window.showDirectoryPicker({id: 'ing-carpetas', mode: 'readwrite'});
+    const tiene = new Set((await cpSubdirs(d)).map(n => n.toLowerCase()));
+    const falta = CP_LADOS.filter(L => !tiene.has(L.raiz.toLowerCase())).map(L => L.raiz);
+    if (falta.length) return toast(`«${d.name}» no tiene ${falta.join(' ni ')}. Elija la carpeta 00_Proyectos ING.`);
+    CP.dir = d; CP.ok = true; await idbSet('cpdir', d); await cpListar(); cpBtn(); toast('Carpetas ING activas en ' + d.name); cpPendientes(true);
+  } catch (e) { if (e.name !== 'AbortError') toast('No se pudo abrir la carpeta'); }
+}
+async function cpActivar() { if (!CP.dir) return false; CP.ok = await ensurePerm(CP.dir); if (CP.ok) await cpListar(); cpBtn(); return CP.ok; }
+async function cpInit() {
+  if (!FS.supported) return;
+  const b = document.getElementById('cpBtn'); if (!b) return;
+  b.onclick = async () => { if (!CP.dir) return cpPick(); if (!CP.ok && !(await cpActivar())) return toast('Sin permiso para la carpeta; elíjala de nuevo (clic derecho)'); if (S.proyectos.some(p => p.carpPend)) return cpPendientes(true); toast('Carpetas ING activas · raíz ' + CP.base); };
+  b.oncontextmenu = e => { e.preventDefault(); cpConfig(); };
+  CP.dir = await idbGet('cpdir');
+  if (CP.dir) { try { CP.ok = (await CP.dir.queryPermission({mode: 'readwrite'})) === 'granted'; } catch (e) { CP.ok = false; } if (CP.ok) cpListar(); }
+  cpBtn();
+}
+function cpConfig() {
+  $('#overlayRoot').innerHTML = `<div class="overlay" id="ov"><div class="drawer" role="dialog" aria-modal="true"><h3>Carpetas ING</h3>
+    <p class="small muted">Al crear un proyecto, Power crea <b>Documentos ING\\&lt;cliente&gt;\\&lt;Proyecto&gt;_doc</b> y <b>Planos ING\\&lt;cliente&gt;\\&lt;Proyecto&gt;_PL</b>. Carpeta raíz elegida: <b>${esc(CP.dir ? CP.dir.name : '(ninguna)')}</b>.</p>
+    <label>Ruta completa de la carpeta raíz en este PC (solo para «Copiar ruta»)<input id="cpBase" data-noupper value="${esc(CP.base)}"></label>
+    <div class="actions"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="cpOk">Guardar ruta</button><button class="btn ghost" id="cpOtra">Elegir otra carpeta raíz…</button><button class="btn ghost" id="cpNo">Cerrar</button></div></div></div></div>`;
+  $('#ov').onclick = e => { if (e.target.id === 'ov') closeEditor(); };
+  $('#cpNo').onclick = closeEditor; $('#cpOtra').onclick = () => { closeEditor(); cpPick(); };
+  $('#cpOk').onclick = () => { CP.base = ($('#cpBase').value || '').trim().replace(/[\\\/]+$/, ''); localStorage.setItem('pw_cp_base', CP.base); closeEditor(); toast('Ruta guardada'); };
+}
+// pregunta la carpeta del cliente en los lados donde no se pudo asociar sola; devuelve {doc, pl} (nombres) o null si se cancela
+function cpPreguntar(p, ls, falta, auto) {
+  return new Promise(res => {
+    const filas = CP_LADOS.map(L => { const a = auto[L.k]; const nuevo = cpCliNuevo(p.mandante, L);
+      return `<label style="display:block;margin:10px 0">${esc(L.raiz)}${a ? '' : ' <span class="small muted">(no encontré una carpeta equivalente)</span>'}<select id="cpSel-${L.k}" style="display:block;width:100%" ${a ? 'disabled' : ''}>
+        ${a ? `<option value="${esc(a)}" selected>${esc(a)}</option>` : `<option value="__new" selected>+ Crear carpeta nueva: ${esc(nuevo)}</option>${ls[L.k].map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}`}</select></label>`; }).join('');
+    $('#overlayRoot').innerHTML = `<div class="overlay" id="ov"><div class="drawer" role="dialog" aria-modal="true"><h3>📁 Carpeta del cliente ${esc(p.mandante)}</h3>
+      <p class="small muted">Proyecto <b>${esc(p.codigo || '')}</b> ${esc(projName(p))}. Elija la carpeta existente del cliente o cree una nueva. Power lo recordará para los próximos proyectos de este cliente.</p>
+      ${filas}<div class="err" id="err"></div>
+      <div class="actions"><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="cpQOk">Crear carpetas del proyecto</button><button class="btn ghost" id="cpQNo">Ahora no (queda pendiente)</button></div></div></div></div>`;
+    $('#cpQNo').onclick = () => { closeEditor(); res(null); };
+    $('#cpQOk').onclick = () => { const out = {}; for (const L of CP_LADOS) { const v = $('#cpSel-' + L.k).value; out[L.k] = v === '__new' ? {nuevo: cpCliNuevo(p.mandante, L)} : {n: v}; } closeEditor(); res(out); };
+  });
+}
+// crea las carpetas de un proyecto; interactivo = puede preguntar. Devuelve true si quedaron creadas.
+async function cpProyecto(id, interactivo, dat) {
+  const p = S.proyectos.find(x => x.id === id) || (dat ? {...dat, id} : null); if (!p || VISOR()) return false;
+  if (!CP.dir || !CP.ok || !(await cpListar())) return false;
+  let r; try { r = await cpRaices(); } catch (e) { toast('No encuentro Documentos ING / Planos ING en ' + CP.dir.name); return false; }
+  const ls = CP.ls, auto = {}; for (const L of CP_LADOS) { const f = cpBuscaCli(p.mandante, L, ls[L.k]); auto[L.k] = f ? f.n : null; }
+  let elec = {}; CP_LADOS.forEach(L => { if (auto[L.k]) elec[L.k] = {n: auto[L.k]}; });
+  if (CP_LADOS.some(L => !auto[L.k])) {
+    const esNuevo = CP_LADOS.every(L => !auto[L.k]) && !S.proyectos.some(x => x.id !== p.id && x.mandante === p.mandante);
+    if (esNuevo) CP_LADOS.forEach(L => elec[L.k] = {nuevo: cpCliNuevo(p.mandante, L)});   // cliente nuevo sin carpeta: se crea con la convención <Nombre>_Doc / _Pl
+    else { if (!interactivo) return false; const q = await cpPreguntar(p, ls, CP_LADOS.filter(L => !auto[L.k]), auto); if (!q) return false; elec = q; }
+  }
+  if (!cpProyNombre(p, CP_LADOS[0])) return false;
+  const rutas = {}, creadas = [];
+  try {
+    for (const L of CP_LADOS) {
+      const e = elec[L.k], cliN = e.n || e.nuevo;
+      const ch = await r[L.k].getDirectoryHandle(cliN, {create: !!e.nuevo});
+      const subs = await cpSubdirs(ch), objetivo = cpProyNombre(p, L);
+      const ya = subs.find(n => cpSin00(n).toLowerCase() === objetivo.toLowerCase());
+      if (!ya) { await ch.getDirectoryHandle(objetivo, {create: true}); creadas.push(L.raiz); }
+      rutas[L.k] = L.raiz + '\\' + cliN + '\\' + (ya || objetivo);
+    }
+  } catch (e) { toast('No se pudieron crear las carpetas: ' + e.message); return false; }
+  const c = cpCli(p.mandante);
+  if (c) { const mem = {...(c.carpetas || {})}; let cambia = false; CP_LADOS.forEach(L => { const v = cpSin00(elec[L.k].n || elec[L.k].nuevo); if (mem[L.k] !== v) { mem[L.k] = v; cambia = true; } });
+    if (cambia) { const {id: cid, ...rest} = c; try { await put('clientes', cid, {...rest, carpetas: mem}); } catch (e) {} } }
+  const {id: pid, ...rest} = S.proyectos.find(x => x.id === id) || p;
+  await put('proyectos', pid, {...rest, carpPend: false, carpetas: rutas, carpetaRuta: rest.carpetaRuta || (CP.base ? CP.base + '\\' : '') + rutas.doc});
+  cpListar(); cpBtn();
+  toast(creadas.length ? `📁 Carpetas creadas en ${creadas.join(' y ')}` : '📁 Las carpetas del proyecto ya existían: quedaron asociadas');
+  return true;
+}
+async function cpPendientes(interactivo) {
+  if (CP.busy || !CP.ok || VISOR()) return; CP.busy = true;
+  try { for (const p of S.proyectos.filter(x => x.carpPend)) await cpProyecto(p.id, interactivo); } finally { CP.busy = false; cpBtn(); }
+}
+// recuadro de la ficha: vista previa (proyecto nuevo) o rutas creadas (proyecto existente)
+function cpFichaHtml(rec, r) {
+  if (!FS.supported && !(rec && (rec.carpetas || rec.carpPend))) return '';
+  if (rec && rec.carpetas) { const cp = (k) => (CP.base ? CP.base + '\\' : '') + rec.carpetas[k];
+    return `<div class="cpbox ok"><b>📁 Carpetas del proyecto</b>${CP_LADOS.map(L => `<div class="cpr"><code>${esc(rec.carpetas[L.k] || '')}</code> <span class="cpst ok">✓ creada</span> <button type="button" class="btn ghost mini" data-cpcopy="${esc(cp(L.k))}">⧉ Copiar ruta</button></div>`).join('')}<div class="small muted">Pegue la ruta en la barra del Explorador.</div></div>`; }
+  if (rec && rec.carpPend) return `<div class="cpbox"><b>📁 Carpetas del proyecto: pendientes</b> <span class="small muted">— se crean al abrir Power en su PC con «Carpetas ING» activo.</span></div>`;
+  if (rec) return '';
+  return `<div class="cpbox"><b>📁 Carpetas del proyecto</b> <span class="small muted">— se crean al guardar en ${esc(CP.dir ? CP.dir.name : '00_Proyectos ING')}</span><div id="cpPrev"></div>
+    <label class="chk"><input type="checkbox" id="e-cpCrear" checked> Crear carpetas al guardar</label></div>`;
+}
+function cpPrevUpd() {
+  const box = document.getElementById('cpPrev'); if (!box) return;
+  const cli = mandanteSel(), pr = val('proyecto') || '';
+  if (!CP.dir) { box.innerHTML = '<div class="small muted">Active «Carpetas ING» (arriba) para crearlas; si no, quedan pendientes.</div>'; return; }
+  box.innerHTML = CP_LADOS.map(L => { const lista = CP.ls ? CP.ls[L.k] : null, f = cli && lista ? cpBuscaCli(cli, L, lista) : null;
+    const cn = !cli ? '…' : f ? f.n : (lista && !S.proyectos.some(x => x.mandante === cli) ? cpCliNuevo(cli, L) : null);
+    const st = !cli ? '' : f ? '<span class="cpst">cliente existente</span>' : cn ? '<span class="cpst nw">cliente: carpeta nueva</span>' : '<span class="cpst q">cliente: se le preguntará</span>';
+    return `<div class="cpr"><code>${esc(L.raiz)}\\${esc(cn || '¿carpeta del cliente?')}\\${esc(pr.trim() ? winName(cpTitulo(pr), L.pro) : '…' + L.pro)}</code><br>${st}<span class="cpst nw">proyecto: se creará</span></div>`; }).join('');
+}
+
 async function start() {
-  acInit();
+  acInit(); cpInit();
   try { db = window.PW_CLOUD ? await window.PW_CLOUD.db() : await window.claude?.use?.('db'); } catch (e) { db = null; }   // PW_CLOUD: versión app (Supabase)
   try { downloads = await window.claude?.use?.('downloads'); } catch (e) { downloads = null; }
   if (!db) {
@@ -1743,7 +1885,7 @@ function render() {
   { const b = document.getElementById('bjBadge'); if (b) { const n = bjPend(); b.hidden = !n; b.textContent = n; } const t = document.getElementById('tab-bandeja'); if (t) { let sp = document.getElementById('bjSpin'); const on = coCorriendo(); if (on && !sp) { sp = document.createElement('span'); sp.id = 'bjSpin'; sp.className = 'co-spin'; sp.title = 'Revisando correos…'; sp.textContent = '⟳'; t.appendChild(sp); } else if (!on && sp) sp.remove(); } }
   { const f = document.getElementById('flHead'); if (f) f.remove(); } setTimeout(stickHead, 0);
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selS); } catch (e) {} } }
-  acSoon();
+  acSoon(); cpBtn(); if (CP.ok && !CP.auto && (LOCAL || S.loaded.proyectos) && S.proyectos.some(p => p.carpPend)) { CP.auto = true; setTimeout(() => cpPendientes(false), 1500); }
 }
 function renderKpis() {
   const y = new Date().getFullYear();
@@ -2876,6 +3018,7 @@ function openEditor(kind, id, preProy, pre) {
       <label class="full">Proyecto (nombre y descripción)<textarea id="e-proyecto" rows="2" required>${esc(projName(r))}</textarea></label>
       <label>Fecha de ingreso del proyecto<input id="e-creado" type="date" value="${r.creado || (rec ? '' : today())}"></label>
       ${LOCAL && FS.supported ? `<div class="carpnote">📁 Carpeta: <b id="carpCli">${FS.dir ? esc(FS.dir.name) + ' / ' + esc(UP(r.mandante || '…')) : '(elija la carpeta base en «Carpeta…»)'}</b> <span class="muted">— la carpeta del cliente; se crea si no existe.</span></div>` : ''}
+      ${LOCAL ? '' : cpFichaHtml(rec, r)}
       <label>Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
       <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta Germán Aguilera</option></select></label>
       <label>Monto total (UF)<input id="e-montoUF" inputmode="decimal" value="${r.montoUF ?? ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, con IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
@@ -2943,7 +3086,8 @@ function openEditor(kind, id, preProy, pre) {
   const upd = () => updateCalc(kind, rec);
   root.querySelectorAll('input,select,textarea').forEach(el => el.addEventListener('input', upd));
   if (kind === 'boletas') wireMoneda();
-  if (kind !== 'proyectos') wireDocProject(kind, rec); else { wireTerceros(rec); { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
+  if (kind !== 'proyectos') wireDocProject(kind, rec); else { wireTerceros(rec); document.querySelectorAll('[data-cpcopy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.cpcopy).then(() => toast('Ruta copiada: péguela en la barra del Explorador'), () => toast('No se pudo copiar')));
+    if (document.getElementById('cpPrev')) { ['e-mandante', 'e-newCli', 'e-proyecto'].forEach(x => { const el = document.getElementById(x); if (el) { el.addEventListener('input', cpPrevUpd); el.addEventListener('change', cpPrevUpd); } }); cpPrevUpd(); if (CP.ok && !CP.ls) cpListar().then(cpPrevUpd); } { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
   if (kind === 'proyectos' && pre) { const ms = $('#e-mandante'); if (pre._newCli && ms) { ms.value = '__new'; ms.dispatchEvent(new Event('change')); const nc = $('#e-newCli'); if (nc) { nc.value = pre._newCli; nc.dispatchEvent(new Event('input')); } } const ri = $('#e-rut'); if (ri && pre._rut && !ri.value) ri.value = pre._rut; }
   if (kind === 'proyectos' && rec) { wireEP(rec); $('#bNewF').onclick = () => openEditor('facturas', null, rec.id); $('#bNewB').onclick = () => openEditor('boletas', null, rec.id); const bm = $('#bMove'); if (bm) bm.onclick = () => moveProject(rec.id); }
   upd();
@@ -3689,6 +3833,8 @@ function updateCalc(kind, rec) {
 }
 async function save(kind, rec) {
   const err = $('#err'); err.textContent = '';
+  const cpChk = document.getElementById('e-cpCrear'), cpQuiere = kind === 'proyectos' && !rec && !LOCAL && (cpChk ? cpChk.checked : !FS.supported);
+  if (cpQuiere && CP.dir && !CP.ok) await cpActivar();   // el permiso se pide con el clic en Guardar
   const m = numIn(val('montoUF')), v = numIn(val('valorUF'));
   try {
     if (kind === 'proyectos') {
@@ -3736,7 +3882,7 @@ async function save(kind, rec) {
         await put('proyectos', rec.id, {...old, ...base, ...extra});
         const nPag = estado === 'Pagado' && rec.estado !== 'Pagado' ? await pagarDocsProy(rec.id) : 0;   // al marcar el proyecto como pagado, sus documentos pendientes quedan pagados
         toast((extra.codigo ? `Proyecto guardado · código ${rec.codigo} → ${extra.codigo}` : 'Proyecto guardado') + docsPagMsg(nPag)); }
-      else { const c = nextCodigo(mandante, anio); await put('proyectos', uid(), {...base, ...c, ...(PRE_EXTRA || {})}); toast('Proyecto ' + c.codigo + ' creado'); if (PRE_BJ) { try { await bjMark(PRE_BJ, 'Proyecto ' + c.codigo + ' creado · ' + fdate(today())); } catch (e) {} } PRE_EXTRA = null; PRE_BJ = null; }
+      else { const c = nextCodigo(mandante, anio), nid = uid(), dat = {...base, ...c, ...(PRE_EXTRA || {}), ...(cpQuiere ? {carpPend: true} : {})}; await put('proyectos', nid, dat); if (cpQuiere) setTimeout(async () => { if (!(await cpProyecto(nid, true, dat))) { cpBtn(); if (CP.ok) toast('📁 Carpetas del proyecto pendientes'); } }, 400); toast('Proyecto ' + c.codigo + ' creado'); if (PRE_BJ) { try { await bjMark(PRE_BJ, 'Proyecto ' + c.codigo + ' creado · ' + fdate(today())); } catch (e) {} } PRE_EXTRA = null; PRE_BJ = null; }
     } else {
       const fecha = val('fecha'), numero = +val('numero');
       if (!fecha) return err.textContent = 'Ingrese la fecha de emisión.';
