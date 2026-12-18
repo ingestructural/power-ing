@@ -926,7 +926,7 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .et-sum b{font-size:1.1rem;font-family:var(--ff-m);font-variant-numeric:tabular-nums}
 .et-sum .ing{cursor:pointer;transition:box-shadow .15s} .et-sum .ing:hover{box-shadow:0 0 0 2px #0f2a4a33}
 .et-sum .ing.on{box-shadow:0 0 0 2px #0f2a4a;background:color-mix(in srgb,var(--panel) 88%,#0f2a4a)}
-.et-sum .ing small::after{content:" ▸ ver proyectos";text-transform:none;font-weight:600;color:#2F6FDB;letter-spacing:0}
+
 .et-sum em{font-style:normal;font-size:.7rem;color:var(--muted);margin-left:6px}
 .et-sum .imp .ir{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.3}
 .et-sum .imp .ir i{font-style:normal;font-size:.74rem;color:var(--ink)} .et-sum .imp .ir i .f{font-size:.64rem;color:var(--muted)}
@@ -1726,7 +1726,7 @@ function etapasHtml(base, act) {
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar</small><b>${uf(adj.pf)} UF</b><em>proyectos en «Facturar»</em>${ufClp(adj.pf)}<span class="ps" style="color:#15803d;font-weight:700;font-size:.9rem">${clp(adj.pfL)} neto/líq.</span></div>
-    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · líquido</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
+    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>facturas y boletas emitidas</em></div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
