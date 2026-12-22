@@ -1,10 +1,10 @@
 /* Service worker — POWER, versión 20261008-1940
    Página: primero la red (así llegan las versiones nuevas) y, sin conexión, la copia guardada.
    Íconos, manifiesto y fuentes: copia guardada. Datos (Supabase, UF): siempre por la red, nunca en caché. */
-const CACHE = 'power-20261216-1200';
+const CACHE = 'power-20261222-1300';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE))); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('power-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request; if (r.method !== 'GET') return;
   // norma de emisión PDF (compartida por las apps): primero la red y, sin conexión, la copia guardada

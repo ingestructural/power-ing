@@ -1628,7 +1628,7 @@ async function start() {
   COLS.forEach(c => db.collection(c).onSnapshot(snap => {
     S[c] = snap.docs.map(d => ({...d.data(), id: d.id})); S.loaded[c] = true; render();
   }, e => toast('No se pudo leer ' + c + ': ' + e.code)));
-  // cotizaciones del Cotizador (cotizador-ing.netlify.app): solo lectura en POWER, fuera de COLS para no tocar respaldos
+  // cotizaciones del Cotizador (ingestructural.github.io/COTIZADOR): solo lectura en POWER, fuera de COLS para no tocar respaldos
   db.collection('cotizaciones').onSnapshot(snap => { S.cotizaciones = snap.docs.map(d => ({...d.data(), id: d.id})); render(); }, () => {});
   db.collection('cotizador_config').onSnapshot(snap => { const d = snap.docs.find(x => x.id === 'firma'); S.firmaCot = d ? d.data() : null; }, () => {});
   db.collection('config').onSnapshot(snap => {
@@ -2427,7 +2427,7 @@ function bjAgregarForm(it, archivo) {
 const bjAgregBtn = it => `<button class="bjm-agr" data-bja="agregar" data-id="${esc(it.id)}" title="Agregar al proyecto de esta tarjeta una HES, HAS o WE que llegó después">＋ HES / HAS / WE</button>`;
 const bjAgregNums = it => (it.agregados || []).flatMap(a => [['HES', a.hes], ['WE', a.we], ['HAS', a.has]].filter(n => n[1]).map(n => `<span class="bjm-n bjm-n-agr" title="Agregado a mano el ${esc(fdate(a.el))}"><small>${n[0]} +</small>${esc(n[1])}</span>`)).join('');
 /* ------------------------------------------------------------------ cotizaciones (guardadas desde el Cotizador) */
-const COT_URL = 'https://cotizador-ing.netlify.app/';
+const COT_URL = 'https://ingestructural.github.io/COTIZADOR/';
 // también por los códigos anteriores del proyecto (cambio de mandante o año): la cotización se emitió con el código antiguo
 const codigosDe = p => [p.codigo, ...(p.historial || []).map(h => h.codigo)].filter(Boolean);
 const cotDe = p => { const cs = codigosDe(p); return S.cotizaciones.filter(c => c.proyId === p.id || (c.numero && cs.includes(c.numero))); };
@@ -2465,7 +2465,7 @@ const COT_TIPO = {rapida: 'Express', formal: 'Formal', flexible: 'Flexible', mar
 const COT_EST = {Borrador: '', Emitida: 'p-warn', Aceptada: 'p-ok', Rechazada: 'p-bad'};
 /* Pestaña Cotizaciones (2026-12-15, ING): orden y filtros + cotizaciones que están solo en Archivo ING (PDF sin datos en el Cotizador).
    Mismo criterio que «Cotizaciones guardadas» del Cotizador (archivadas): PDF subidos a mano, externos, o de cotizaciones borradas (solo su último PDF).
-   «Pasar al Cotizador» abre cotizador-ing.netlify.app/#archivo=<id>, que la crea y guarda en POWER. */
+   «Pasar al Cotizador» abre ingestructural.github.io/COTIZADOR/#archivo=<id>, que la crea y guarda en POWER. */
 S.cotArch = null; S.cotArchErr = ''; S.cotOrd = {k: 'fecha', d: -1}; S.cotCli = ''; S.cotEst = ''; S.cotOri = '';
 let cotArchBusy = false;
 async function cotArchCargar(forzar) {
