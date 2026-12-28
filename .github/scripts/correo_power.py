@@ -282,6 +282,22 @@ def carpetas_de(M):
         if m: out.append((m.group(1) or m.group(2)))
     return out
 
+def pasa_cabecera(hdr, cfg, d0=None):
+    """Filtro rápido con solo la cabecera (sin bajar el correo ni sus PDF, ING 2026-12-28): fecha, publicidad y remitentes.
+    Mismas reglas que procesar(); si dice False el correo no interesa."""
+    try: msg = email.message_from_bytes(hdr)
+    except Exception: return True
+    if d0:
+        try:
+            if email.utils.parsedate_to_datetime(msg.get('Date')) < d0: return False
+        except Exception: pass
+    if cfg.get('sinPublicidad', True) and (msg.get('List-Unsubscribe') or str(msg.get('Precedence') or '').lower() in ('bulk', 'list', 'junk')): return False
+    _, de_dir = email.utils.parseaddr(dec(msg.get('From')))
+    if not de_dir: return True
+    if coincide(de_dir, cfg.get('excluir') or []): return False
+    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return False
+    return True
+
 def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     msg = email.message_from_bytes(raw)
     if d0:   # POP no filtra por fecha: se descartan aquí los correos más antiguos que el período
@@ -373,6 +389,9 @@ def revisar_pop(clave, host, port, user, pw, cfg, vistos, proyectos, ahora, est)
             vid = f'{clave}:INBOX:{uid}'
             if vid in vistos: continue
             vistos[vid] = ahora.strftime('%Y-%m-%d')
+            try:   # TOP n 0 = solo la cabecera: los correos que no interesan no se bajan completos
+                if not pasa_cabecera(b'\r\n'.join(P.top(int(num), 0)[1]), cfg, d0): est['revisados'] += 1; continue
+            except poplib.error_proto: pass
             raw = b'\r\n'.join(P.retr(int(num))[1])   # RETR no borra: el borrado solo ocurre con DELE
             try: procesar(raw, 'INBOX', vid, cfg, proyectos, ahora, est, items, d0)
             except Exception as e: est['omitidos'] = est.get('omitidos', 0) + 1; print('correo omitido:', type(e).__name__)
@@ -410,9 +429,21 @@ def revisar(clave, cfg, vistos, proyectos, ahora):
             if typ != 'OK': est['error'] = (est['error'] + ' ' if est['error'] else '') + f'Carpeta no encontrada: {carpeta}.'; continue
             typ, data = M.uid('SEARCH', None, 'SINCE', desde)
             uids = (data[0] or b'').split()[-MAX_POR_CARPETA:]
+            nuevos_u = [u for u in uids if f'{clave}:{carpeta}:{u.decode()}' not in vistos]
+            utiles = set(nuevos_u)
+            for i in range(0, len(nuevos_u), 200):   # cabeceras en lotes: solo se bajan completos los correos de los remitentes de interés
+                lote = nuevos_u[i:i + 200]
+                try:
+                    typ, hd = M.uid('FETCH', b','.join(lote), '(BODY.PEEK[HEADER.FIELDS (FROM DATE LIST-UNSUBSCRIBE PRECEDENCE)])')
+                    for x in hd or []:
+                        if not isinstance(x, tuple): continue
+                        m = re.search(rb'UID (\d+)', x[0])
+                        if m and not pasa_cabecera(x[1], cfg):
+                            utiles.discard(m.group(1)); vistos[f'{clave}:{carpeta}:{m.group(1).decode()}'] = ahora.strftime('%Y-%m-%d'); est['revisados'] += 1
+                except Exception: pass   # si el servidor no responde la consulta por lotes, se revisa como antes
             for u in reversed(uids):
                 vid = f'{clave}:{carpeta}:{u.decode()}'
-                if vid in vistos: continue
+                if vid in vistos or u not in utiles: continue
                 typ, md = M.uid('FETCH', u, '(BODY.PEEK[])')
                 raw = next((x[1] for x in md if isinstance(x, tuple)), None)
                 vistos[vid] = ahora.strftime('%Y-%m-%d')
