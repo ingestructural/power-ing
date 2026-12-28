@@ -4011,16 +4011,19 @@ async function epPDF(E) {
     {h: true, c: ['Ítem', 'N° OC / OS / ODC', 'Fecha emisión', 'Alcance cubierto', `Monto ${nb} (UF)`]},
     {c: ['1', p.oc || '-', fdate(p.ocFecha) || '-', p.glosaFact || projName(p), uf(E.M)]},
     {b: true, f: LF, c: [{t: 'TOTAL CONTRATADO', span: 4, al: 'r'}, uf(E.M)]}]);
-  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [];
+  /* ING 2026-12-28: la tabla HES · WE va siempre en el punto 2, también con una sola HES (proyecto sin posiciones):
+     una fila con la HES y la WE de la ficha y el monto total contratado. */
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we)
+    : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: p.glosaFact || '', montoUF: E.M}] : []);
   const refs = (PS.length ? [['HAS', p.has]] : [['HES', p.hes], ['HAS', p.has], ['WE', p.we]]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
-  if (PS.length) {   // OC con varias posiciones: detalle de HES y WE por posición
+  if (PS.length) {   // detalle de HES y WE (por posición si la OC tiene varias)
     st.y += 1.5;
     // monto por posición (ING 2026-12-16): cada HES autoriza su propio monto; la boleta o factura lleva una línea por posición
     const conM = PS.some(x => x.montoUF > 0), sumM = PS.reduce((a, x) => a + (+x.montoUF || 0), 0);
     tabla([{w: 12, al: 'c'}, {w: 26, al: 'c'}, {w: 26, al: 'c'}, {w: 64}, {w: 22, al: 'c'}, {w: 25, al: 'r'}], [
       {h: true, c: ['Pos.', 'HES', 'WE', 'Descripción', 'Fecha', `Monto ${nb} (UF)`]},
       ...PS.map((x, i) => ({c: [x.pos || String(i + 1), x.hes || '-', x.we || '-', x.desc || '-', fdate(x.hesFecha || x.weFecha) || '-', x.montoUF > 0 ? uf(+x.montoUF) : '-']})),
-      ...(conM ? [{b: true, f: LF, c: [{t: 'TOTAL POSICIONES', span: 5, al: 'r'}, uf(sumM)]}] : [])]);
+      ...(conM && PS.length > 1 ? [{b: true, f: LF, c: [{t: 'TOTAL POSICIONES', span: 5, al: 'r'}, uf(sumM)]}] : [])]);
     if (conM && Math.abs(sumM - E.M) > 0.005) nota('La suma de las posiciones (' + uf(sumM) + ' UF) no coincide con el total contratado (' + uf(E.M) + ' UF).');
   }
   nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
