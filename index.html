@@ -2233,13 +2233,13 @@ function calcEmp(y) {
   const ingresos = (percibido ? ingPerc : ingDev) + (E.otrosIng || 0);
   const gastos = (E.gastos || 0) + (E.activo || 0);
   const rli = Math.max(0, ingresos - gastos), retiros = E.retiros || 0;
-  const usaInc = E.incentivo !== false, inv = Math.max(0, rli - retiros), tope = Math.round(5000 * ufCierre(y));
+  const idpcPag = E.idpcPag || 0, usaInc = E.incentivo !== false, inv = Math.max(0, rli - retiros - idpcPag), tope = Math.round(5000 * ufCierre(y));
   const ded = usaInc ? Math.min(Math.round(inv * 0.5), tope) : 0, topado = usaInc && Math.round(inv * 0.5) > tope;
   const base = rli - ded, t = idpcFor(y), imp = Math.round(base * t);
   const ppm = rowsM.reduce((s, r) => s + r.ppm, 0), saldo = imp - ppm;
   // efecto marginal de $1 M más de retiro o de gasto pagado
   const kRet = usaInc && !topado && rli > retiros ? 0.5 * t : 0, kGas = usaInc && !topado && rli > retiros ? 0.5 * t : t;
-  return {E, percibido, rowsM, ingPerc, ingDev, ingresos, gastos, rli, retiros, usaInc, inv, tope, ded, topado, base, t, imp, ppm, saldo, kRet, kGas, tasaPPM};
+  return {E, percibido, rowsM, ingPerc, ingDev, ingresos, gastos, rli, retiros, idpcPag, usaInc, inv, tope, ded, topado, base, t, imp, ppm, saldo, kRet, kGas, tasaPPM};
 }
 function tribNav() {
   const y = S.impYear, e = calcEmp(y), p = calcPer(y), hoy = new Date(), mI = hoy.getMonth(), yI = hoy.getFullYear();
@@ -2310,6 +2310,7 @@ function vImpEmpresa() {
       <div>Activo fijo comprado <span class="small muted">(se rebaja completo en Pro Pyme)</span></div><div class="v">${inp('activo', E.activo)}</div>
       <div><b>Utilidad tributaria (base antes del incentivo)</b></div><div class="v"><b>${clp(C.rli)}</b></div>
       <div>Retiros o dividendos pagados en ${y} <span class="small muted">(todos los socios)</span></div><div class="v">${inp('retiros', C.retiros)}</div>
+      <div>Impuesto de 1ª categoría pagado en ${y} <span class="small muted">(F22 de abril; se resta de lo invertido)</span></div><div class="v">${inp('idpcPag', C.idpcPag)}</div>
       <div><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="em-incentivo" data-empchk="incentivo" ${C.usaInc ? 'checked' : ''}> Incentivo al ahorro (art. 14 E): 50 % de lo que queda invertido</label></div><div class="v">${C.usaInc ? '−' + clp(C.ded) : '—'}${C.usaInc ? `<span class="l2">invertido ${clp(C.inv)}${C.topado ? ' · tope 5.000 UF' : ''}</span>` : ''}</div>
       <div>Base imponible</div><div class="v">${clp(C.base)}</div>
       <div><b>Impuesto de 1ª categoría (${pct(C.t)})</b></div><div class="v"><b>${clp(C.imp)}</b></div>
@@ -2319,7 +2320,7 @@ function vImpEmpresa() {
     <div class="sens"><b>Antes del 31 de diciembre</b>
       <div>Cada $1.000.000 más de retiros: <b>${C.kRet ? '+' + clp(1e6 * C.kRet) : 'sin efecto en la empresa'}</b> de impuesto de la empresa${C.kRet ? '' : ''}.</div>
       <div>Cada $1.000.000 más de gastos pagados o activo fijo: <b>−${clp(1e6 * C.kGas)}</b>.</div></div>
-    <p class="note">Base Pro Pyme: ingresos percibidos menos gastos pagados (LIR art. 14 D N°3). Incentivo al ahorro (art. 14 E): rebaja el 50 % de la utilidad que queda en la empresa (utilidad menos retiros del año), con tope de 5.000 UF; se opta cada año en el F22 y lo rebajado tributa en impuestos finales al retirarse. Tasa 12,5 % en los años comerciales 2024 a 2027 (Ley 21.755) y 15 % en 2028; las tasas están en Parámetros. No incluye reajuste ni gastos rechazados. Estimación referencial; no reemplaza el F22 ni la revisión del contador.</p></div>
+    <p class="note">Base Pro Pyme: ingresos percibidos menos gastos pagados (LIR art. 14 D N°3). Incentivo al ahorro (art. 14 E): rebaja el 50 % de la utilidad que queda en la empresa (utilidad menos retiros y menos el impuesto de 1ª categoría pagado en el año), con tope de 5.000 UF; se opta cada año en el F22 y lo rebajado tributa en impuestos finales al retirarse. Tasa 12,5 % en los años comerciales 2024 a 2027 (Ley 21.755) y 15 % en 2028; las tasas están en Parámetros. No incluye reajuste ni gastos rechazados. Estimación referencial; no reemplaza el F22 ni la revisión del contador.</p></div>
   </div>`;
 }
 /* ------------------------------------------------------------------ bandeja de correo (propuestas preparadas por Claude desde Gmail) */
