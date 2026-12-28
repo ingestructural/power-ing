@@ -968,6 +968,7 @@ nav.tabs .tgrp{font-size:.66rem}
 .et-sum .ing{cursor:pointer;transition:box-shadow .15s} .et-sum .ing:hover{box-shadow:0 0 0 2px #0f2a4a33}
 .et-sum .ing.on{box-shadow:0 0 0 2px #0f2a4a;background:color-mix(in srgb,var(--panel) 88%,#0f2a4a)}
 
+@keyframes pulso{0%,100%{box-shadow:0 0 0 0 #c2410c00}50%{box-shadow:0 0 0 5px #c2410c88}} .btn.pulso{animation:pulso .8s ease-in-out 3}
 .et-sum em{font-style:normal;font-size:.7rem;color:var(--muted);margin-left:6px}
 .et-sum .imp .ir{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.3}
 .et-sum .imp .ir i{font-style:normal;font-size:.74rem;color:var(--ink)} .et-sum .imp .ir i .f{font-size:.64rem;color:var(--muted)}
@@ -3956,7 +3957,9 @@ function wireEP(rec, corr) {
          <span class="muted">≈ ${clp(E.tot * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}${E.post.length ? `<br><span class="warnt">No se descuentan ${E.post.map(d => d.t.toLowerCase() + ' N° ' + esc(d.numero) + ' (' + esc(fdate(d.fecha)) + ')').join(', ')}: son posteriores al EP que se corrige.</span>` : ''}`; };
   document.querySelectorAll('.ep-pct').forEach(i => i.addEventListener('input', pinta)); pinta();
   const b100 = $('#ep100'); if (b100) b100.onclick = () => { document.querySelectorAll('.ep-pct').forEach(i => { i.value = '100'; i.dispatchEvent(new Event('input', {bubbles: true})); }); pinta(); };
-  $('#bEP').onclick = () => { const av = leerEP();
+  $('#bEP').onclick = () => { const av = leerEP(), dw = $('#bEP').closest('.drawer');
+    if (dw && dw.dataset.sucio) { const bs = $('#bSave'); if (bs) { bs.classList.add('pulso'); bs.scrollIntoView({block: 'nearest'}); setTimeout(() => bs.classList.remove('pulso'), 2400); }
+      return toast('La ficha tiene cambios sin guardar. Presione Guardar y vuelva a emitir el estado de pago.'); }
     if (Object.values(av).some(v => v < 0 || v > 100)) return toast('El avance debe estar entre 0 y 100 %');
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
     epSalida(E); };
@@ -4306,8 +4309,11 @@ function wireTerceros(rec) {
             const et = document.getElementById('e-ocTipo'); if (x.ocTipo && et && bjDig(e.value) === bjDig(x.oc)) et.value = x.ocTipo; }
           const r = (x.hes || x.has || x.we) ? poner(x) : {msg: ''};
           out.push(file.name + ': ' + ([oc, r.msg.replace(/^Se llenó: /, '').replace(/\. Revise y presione Guardar\.$/, '')].filter(Boolean).join(' · ') || (x.hes || x.we || x.has ? 'ya estaba' : msg))); }
-        L.innerHTML = out.map(t => esc(t)).join('<br>') + (out.length ? '<br><b>Revise y presione Guardar.</b>' : ''); };
+        L.innerHTML = out.map(t => esc(t)).join('<br>') + (out.length ? '<br><b>Revise y presione Guardar.</b>' : '');
+        const dwx = L.closest('.drawer'); if (dwx && out.some(t => !/ya estaba$/.test(t))) dwx.dataset.sucio = '1'; };
       const dz = $('#epDrop'), dw = dz && dz.closest('.drawer');
+      /* ING 2026-12-28: cambios de la ficha sin guardar → el EP los ignoraría; se marca la ficha para avisar antes de emitir */
+      if (dw) ['input', 'change'].forEach(ev => dw.addEventListener(ev, e => { if (!e.target.closest('.epb')) dw.dataset.sucio = '1'; }));
       if (dz) { $('#epFile').onchange = e => { leerEp(e.target.files); e.target.value = ''; };
         [dz, dw].forEach(t => { t.addEventListener('dragover', e => { if (![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); dz.classList.add('on'); });
           t.addEventListener('dragleave', e => { if (!dw.contains(e.relatedTarget)) dz.classList.remove('on'); });
