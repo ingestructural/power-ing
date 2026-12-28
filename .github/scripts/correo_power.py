@@ -142,6 +142,73 @@ PATRONES = {
     'oc':  [r'\b(?:OC|ODC|O\.C\.|OS|PO)\b' + SEP + NUM, r'(?i:orden\s+de\s+(?:compra|servicios?))' + SEP + NUM, r'(?i:purchase\s+order)' + SEP + NUM],
 }
 FECHA = re.compile(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})')
+MESES = {m: i + 1 for i, m in enumerate('enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre'.split())}
+FECHA_TXT = re.compile(r'(?i)(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|sept?iembre|octubre|noviembre|diciembre)\s+(?:de\s+|del\s+)?(\d{4})')
+FECHA_ISO = re.compile(r'(\d{4})-(\d{2})-(\d{2})')
+
+def iso(d, m, y):
+    """dd, mm, aaaa → 'aaaa-mm-dd' si es una fecha válida entre 2015 y el año próximo; si no, ''."""
+    try:
+        f = dt.date(int(y), int(m), int(d))
+        return f.isoformat() if 2015 <= f.year <= dt.date.today().year + 1 else ''
+    except Exception: return ''
+
+def fecha_en(t):
+    """Primera fecha del texto (dd/mm/aaaa, dd.mm.aaaa, aaaa-mm-dd o «24 de diciembre de 2026»), con su posición."""
+    best = None
+    for rx, f in ((FECHA, lambda m: iso(m.group(1), m.group(2), m.group(3))), (FECHA_ISO, lambda m: iso(m.group(3), m.group(2), m.group(1))),
+                  (FECHA_TXT, lambda m: iso(m.group(1), MESES.get(m.group(2).lower().replace('setiembre', 'septiembre'), 0), m.group(3)))):
+        for m in rx.finditer(t or ''):
+            v = f(m)
+            if v:
+                if not best or m.start() < best[1]: best = (v, m.start())
+                break
+    return best
+
+F_ROT = r'(?i)fecha(?:\s+(?:de\s+)?(?:emisi[oó]n|documento|creaci[oó]n|pedido|orden|contabilizaci[oó]n|aceptaci[oó]n|HES|HAS|WE|OC))?\.?\s*:?'
+
+def fecha_rotulada(t):
+    """Fecha que sigue a la palabra «Fecha …» (la del documento)."""
+    for m in re.finditer(F_ROT, t or ''):
+        f = fecha_en(t[m.end():m.end() + 60])
+        if f and f[1] < 40: return f[0]
+    return ''
+
+def leer_doc(t):
+    """Números y FECHAS de un PDF oficial según su formato (mismo criterio que bjLeerNums de POWER, index.html).
+    HES SAP (Arauco/Camanchaca), HAS CMPC y orden de compra/servicio. Devuelve p. ej. {'hes': …, 'hesFecha': 'aaaa-mm-dd', 'oc': …, 'ocFecha': …}."""
+    out, t = {}, t or ''
+    if re.search(r'(?i)hoja\s+de\s+entrada\s+de\s+servicio', t):
+        h = re.search(r'(?i)N[uú]mero\s*/\s*Fecha(?:\s*/\s*Pago\s+Final)?\D{0,120}?(\d{8,12})\s*/\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
+        if h: out['hes'] = h.group(1); out['hesFecha'] = iso(h.group(2), h.group(3), h.group(4))
+        o = re.search(r'(?i)Posici[oó]n\s+(?:de\s+)?pedido\s*/\s*Fecha\D{0,120}?(\d{8,12})\s*/\s*(\d{1,5})\s*/\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
+        if o: out['oc'] = o.group(1); out['ocFecha'] = iso(o.group(3), o.group(4), o.group(5))
+        c = re.search(r'(?i)Fecha\s+Contabilizaci[oó]n\s*:?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
+        if c: out['weFecha'] = iso(c.group(1), c.group(2), c.group(3))
+        out['_tipo'] = 'hes'
+    elif re.search(r'(?i)hoja\s+(?:de\s+)?aceptaci[oó]n\s+de\s+servicio', t):
+        h = re.search(r'(?i)N[uú]mero\s*:\s*(\d{8,12})', t)
+        if h: out['has'] = h.group(1)
+        f = re.search(r'(?i)Fech\.?\s*HAS\s*:\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
+        if f: out['hasFecha'] = iso(f.group(1), f.group(2), f.group(3))
+        o = re.search(r'(?i)Orden\s+de\s+servicio\s*:\s*(\d{8,12})', t)
+        if o: out['oc'] = o.group(1)
+        fp = re.search(r'(?i)Fecha\s+Pedido\s*:\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
+        if fp: out['ocFecha'] = iso(fp.group(1), fp.group(2), fp.group(3))
+        out['_tipo'] = 'has'
+    elif re.search(r'(?i)entrada\s+de\s+mercanc|documento\s+de\s+material', t[:800]):
+        out['_tipo'] = 'we'
+    elif re.search(r'(?i)orden\s+de\s+(?:compra|servicios?|trabajo)|purchase\s+order|pedido\s+de\s+compra', t[:1500]):
+        out['_tipo'] = 'oc'
+        u = re.search(r'(?i)(?:total|valor\s+neto|neto)[^\n]{0,40}?\bUF\b\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{1,4}|\d+,\d{1,4}|\d+(?:\.\d{1,4})?)(?![\d,])', t)
+        if u:
+            try:
+                v = float(u.group(1).replace('.', '').replace(',', '.')) if ',' in u.group(1) else float(u.group(1))
+                if 0 < v < 100000: out['ocUF'] = round(v, 2)
+            except ValueError: pass
+    f = fecha_rotulada(t)   # fecha general del documento
+    if f and out.get('_tipo') and not out.get(out['_tipo'] + 'Fecha'): out[out['_tipo'] + 'Fecha'] = f
+    return out
 
 def extraer(texto):
     """Primer número encontrado por tipo, con el trozo de texto donde aparece.
@@ -252,6 +319,27 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     desc = descripciones([t for _, t, _ in pdfs] + [cuerpo_nuevo])
     desc += [l for l in lineas if l not in desc][:3]   # línea que acompaña al número en el PDF o el correo
     if desc: it['descripcion'] = desc
+    # FECHAS (ING 2026-12-28): cada OC, HES, WE y HAS con la fecha impresa en su documento; si no se encuentra,
+    # la del correo, marcada en 'fechaCorreo' para revisarla en POWER
+    docs = [leer_doc(t) for _, t, _ in pdfs]
+    for d in docs:
+        for k in ('oc', 'hes', 'we', 'has'):
+            if d.get(k) and not it.get(k): it[k] = d[k]   # p. ej. HES SAP que no dice «HES» junto al número
+            propio = d.get(k) == it.get(k) if d.get(k) else (d.get('_tipo') == k or (k == 'we' and d.get('_tipo') == 'hes'))
+            if it.get(k) and d.get(k + 'Fecha') and propio and k + 'Fecha' not in it: it[k + 'Fecha'] = d[k + 'Fecha']
+        if d.get('ocUF') and 'ocUF' not in it: it['ocUF'] = d['ocUF']
+    sin = []
+    for k in ('oc', 'hes', 'we', 'has'):
+        if not it.get(k) or it.get(k + 'Fecha'): continue
+        # fecha escrita junto al número (hasta 160 caracteres después) en el texto donde apareció
+        for donde, t in origenes:
+            i = (t or '').find(it[k])
+            if i < 0 or donde == 'el nombre de un adjunto': continue
+            f = fecha_en(t[i:i + len(it[k]) + 160])
+            if f: it[k + 'Fecha'] = f[0]; break
+        if not it.get(k + 'Fecha') and not (k == 'oc' and (it.get('hes') or it.get('we') or it.get('has'))):
+            it[k + 'Fecha'] = rec; sin.append(k)   # la OC citada en una HES/WE no necesita fecha: la trae su propia OC
+    if sin: it['fechaCorreo'] = sin
     if cods: it['codigo'] = cods[0]
     for _, t, _ in pdfs:   # posición de la OC y su monto (HES SAP)
         pos, uf = hes_posicion(t)
