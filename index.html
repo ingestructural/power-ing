@@ -853,7 +853,7 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .co-panel summary::-webkit-details-marker{display:none}
 .co-panel summary .co-tit{font-size:1.05rem;font-weight:700;color:#1e3a8a}
 .co-panel summary .co-ico{font-size:1.2rem}
-.co-panel summary .co-cfg{margin-left:auto;background:#1d4ed8;color:#fff;border-radius:4px;padding:3px 10px;font-size:.8rem;font-weight:600}
+.co-panel summary .co-acc{margin-left:auto;display:inline-flex;gap:6px}.co-panel summary .co-acc .btn{background:#fff;font-weight:700;padding:5px 12px;font-size:.85rem;border:1px solid #1d4ed8;color:#1d4ed8}.co-panel summary .co-cfg{background:#1d4ed8;color:#fff;border-radius:4px;padding:3px 10px;font-size:.8rem;font-weight:600}
 .co-panel[open] summary .co-cfg::after{content:' ▴'} .co-panel:not([open]) summary .co-cfg::after{content:' ▾'}
 .co-panel[open] summary{padding-bottom:8px;border-bottom:1px solid #bfdbfe;margin-bottom:6px}
 .co-spin{display:inline-block;animation:coGira 1s linear infinite;margin-left:4px;font-weight:700}
@@ -2852,7 +2852,7 @@ function coPanel() {
     const todas = [...new Set([...conoc, ...cc.carpetas])];
     return todas.length > 1 || conoc.length ? `<div class="co-carp">${todas.map(f => `<label><input type="checkbox" data-cocarp="${k}" value="${esc(f)}" ${cc.carpetas.includes(f) ? 'checked' : ''}> ${esc(f === 'INBOX' ? 'Bandeja de entrada (INBOX)' : f)}</label>`).join('')}</div>`
       : `<input data-cocarpt="${k}" data-noupper value="${esc(cc.carpetas.join(', '))}" placeholder="INBOX"><span class="small muted"> (las demás carpetas aparecen aquí después de la primera revisión)</span>`; };
-  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><span class="co-ico">✉</span><span class="co-tit">Lectura automática de correo</span> ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando correos… <span class="small">desde las ${new Date(E.enCurso).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span></span>` : ''}<span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span><span class="co-cfg">⚙ Configurar</span></summary>
+  return `<details class="co-panel" ${S.coAbierto ? 'open' : ''}><summary><span class="co-ico">✉</span><span class="co-tit">Lectura automática de correo</span> ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando correos… <span class="small">desde las ${new Date(E.enCurso).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span></span>` : ''}<span class="small muted">· ${hora ? 'última revisión ' + hora + (E.agregados ? ' · ' + E.agregados + ' agregado' + (E.agregados === 1 ? '' : 's') : '') : 'aún no se ha ejecutado'} · cada hora</span><span class="co-acc"><button class="btn ghost mini" data-bja="coAhora" title="Revisa ahora los correos nuevos, sin esperar la revisión de cada hora">⟳ Revisar ahora</button><button class="btn ghost mini" data-bja="coReset" title="Vuelve a leer todos los correos del período; en las tarjetas que ya están completa fechas y PDF">Volver a revisar todo</button></span><span class="co-cfg">⚙ Configurar</span></summary>
     <p class="small">Revisa los correos de las carpetas marcadas (se omite la publicidad y los boletines masivos), busca números <b>HES, WE, HAS y OC/ODC</b> en el asunto, el texto y los PDF adjuntos, y deja aquí una tarjeta por correo. No marca los correos como leídos ni cambia nada en POWER hasta que presione «Aplicar cambios».</p>
     ${Object.entries(CO_CTAS).map(([k, m]) => `<div class="co-cta"><label class="co-on"><input type="checkbox" data-coon="${k}" ${c.cuentas[k].activa !== false ? 'checked' : ''}> <b>${m}</b></label> <span class="small">${est(k)}</span>
       <div class="small muted" style="margin:4px 0 2px">Carpetas que se revisan</div>${carp(k)}</div>`).join('')}
@@ -2864,8 +2864,6 @@ function coPanel() {
       <input id="coGh" type="password" data-noupper autocomplete="off" placeholder="${gh.token ? '•••••••• guardada el ' + esc(fdate(String(gh.guardado || '').slice(0, 10)) || '') + ' · pegue otra para cambiarla' : 'github_pat_…'}"></label>
       ${S.coTokErr ? `<span class="warn small">⚠ ${esc(S.coTokErr)}</span>` : gh.token ? '<span class="ok-t small">✓ Clave guardada: «Revisar ahora» revisa al instante</span>' : '<span class="muted small">Sin clave, la revisión pedida espera a la corrida automática de GitHub.</span>'}</div>
     <div class="actions" style="justify-content:flex-start"><button class="btn" data-bja="coSave">Guardar</button>
-      <button class="btn ghost" data-bja="coAhora" title="Revisa ahora los correos nuevos, sin esperar la revisión de cada hora">⟳ Revisar ahora</button>
-      <button class="btn ghost" data-bja="coReset" title="Vuelve a leer ahora todos los correos del período (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
       ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : ((c._reiniciar && (!E || c._reiniciar !== E.reinicio)) || (c._pedido && (!E || c._pedido !== E.pedido))) ? `<span class="co-run co-wait">⏳ Pedida: espera la corrida automática</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}</div>
   </details>`;
 }
@@ -3137,7 +3135,8 @@ function bindBandeja(pane) {
     c.ondragover = e => { if (![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); c.classList.add('bj-drop-on'); };
     c.ondragleave = e => { if (!c.contains(e.relatedTarget)) c.classList.remove('bj-drop-on'); };
     c.ondrop = e => { const fl = [...e.dataTransfer.files]; if (!fl.length) return; e.preventDefault(); c.classList.remove('bj-drop-on'); bjAgregarForm(it, fl); }; });
-  pane.querySelectorAll('[data-bja]').forEach(b => b.onclick = async () => {
+  pane.querySelectorAll('[data-bja]').forEach(b => b.onclick = async (ev) => {
+    if (ev && b.closest('summary')) { ev.preventDefault(); ev.stopPropagation(); }   // botones en la línea del panel: no abren ni cierran «Configurar»
     const a = b.dataset.bja, it = bjItems().find(x => x.id === b.dataset.id);
     try {
       if (a === 'pegar') {
