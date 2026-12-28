@@ -975,12 +975,9 @@ nav.tabs .tgrp{font-size:.66rem}
 .et-sum .ps{display:block;font-size:.72rem;color:var(--muted);font-family:var(--ff-m)}
 .etapas{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
 /* check «HES · WE · OC verificadas» en proyectos por facturar (ING 2026-12-28) */
-.vchk{display:flex;align-items:center;gap:6px;margin:5px 0 0;padding:3px 8px 3px 4px;border:1.5px solid #9CA3AF;border-radius:5px;background:var(--panel);color:#4b5563;font:600 .68rem var(--ff-d);cursor:pointer;white-space:nowrap;min-width:150px;box-sizing:border-box}
-.vchk .bx{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1.5px solid #9CA3AF;border-radius:3px;background:#fff;font-size:.8rem;font-weight:900;line-height:1;flex:none}
-.vchk:hover{border-color:#15803d;color:#15803d}
-.vchk.ok{border-color:#15803d;background:#dcfce7;color:#15803d}
-.vchk.ok .bx{background:#16a34a;border-color:#15803d;color:#fff}
-.pcard .vchk{width:auto;display:inline-flex;margin:0 0 4px}
+.vchk{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:22px;height:22px;margin:0 0 0 6px;padding:0;border:1.5px solid #9CA3AF;border-radius:4px;background:#fff;color:#fff;font:900 .9rem/1 var(--ff-d);cursor:pointer;box-sizing:border-box}
+.vchk:hover{border-color:#15803d}
+.vchk.ok{background:#16a34a;border-color:#15803d}
 .etapas .et{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;flex:1 1 0;min-width:160px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-family:var(--ff-d);color:var(--ink);cursor:pointer;line-height:1.2}
 .etapas .et:hover{background:color-mix(in srgb,var(--c) 8%,var(--panel))}
 .etapas .et.on{background:color-mix(in srgb,var(--c) 14%,var(--panel));border-color:var(--c);box-shadow:inset 0 0 0 2px var(--c)}
@@ -1930,7 +1927,7 @@ const verifKey = p => [p.oc, p.hes, p.has, p.we].map(x => String(x || '').trim()
 const verifOk = p => !!(p.verifFact && p.verifFact.k === verifKey(p));
 function verifHtml(p) { if (p.estado !== 'Facturar') return '';
   const ok = verifOk(p), t = ok ? `Verificado el ${fdate(p.verifFact.f)}. Clic para quitar la marca.` : 'Marcar cuando haya revisado que la OC, la HES y el WE son los correctos (revisión adicional, no impide facturar)';
-  return `<button type="button" class="vchk${ok ? ' ok' : ''}" data-verif="${p.id}" title="${esc(t)}"${VISOR() ? ' disabled' : ''}><span class="bx">${ok ? '✓' : ''}</span>${ok ? 'HES · WE · OC verificadas' : 'Verificar HES · WE · OC'}</button>`; }
+  return `<button type="button" class="vchk${ok ? ' ok' : ''}" data-verif="${p.id}" title="${esc(t)}" aria-label="${ok ? 'HES, WE y OC verificadas' : 'Verificar HES, WE y OC'}"${VISOR() ? ' disabled' : ''}>${ok ? '✓' : ''}</button>`; }
 async function toggleVerif(pid) { const p = proyById(pid); if (!p) return; const {id, ...old} = p, ok = verifOk(p);
   try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, verifFact: ok ? null : {f: today(), k: verifKey(p)}});
     toast(ok ? `${p.codigo}: verificación quitada` : `${p.codigo}: HES, WE y OC verificadas`); }
@@ -2115,7 +2112,7 @@ function vProyectos() {
       <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}<span class="fing" title="Fecha de ingreso">${p.creado ? fdate(p.creado) : '—'}</span></td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
       <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw ${late?'late':''}">${fdate(p.entrega)}</td>
-      <td class="keep">${estSelProy(p)}${verifHtml(p)}${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
+      <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span>${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
       <td class="n c-pct">${m.pctF==null?'—':`${pct(m.pctF)}<span class="pbar"><i style="width:${Math.max(0,Math.min(100,m.pctF*100))}%"></i></span>`}</td></tr>`; }).join('')}</tbody></table></div>`
   : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}
   <p class="note">Cada estado tiene su color, que se muestra en la fila (fondo y franja izquierda) y en la etiqueta del estado: ${ESTADOS_PROY.flatMap(e => e === 'Facturar' ? [['Facturar','F'],['Facturar','B']] : e === 'Facturado' ? [['Facturado','F'],['Facturado','B']] : [[e,'']]).map(([e, d]) => pillProy(e, d)).join(' ')}</p>
@@ -2134,11 +2131,11 @@ function cardProy(p) {
   const m = proyMetrics(p), late = p.entrega && p.entrega < today() && !['Solicitar HES/WE/HAS','Facturar','Facturado','Pagado',EST_ST,'Cancelado','No adjudicado'].includes(p.estado);
   const refs = [['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x => x[1]).map(x => x[0] + ' ' + esc(x[1])).join(' · ');
   return `<div class="pcard click ${p.estado==='Cancelado'?'cancel':''} ${p.documento==='F'?'f':'b'} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
-    <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span>${estSelProy(p)}</div>
+    <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span></div>
     <div class="pc-mandt">${esc(p.mandante)}</div>
     <div class="pc-name pc-pnom">${esc(projNameVis(p))}</div>
     <div class="pc-sub">${[rutDe(p.mandante) ? '<span class="rutm" style="display:inline">' + esc(rutDe(p.mandante)) + '</span>' : '', p.contacto ? esc(TITLE(p.contacto)) : ''].filter(Boolean).join(' · ')}${refs ? `${rutDe(p.mandante) || p.contacto ? '<br>' : ''}<span class="refl">${refs}</span>` : ''}</div>
-    <div class="pc-av">${verifHtml(p)}${avisosProy(p, m)}</div>
+    <div class="pc-av">${avisosProy(p, m)}</div>
     <div class="pc-mon"><div><small>Monto</small><b>${uf(p.montoUF)} UF</b><i>${clp(m.totalCLP)} ${p.documento==='F'?'c/IVA':'bruto'}</i>${p.documento==='F'?`<i>${clp(Math.round(m.totalCLP / (1 + P().iva)))} neto</i>`:''}${cotTag(p)}</div>
       <div class="c-fac"><small>% facturado</small><b>${m.pctF==null?'—':pct(m.pctF)}</b></div>
       <div><small>Entrega</small><b class="${late?'late':''}">${fdate(p.entrega)||'—'}</b><i>${p.documento==='F'?'Factura':'Boleta'}</i></div></div>
