@@ -4014,7 +4014,7 @@ async function epPDF(E) {
   /* ING 2026-12-28: la tabla HES · WE va siempre en el punto 2, también con una sola HES (proyecto sin posiciones):
      una fila con la HES y la WE de la ficha y el monto total contratado. */
   const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we)
-    : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: p.glosaFact || '', montoUF: E.M}] : []);
+    : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: p.glosaFact || projName(p), montoUF: E.M}] : []);
   const refs = (PS.length ? [['HAS', p.has]] : [['HES', p.hes], ['HAS', p.has], ['WE', p.we]]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
   if (PS.length) {   // detalle de HES y WE (por posición si la OC tiene varias)
     st.y += 1.5;
