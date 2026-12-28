@@ -3292,7 +3292,7 @@ function siiBorrador(p) {   // {falta: [...], b: borrador}
     const PE = PS.filter(x => x._uf > 0); if (PE.length) PS.splice(0, PS.length, ...PE);
     const sum = PS.reduce((a, x) => a + (x._uf || 0), 0);
     if (mUF > 0 && PS.every(x => x.montoUF > 0) && Math.abs(sum - mUF) > 0.01) falta.push(`La suma de las posiciones (${uf(sum)} UF) no coincide con el monto del EP (${uf(mUF)} UF)`);
-    lin = PS.map(x => ({t: [oc, x.hes && 'HES ' + x.hes + (x.hesFecha ? ' ' + f6(x.hesFecha) : ''), x.we && 'WE ' + x.we + (x.weFecha ? ' ' + f6(x.weFecha) : ''), x.desc].filter(Boolean).join(' '), uf: x._uf || 0}));
+    lin = PS.map(x => ({t: [oc, x.hes && 'HES ' + x.hes + (x.hesFecha ? ' ' + f6(x.hesFecha) : ''), p.has && 'HAS ' + p.has + (p.hasFecha ? ' ' + f6(p.hasFecha) : ''), x.we && 'WE ' + x.we + (x.weFecha ? ' ' + f6(x.weFecha) : ''), x.desc].filter(Boolean).join(' '), uf: x._uf || 0}));
   } else {
     const refs = [['HES', p.hes, p.hesFecha], ['HAS', p.has, p.hasFecha], ['WE', p.we, p.weFecha]].filter(x => x[1]).map(x => x[0] + ' ' + x[1] + (x[2] ? ' ' + f6(x[2]) : '')).join(' ');
     lin = [{t: [p.codigo + (ep ? ' EP ' + ep.num : ''), oc, refs].filter(Boolean).join(' '), uf: mUF}];
@@ -3871,9 +3871,9 @@ function epAlcances(p) {
      Si las HES no cubren todo lo contratado, el resto va en una fila «Saldo de la OC sin HES». Con HES, el avance propuesto es 100 %. */
   /* Una posición sin monto (HES leída antes de que POWER leyera montos) va igual en la tabla, con una casilla para el monto. */
   /* Una sola HES (ING 2026-12-28): igual que una OC con posiciones, una fila «Pos. 1 · HES · WE — título de la cotización» por el total. */
-  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', we: p.we || '', desc: epDescUna(p, c), montoUF: null, una: true}] : []);
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : (p.hes || p.we || p.has ? [{pos: '1', hes: p.hes || '', has: p.has || '', we: p.we || '', desc: epDescUna(p, c), montoUF: null, una: true}] : []);
   if (PS.length) { const isF = p.documento === 'F', M = isF ? (p.montoUF || 0) / (1 + P().iva) : (p.montoUF || 0), sum = PS.reduce((a, x) => a + (+x.montoUF || 0), 0), T = Math.max(M, sum);
-    if (T > 0) { const L = PS.map((x, i) => ({k: 'p' + (x.hes || x.we || i), n: ['Pos. ' + (x.pos || i + 1), x.hes && 'HES ' + x.hes, x.we && 'WE ' + x.we].filter(Boolean).join(' · ') + (x.desc ? ' — ' + x.desc : ''), w: (+x.montoUF || 0) / T, def: x.hes ? 100 : 0,
+    if (T > 0) { const L = PS.map((x, i) => ({k: 'p' + (x.hes || x.we || i), n: ['Pos. ' + (x.pos || i + 1), x.hes && 'HES ' + x.hes, (x.has || (p.multiPos && p.has)) && 'HAS ' + (x.has || p.has), x.we && 'WE ' + x.we].filter(Boolean).join(' · ') + (x.desc ? ' — ' + x.desc : ''), w: (+x.montoUF || 0) / T, def: x.hes || x.has ? 100 : 0,
       sinMonto: !x.una && !(x.montoUF > 0), h: x.hes || '', we: x.we || ''}));
     if (PS[0].una) { L[0].w = 1; return {cot: c, global: false, pos: true, una: true, items: L}; }
       if (T - sum > 0.005 && !L.some(x => x.sinMonto)) L.push({k: 'pSaldo', n: 'Saldo de la OC sin HES', w: (T - sum) / T, def: 0});
@@ -3920,10 +3920,10 @@ function epFichaHtml(r, corr) {
     </tbody></table>` : '';
   return `<div class="epb full${cr ? ' epb-corr' : ''}"><div class="rt">${cr ? `Corrigiendo estado de pago N° ${esc(last.num)} (emitido el ${esc(fdate(last.fecha))}) — se reemite con el mismo número y fecha` : 'Estado de pago — % de avance acumulado por ' + (A.pos ? 'posición' : 'alcance')}</div>
     ${lista}
-    <table class="ept"><thead><tr><th>${A.pos ? 'Posición (HES · WE)' : 'Alcance'}</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
+    <table class="ept"><thead><tr><th>${A.pos ? (cur.has ? 'Posición (HES · HAS · WE)' : 'Posición (HES · WE)') : 'Alcance'}</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
     ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.sinMonto && !cr && !VISOR() ? `<input class="ep-pmon" data-h="${esc(x.h)}" data-w="${esc(x.we)}" data-noupper inputmode="decimal" placeholder="monto HES" title="Monto UF de la HES (normalmente se lee del PDF)" style="width:96px">` : uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : x.def > x.pa ? nv(x.def) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
-    ${A.una ? '<div class="small muted">Una sola HES: el avance se informa en una fila con su HES y WE. Con HES se propone 100 %.</div>' : A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
+    ${A.una ? '<div class="small muted">Sin posiciones: el avance se informa en una fila con su HES, HAS y/o WE. Con HES o HAS se propone 100 %.</div>' : A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
     ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
     <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
@@ -4027,24 +4027,28 @@ async function epPDF(E) {
   /* ING 2026-12-28: la tabla HES · WE va siempre en el punto 2, también con una sola HES (proyecto sin posiciones):
      una fila con la HES y la WE de la ficha y el monto total contratado.
      Descripción (ING 2026-12-28): título de la cotización vigente (la OC a veces no trae título); si no hay, glosa o nombre del proyecto. */
+  /* ING 2026-12-28: todo EP detalla los documentos de recepción del cliente que correspondan (HES, HAS y/o WE).
+     La columna HAS aparece solo si el proyecto tiene HAS (la HAS es del proyecto: se repite en cada posición). */
   const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we)
-    : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: epDescUna(p, c), montoUF: E.M}] : []);
-  const refs = (PS.length ? [['HAS', p.has]] : [['HES', p.hes], ['HAS', p.has], ['WE', p.we]]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
-  if (PS.length) {   // detalle de HES y WE (por posición si la OC tiene varias)
+    : (p.hes || p.we || p.has ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: epDescUna(p, c), montoUF: E.M}] : []);
+  const conHAS = !!p.has, refs = PS.length ? '' : [['HES', p.hes], ['HAS', p.has], ['WE', p.we]].filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
+  if (PS.length) {   // detalle de HES, HAS y WE (por posición si la OC tiene varias)
     st.y += 1.5;
     // monto por posición (ING 2026-12-16): cada HES autoriza su propio monto; la boleta o factura lleva una línea por posición
     const conM = PS.some(x => x.montoUF > 0), sumM = PS.reduce((a, x) => a + (+x.montoUF || 0), 0);
-    tabla([{w: 12, al: 'c'}, {w: 26, al: 'c'}, {w: 26, al: 'c'}, {w: 64}, {w: 22, al: 'c'}, {w: 25, al: 'r'}], [
-      {h: true, c: ['Pos.', 'HES', 'WE', 'Descripción', 'Fecha', `Monto ${nb} (UF)`]},
-      ...PS.map((x, i) => ({c: [x.pos || String(i + 1), x.hes || '-', x.we || '-', x.desc || '-', fdate(x.hesFecha || x.weFecha) || '-', x.montoUF > 0 ? uf(+x.montoUF) : '-']})),
-      ...(conM && PS.length > 1 ? [{b: true, f: LF, c: [{t: 'TOTAL POSICIONES', span: 5, al: 'r'}, uf(sumM)]}] : [])]);
+    const hasC = conHAS ? [{w: 24, al: 'c'}] : [], cols = conHAS ? [{w: 10, al: 'c'}, {w: 24, al: 'c'}, ...hasC, {w: 24, al: 'c'}, {w: 50}, {w: 20, al: 'c'}, {w: 23, al: 'r'}]
+      : [{w: 12, al: 'c'}, {w: 26, al: 'c'}, {w: 26, al: 'c'}, {w: 64}, {w: 22, al: 'c'}, {w: 25, al: 'r'}];
+    tabla(cols, [
+      {h: true, c: ['Pos.', 'HES', ...(conHAS ? ['HAS'] : []), 'WE', 'Descripción', 'Fecha', `Monto ${nb} (UF)`]},
+      ...PS.map((x, i) => ({c: [x.pos || String(i + 1), x.hes || '-', ...(conHAS ? [p.has] : []), x.we || '-', x.desc || '-', fdate(x.hesFecha || (conHAS && !p.multiPos ? p.hasFecha : '') || x.weFecha) || '-', x.montoUF > 0 ? uf(+x.montoUF) : '-']})),
+      ...(conM && PS.length > 1 ? [{b: true, f: LF, c: [{t: 'TOTAL POSICIONES', span: conHAS ? 6 : 5, al: 'r'}, uf(sumM)]}] : [])]);
     if (conM && Math.abs(sumM - E.M) > 0.005) nota('La suma de las posiciones (' + uf(sumM) + ' UF) no coincide con el total contratado (' + uf(E.M) + ' UF).');
   }
   nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
   st.y += 2.5;
   sec(E.pos ? '3. POSICIONES Y ESTADO DE AVANCE' : '3. ALCANCES Y ESTADO DE AVANCE');
   tabla([{w: 11, al: 'c'}, {w: 60}, {w: 21, al: 'r'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 23, al: 'r'}], [
-    {h: true, c: ['Ítem', E.pos ? 'Posición (HES · WE)' : 'Alcance', `Valor ${nb} (UF)`, 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
+    {h: true, c: ['Ítem', E.pos ? (p.has ? 'Posición (HES · HAS · WE)' : 'Posición (HES · WE)') : 'Alcance', `Valor ${nb} (UF)`, 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
     ...E.rows.map((r, i) => ({c: [String(i + 1), r.n, uf(r.val), pc1(r.pa), pc1(r.pc), pc1(r.pp), uf(r.ej)]})),
     {b: true, f: LF, c: [{t: 'TOTAL', span: 2, al: 'r'}, uf(E.M), pc1(E.avAnt), pc1(E.avAc), pc1(E.avAc - E.avAnt), uf(E.ej)]}]);
   st.y += 4;
