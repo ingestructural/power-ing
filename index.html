@@ -918,6 +918,13 @@ header.top{padding-bottom:6px!important;align-items:center!important}
 .kpis .kmas{align-self:center;background:none;border:0;color:var(--ing,#0060c1);font:600 .78rem var(--ff-d);cursor:pointer;padding:4px 8px;white-space:nowrap}
 .kpis .kmas:hover{text-decoration:underline}
 /* sección «Tributario» */
+.rrenta{border:1px solid var(--line);border-left:4px solid #6d28d9;border-radius:4px;padding:8px 12px;margin:0 0 14px;background:var(--bg)}
+.rrenta summary{cursor:pointer;font-size:.86rem;color:var(--muted)} .rrenta summary b{color:var(--ink);font-size:.95rem}
+.rr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px 24px;margin-top:8px}
+.rr-col h4{margin:0 0 4px;font:700 .78rem var(--ff-d);text-transform:uppercase;letter-spacing:.05em;color:#6d28d9}
+.rr-l{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid var(--line);font-size:.88rem}
+.rr-l b{font-family:var(--ff-m)} .rr-v{white-space:nowrap} .rr-l i{font-style:normal;font-size:.74rem;color:var(--muted)} .rr-l b.neg{color:var(--bad)} .rr-l b.pos{color:var(--ok)}
+.rr-l.sub{border-top:none;padding:0 0 0 12px;font-size:.78rem;color:var(--muted)} .rr-l.tot{font-weight:700;border-top:2px solid var(--ink)} .rr-l.tot2{font-weight:700;background:#f5f1fd;padding:4px 6px;margin-top:4px}
 .proy{margin-top:10px;border:1px solid #6d28d9;border-radius:4px;padding:8px 10px;font-size:.86rem;background:#faf8ff}
 .proy>div{display:flex;justify-content:space-between;gap:10px;margin-top:3px} .proy>div span{font-family:var(--ff-m)} .proy b.neg{color:var(--bad)} .proy b.pos{color:var(--ok)}
 input.est::placeholder{color:#7c6f9b!important;font-style:italic} .estt{font:600 .62rem var(--ff-d);text-transform:uppercase;letter-spacing:.05em;color:#6d28d9;background:#efe9fb;border-radius:3px;padding:1px 5px;white-space:nowrap}
@@ -2290,16 +2297,36 @@ function calcEmp(y, ov = {}) {
   const kRet = usaInc && !topado && rli > retiros ? 0.5 * t : 0, kGas = usaInc && !topado && rli > retiros ? 0.5 * t : t;
   return {E, est, TP, gastosB, percibido, rowsM, ingPerc, ingDev, ingresos, gastos, rli, retiros, idpcPag, usaInc, inv, tope, ded, topado, base, t, imp, ppm, saldo, kRet, kGas, tasaPPM};
 }
+function optRet(y) {   // retiro total del año (según participación) que minimiza el impuesto neto del grupo
+  const E0 = calcEmp(y), R0 = E0.retiros, top = Math.max(E0.rli, R0); let best = null;
+  for (let Rt = 0; Rt <= top; Rt += 1e6) { const r = escenarioRet(y, Rt - R0); if (!best || r.t < best.t - 1) best = {Rt, d: Rt - R0, ...r}; }
+  return best || {Rt: R0, d: 0, ...escenarioRet(y, 0)};
+}
+function resumenRenta(y, d) {
+  const E = calcEmp(y, {dRet: d}), Pp = calcPer(y, {dRet: d}), L = calcSoc(y, {dRet: d});
+  const perAnual = Pp.g.imp - Pp.incr - Pp.cIUSC - Pp.cOtros, socDev = L.reduce((a, x) => a + x.res, 0);
+  return {E, Pp, L, ret: E.retiros, retG: Pp.retiros, abrilE: E.saldo, abrilP: Pp.res, socDev, netoAbril: E.saldo + Pp.res + socDev, anualE: E.imp, anualP: perAnual, anual: E.imp + perAnual + socDev};
+}
 function tribNav() {
-  const y = S.impYear, e = calcEmp(y), p = calcPer(y), hoy = new Date(), mI = hoy.getMonth(), yI = hoy.getFullYear();
+  const y = S.impYear, hoy = new Date(), mI = hoy.getMonth(), yI = hoy.getFullYear();
   const rM = calcEmp(yI).rowsM[mI], bM = calcPer(yI).rowsM[mI];
-  const sal = v => `<b class="${v > 0 ? 'neg' : 'pos'}">${clp(Math.abs(v))}</b><em>${v > 0 ? 'a pagar' : 'devolución'}</em>`;
+  const A = resumenRenta(y, 0), O = optRet(y), B = Math.abs(O.d) >= 1e6 ? resumenRenta(y, O.d) : null;
+  const v = (x, pagar = 'paga', dev = 'devolución') => `<span class="rr-v"><i>${x > 0 ? pagar : dev}</i> <b class="${x > 0 ? 'neg' : 'pos'}">${clp(Math.abs(x))}</b></span>`;
+  const col = (R, tit) => `<div class="rr-col"><h4>${tit}</h4>
+      <div class="rr-l"><span>Retiro total del año</span><b>${clp(R.ret)}</b></div>
+      <div class="rr-l sub"><span>Usted</span><span>${clp(R.retG)}</span></div>
+      ${R.L.map(x => `<div class="rr-l sub"><span>${esc(x.nom)}</span><span>${clp(x.retiro)}</span></div>`).join('')}
+      <div class="rr-l"><span>ING Estructural, abril</span>${v(R.abrilE, 'paga')}</div>
+      <div class="rr-l"><span>Usted, abril</span>${v(R.abrilP, 'paga')}</div>
+      <div class="rr-l"><span>Socias, abril (de ellas)</span>${v(R.socDev, 'pagan', 'reciben')}</div>
+      <div class="rr-l tot"><span>Neto en abril</span>${v(R.netoAbril, 'pagan', 'reciben')}</div>
+      <div class="rr-l tot2"><span>Impuesto a la renta del año completo</span><b>${clp(R.anual)}</b></div>
+      <div class="rr-l sub"><span>empresa ${clp(R.anualE)} (incluye PPM ya pagados) · usted ${clp(R.anualP)} · socias −${clp(Math.max(0, -R.socDev))}</span></div></div>`;
   return `<div class="trib-head"><div class="trib-sub" role="tablist">${TRIB.map(([k, l, c]) => `<button type="button" role="tab" data-tsub="${k}" class="${c}" aria-selected="${S.tab === k}">${l}</button>`).join('')}</div>
-    <div class="trib-res">
-      <div class="i" title="Estimación de la renta ${y} de ING Estructural (F22 de abril ${y + 1}): impuesto de 1ª categoría menos PPM"><small>ING Estructural · renta ${y}</small>${sal(e.saldo)}</div>
-      <div class="g" title="Estimación del Global Complementario ${y} de Germán (F22 de abril ${y + 1}): impuesto menos créditos y retenciones"><small>Personal · renta ${y}</small>${sal(p.res)}</div>
-      <div title="F29 que se paga en ${MESES[(mI + 1) % 12].toLowerCase()}: IVA de las facturas de ${MESES[mI].toLowerCase()} (menos crédito ingresado) + PPM + retención de boletas a quienes no retienen"><small>F29 de ${MESES[mI].toLowerCase()} ${yI}</small><b>${clp(rM.ivaPag + rM.ppm + (bM.rt - bM.rr))}</b><em>IVA ${clp(rM.ivaPag)} · PPM ${clp(rM.ppm)}</em></div>
-    </div></div>`;
+    <div class="trib-res"><div title="F29 que se paga en ${MESES[(mI + 1) % 12].toLowerCase()}: IVA de las facturas de ${MESES[mI].toLowerCase()} (menos crédito ingresado) + PPM + retención de boletas a quienes no retienen"><small>F29 de ${MESES[mI].toLowerCase()} ${yI}</small><b>${clp(rM.ivaPag + rM.ppm + (bM.rt - bM.rr))}</b><em>IVA ${clp(rM.ivaPag)} · PPM ${clp(rM.ppm)}</em></div></div></div>
+    <details class="rrenta" ${localStorage.getItem('pw_rr') === '0' ? '' : 'open'}><summary><b>Resumen renta ${y}</b> · se declara en abril ${y + 1} · se actualiza con las facturas, boletas y datos de Tributario</summary>
+    <div class="rr-grid">${col(A, A.E.est.retiros ? 'Si se retira como un año típico' : 'Con los retiros registrados')}${B ? col(B, y === yI ? 'Retiro sugerido · hacerlo antes del 31-dic' : 'Con el retiro sugerido') : `<div class="rr-col"><h4>Retiro sugerido</h4><p class="small">${clp(A.ret)} ya es el retiro que menos impuesto deja al grupo.</p></div>`}</div>
+    <p class="note">Positivo = se paga; «reciben» = devolución. Impuesto a la renta: 1ª categoría de la empresa + Global Complementario suyo (neto del crédito) − devoluciones de las socias. No incluye IVA ni cotizaciones previsionales. Retiros repartidos según participación (Socias y retiros). Estimación referencial.</p></details>`;
 }
 function vImpuesto() {
   const y = S.impYear, C = calcPer(y), {rowsM, bruto, ret, gp, otras, cIUSC, cOtros, cot, g, res, base} = C;
@@ -2381,8 +2408,7 @@ function vSocios() {
     <div class="tbl"><table><thead><tr><th class="n">Retiro adicional</th><th class="n">Empresa</th><th class="n">Germán</th><th class="n">Socias</th><th class="n">Total grupo</th><th class="n">Cambio</th></tr></thead><tbody>
       ${pasos.map(d => { const r = escenarioRet(y, d), dt = r.t - base0.t; return `<tr${d ? '' : ' class="tot"'}><td class="n">${d ? '+' + clp(d) : 'Sin retiro adicional'}</td><td class="n">${clp(r.e)}</td><td class="n">${clp(r.p)}</td><td class="n">${clp(r.s)}</td><td class="n"><b>${clp(r.t)}</b></td><td class="n">${d ? `<b class="${dt > 0 ? 'neg' : 'pos'}">${dt > 0 ? '+' : '−'}${clp(Math.abs(dt))}</b>` : '—'}</td></tr>`; }).join('')}
     </tbody></table></div>
-    ${(() => { const R0 = E0.retiros, top = Math.max(E0.rli, R0); let best = null;
-      for (let Rt = 0; Rt <= top; Rt += 1e6) { const r = escenarioRet(y, Rt - R0); if (!best || r.t < best.t - 1) best = {Rt, ...r}; }
+    ${(() => { const best = optRet(y), R0 = E0.retiros;
       const cur = base0.t; return best ? `<div class="proy"><b>Retiro total del año que minimiza el impuesto del grupo</b>
       <div>Retiro total óptimo (según participación) <span><b>${clp(best.Rt)}</b></span></div>
       <div>Impuesto neto del grupo con ese retiro <span>${clp(best.t)}</span></div>
