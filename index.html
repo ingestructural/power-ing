@@ -953,6 +953,7 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
 .etapas .et .tl .lq{color:#15803d;font-weight:700;font-size:.82rem}
 .etapas{gap:6px!important} .etapas .et{min-width:118px!important;padding:5px 8px!important} .etapas .et.all{flex:0 0 66px!important;min-width:66px!important} .etapas .et .t{font-size:.78rem!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .etapas .et.all{flex:0 0 96px;min-width:96px}
+.etapas .et.arch{flex:0 0 104px!important;min-width:104px!important;margin-left:10px}
 /* nombre de la etapa sobre un rectángulo del color de la etapa (ING 2026-12-14); letra blanca en colores oscuros, negra en celeste y amarillo */
 .etapas .et{overflow:hidden;padding-top:0!important}
 .etapas .et .t{background:var(--c);margin:0 -8px 5px;padding:6px 8px 5px}
@@ -1713,7 +1714,7 @@ function sumProy(ps) {
     a.ufL += Math.round(m.totalCLP * k); a.pfL += Math.round((m.porFacturar || 0) * v * k);
     return a; }, {uf: 0, pf: 0, pag: 0, pp: 0, ufL: 0, pfL: 0}); }
 // resumen general (Por facturar · Pagado · Por pagar) y tarjetas de etapa; base = proyectos tras búsqueda y filtro de documento
-function etapasHtml(base, act) {
+function etapasHtml(base, act, nArch) {
   const adj = sumProy(base.filter(p => etapaDe(p.estado) === 'factu')), tot = sumProy(base);
   // total a ingresar: proyectos adjudicados en curso, monto − lo ya pagado (total y neto/líquido)
   let ingC = 0, ingL = 0; { const y = new Date().getFullYear();
@@ -1732,7 +1733,8 @@ function etapasHtml(base, act) {
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
     h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t + (g.ts ? ' ' + g.ts : ''))}: ${esc(g.d)}"><span class="t">${g.t}${g.ts ? ` <small class="ts">${g.ts}</small>` : ''}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
       <span class="tl">${g.k === 'factu' ? `<i>Por facturar</i><span>${uf(t.pf)} UF${ufClp(t.pf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.pfL)} neto/líq.</span></span>` : `<i>Monto</i><span>${uf(t.uf)} UF${ufClp(t.uf)}<span class="lq" title="Factura sin IVA · boleta menos retención">${clp(t.ufL)} neto/líq.</span></span>`}</span></button>`; });
-  h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button></div>`;
+  h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button>
+    <button type="button" class="et all arch${act === 'archivo' ? ' on' : ''}" data-etapa="archivo" style="--c:#334155" title="Archivo histórico por año: proyectos pagados, cancelados y no adjudicados de años anteriores"><span class="t">🗄 Archivo</span><span class="nu"><span class="n">${nArch || 0}</span><span class="pr">histórico</span></span></button></div>`;
   return h;
 }
 // fila bajo las etapas: estados de la etapa elegida (clic = filtrar) y avisos de cobro / pago a terceros
@@ -1846,6 +1848,29 @@ function migrarClientesSII() {
       } catch (e) {} }
     if (n) toast(`Datos SII de ${n} cliente${n === 1 ? '' : 's'} completados desde las órdenes de compra.`); })();
 }
+/* Archivo histórico por año (ING 2026-12-28). Desde el 1 de enero de 2027, al abrir Power en un año nuevo, los proyectos
+   resueltos (Pagado, Cancelado, No adjudicado, Suspendido/Terminado) pasan al archivo del año que terminó (campo p.archivo = año).
+   Se hace una vez por año (config 'archivo'.cerrado). En la vista de etapas quedan solo los vigentes y los resueltos del año en
+   curso; el archivo se consulta en la pestaña «Archivo histórico». No se borra nada: facturas, boletas, impuestos y bandeja
+   siguen viendo esos proyectos. Si un proyecto archivado vuelve a un estado vigente, sale del archivo. */
+const EST_RESUELTO = ['Pagado', 'Cancelado', 'No adjudicado', 'Suspendido / Terminado'];
+const ARCH_DESDE = 2026;   // primer año que se archiva (el 1 de enero de 2027)
+const archivado = p => !!p.archivo && EST_RESUELTO.includes(p.estado);
+let migAR = false;
+function archivarAnio() {
+  if (migAR || VISOR() || (!LOCAL && !S.loaded.config)) return;
+  const y = new Date().getFullYear() - 1, hecho = +((S.imp.archivo || {}).cerrado || 0);
+  if (y < ARCH_DESDE || hecho >= y) return; migAR = true;
+  const ps = S.proyectos.filter(p => EST_RESUELTO.includes(p.estado) && !p.archivo);
+  (async () => { let n = 0;
+    for (const p of ps) { const {id, ...old} = p;
+      try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, archivo: y, archivadoEl: today()}); n++; } catch (e) {} }
+    try { await putConfig('archivo', {cerrado: y, fecha: today(), n}); } catch (e) {}
+    if (n) toast(`Cierre ${y}: ${n} proyecto${n === 1 ? '' : 's'} resuelto${n === 1 ? '' : 's'} pasado${n === 1 ? '' : 's'} al Archivo histórico ${y}.`); })();
+}
+async function desarchivar(pid) { const p = proyById(pid); if (!p) return; const {id, ...old} = p;
+  try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, archivo: 0, archivadoEl: ''}); toast(`${p.codigo} sacado del archivo histórico`); }
+  catch (e) { toast('No se pudo sacar del archivo (' + (e.code || e.message) + ')'); } }
 function migrarSuspendidos() {
   if (migST || VISOR()) return; migST = true;
   const ps = S.proyectos.filter(p => p.estado === EST_ST); if (!ps.length) return;
@@ -1861,7 +1886,7 @@ async function cambiarEstadoProy(pid, estado, sel) {
     const es = document.getElementById('e-estado'); if (es) { es.value = 'Cancelado'; es.dispatchEvent(new Event('input', {bubbles: true})); }
     toast('Para cancelar indique la fecha y el motivo, y guarde.'); return; }
   const {id, ...old} = p, antes = p.estado;
-  try { await put('proyectos', id, {...old, estado, fechaCancel: '', motivoCancel: ''});
+  try { await put('proyectos', id, {...old, estado, fechaCancel: '', motivoCancel: '', ...(EST_RESUELTO.includes(estado) ? {} : {archivo: 0})});
     const n = estado === 'Pagado' ? await pagarDocsProy(id) : 0;
     toast(`${p.codigo}: ${estadoTxt(antes, p.documento)} → ${estadoTxt(estado, p.documento)}${docsPagMsg(n)}`); }
   catch (e) { if (sel) sel.value = antes; toast('No se pudo cambiar el estado (' + (e.code || e.message) + ')'); } }
@@ -1880,7 +1905,7 @@ function render() {
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
-  migrarSuspendidos(); migrarClientesSII();
+  migrarSuspendidos(); migrarClientesSII(); archivarAnio();
   try { coAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
@@ -1988,12 +2013,19 @@ function vProyectos() {
     rows.sort((a, b) => (ei(a) - ei(b)) || (sk.k === 'estado' ? 0 : d * cmp(f(a, M.get(a.id)), f(b, M.get(b.id)))) || (a.mandante || '').localeCompare(b.mandante || '') || (a.codigo || '').localeCompare(b.codigo || '')); }
   if (q) rows = rows.filter(p => [p.codigo, p.mandante, p.proyecto, p.descripcion, p.contacto, p.oc, p.hes, p.has, p.we].join(' ').toLowerCase().includes(q));
   if (S.fDoc) rows = rows.filter(p => p.documento === S.fDoc);
+  const arch = rows.filter(archivado); rows = rows.filter(p => !archivado(p));   // archivo histórico: fuera de las etapas
   const base = rows;   // tras búsqueda y documento: base de los totales por etapa
   if (S.fEstado) rows = rows.filter(p => p.estado === S.fEstado);
   S._rowsP = rows;     // el «Resumen» imprimible sigue usando búsqueda + filtros, sin la etapa
   // etapa visible: el filtro de estado manda; con búsqueda se ven todas; si no, la etapa elegida
-  const act = S.fEstado ? etapaDe(S.fEstado) : q ? 'todos' : (ETAPAS.some(g => g.k === S.etapa) || S.etapa === 'todos' || S.etapa === 'ingresar' ? S.etapa : 'factu');
-  if (!S.fEstado && act === 'ingresar') rows = rows.filter(p => ING_ET.includes(etapaDe(p.estado)));
+  const act = S.fEstado ? etapaDe(S.fEstado) : S.etapa === 'archivo' ? 'archivo' : q ? 'todos' : (ETAPAS.some(g => g.k === S.etapa) || S.etapa === 'todos' || S.etapa === 'ingresar' ? S.etapa : 'factu');
+  let archSub = '';
+  if (act === 'archivo') { const anios = [...new Set(arch.map(p => +p.archivo))].sort((a, b) => b - a);
+    const ya = anios.includes(+S.archAnio) ? +S.archAnio : anios[0];
+    rows = arch.filter(p => +p.archivo === ya); S._rowsP = rows;
+    archSub = anios.length ? `<div class="et-sub"><span>Año:</span>${anios.map(a => { const L = arch.filter(p => +p.archivo === a), t = L.reduce((s, p) => s + (p.estado === 'Cancelado' ? 0 : p.montoUF || 0), 0); return `<button type="button" class="rs-chip${a === ya ? ' on' : ''}" data-archanio="${a}"><b>${a}</b> · ${L.length} proyecto${L.length === 1 ? '' : 's'}<span class="rs-m">${uf(t)} UF${ufClp(t)}</span></button>`; }).join('')}<span>Proyectos resueltos (pagados, cancelados, no adjudicados) archivados al cerrar cada año.</span></div>`
+      : `<div class="et-sub"><span>El archivo histórico está vacío. El 1 de enero de ${ARCH_DESDE + 1} Power pasará aquí, solo, los proyectos pagados, cancelados y no adjudicados de ${ARCH_DESDE}; lo mismo cada 1 de enero.</span></div>`; }
+  else if (!S.fEstado && act === 'ingresar') rows = rows.filter(p => ING_ET.includes(etapaDe(p.estado)));
   else if (!S.fEstado && act !== 'todos') { const g = ETAPAS.find(x => x.k === act); rows = rows.filter(p => g.e.includes(p.estado)); }
   return `
   <div class="bar">
@@ -2005,7 +2037,7 @@ function vProyectos() {
     <button class="btn ghost" data-act="resumenProy" title="Resumen de proyectos (montos y estado) para ver o imprimir">🖨 Resumen</button>
     <button class="btn ghost" data-act="csv" data-what="proyectos">Exportar CSV</button>
   </div>
-  ${etapasHtml(base, act)}
+  ${etapasHtml(base, act, arch.length)}${archSub}
   ${rows.length ? `<div class="pcards">${rows.map(cardProy).join('')}</div><div class="tbl wide"><table>
     <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('entrega','Entrega')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
     <tbody>${rows.map(p => { const m = proyMetrics(p); const late = p.entrega && p.entrega < today() && !['Solicitar HES/WE/HAS','Facturar','Facturado','Pagado',EST_ST,'Cancelado','No adjudicado'].includes(p.estado);
@@ -2013,7 +2045,7 @@ function vProyectos() {
       <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}<span class="fing" title="Fecha de ingreso">${p.creado ? fdate(p.creado) : '—'}</span></td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
       <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw ${late?'late':''}">${fdate(p.entrega)}</td>
-      <td class="keep">${estSelProy(p)}${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}</td>
+      <td class="keep">${estSelProy(p)}${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
       <td class="n c-pct">${m.pctF==null?'—':`${pct(m.pctF)}<span class="pbar"><i style="width:${Math.max(0,Math.min(100,m.pctF*100))}%"></i></span>`}</td></tr>`; }).join('')}</tbody></table></div>`
   : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}
   <p class="note">Cada estado tiene su color, que se muestra en la fila (fondo y franja izquierda) y en la etiqueta del estado: ${ESTADOS_PROY.flatMap(e => e === 'Facturar' ? [['Facturar','F'],['Facturar','B']] : e === 'Facturado' ? [['Facturado','F'],['Facturado','B']] : [[e,'']]).map(([e, d]) => pillProy(e, d)).join(' ')}</p>
@@ -2938,6 +2970,8 @@ function bindPane() {
   const pane = $('#pane');
   const q = $('#q', pane); if (q) q.oninput = () => { S.q = q.value; render(); };
   const fe = $('#fEstado', pane); if (fe) fe.onchange = () => { S.fEstado = fe.value; render(); };
+  pane.querySelectorAll('[data-archanio]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.archAnio = +b.dataset.archanio; render(); });
+  pane.querySelectorAll('[data-desarch]').forEach(b => b.onclick = ev => { ev.stopPropagation(); ev.preventDefault(); if (confirm('¿Sacar este proyecto del archivo histórico? Volverá a la etapa de su estado.')) desarchivar(b.dataset.desarch); });
   pane.querySelectorAll('[data-etapa]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.etapa = b.dataset.etapa; S.fEstado = ''; S.q = ''; try { localStorage.setItem('pw_etapa', S.etapa); } catch (e) {} render(); });
   pane.querySelectorAll('[data-festado]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const v = b.dataset.festado; S.fEstado = (v && S.fEstado === v) ? '' : v; render(); });
   liveCase($('#newCli', pane), UP);
@@ -3884,6 +3918,7 @@ async function save(kind, rec) {
         montoUF: sigueCot ? rec._orig.montoUF : m, entrega: val('entrega'), estado, fechaCancel: estado==='Cancelado' ? val('fechaCancel') : '', motivoCancel: estado==='Cancelado' ? val('motivoCancel') : '', obs: val('obs')};
       if (S.proyectos.some(p => projName(p) === base.proyecto && (!rec || p.id !== rec.id))) return err.textContent = 'Ya existe un proyecto con ese nombre.';
       base.creado = val('creado') || (rec ? rec.creado || '' : today());
+      if (!EST_RESUELTO.includes(estado)) base.archivo = 0;   // vuelve a vigente: sale del archivo histórico
       base.terceros = leerTerceros();
       { const chk = $('#e-multiPos');
         if (chk && chk.checked) { const ps = [...document.querySelectorAll('#posRows .pos-row')].map(d => ({pos: d.querySelector('.p-pos').value.trim(), hes: d.querySelector('.p-hes').value.trim(), hesFecha: d.querySelector('.p-hesF').value || '', we: d.querySelector('.p-we').value.trim(), weFecha: d.querySelector('.p-weF').value || '', desc: d.querySelector('.p-desc').value.trim(), montoUF: (v => v > 0 ? Math.round(v * 100) / 100 : null)(parseFloat(String(d.querySelector('.p-uf').value).replace(',', '.')))})).filter(x => x.pos || x.hes || x.we || x.desc || x.montoUF).slice(0, POS_MAX);
