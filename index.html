@@ -2381,6 +2381,13 @@ function vSocios() {
     <div class="tbl"><table><thead><tr><th class="n">Retiro adicional</th><th class="n">Empresa</th><th class="n">Germán</th><th class="n">Socias</th><th class="n">Total grupo</th><th class="n">Cambio</th></tr></thead><tbody>
       ${pasos.map(d => { const r = escenarioRet(y, d), dt = r.t - base0.t; return `<tr${d ? '' : ' class="tot"'}><td class="n">${d ? '+' + clp(d) : 'Sin retiro adicional'}</td><td class="n">${clp(r.e)}</td><td class="n">${clp(r.p)}</td><td class="n">${clp(r.s)}</td><td class="n"><b>${clp(r.t)}</b></td><td class="n">${d ? `<b class="${dt > 0 ? 'neg' : 'pos'}">${dt > 0 ? '+' : '−'}${clp(Math.abs(dt))}</b>` : '—'}</td></tr>`; }).join('')}
     </tbody></table></div>
+    ${(() => { const R0 = E0.retiros, top = Math.max(E0.rli, R0); let best = null;
+      for (let Rt = 0; Rt <= top; Rt += 1e6) { const r = escenarioRet(y, Rt - R0); if (!best || r.t < best.t - 1) best = {Rt, ...r}; }
+      const cur = base0.t; return best ? `<div class="proy"><b>Retiro total del año que minimiza el impuesto del grupo</b>
+      <div>Retiro total óptimo (según participación) <span><b>${clp(best.Rt)}</b></span></div>
+      <div>Impuesto neto del grupo con ese retiro <span>${clp(best.t)}</span></div>
+      <div>Con los retiros actuales (${clp(R0)}) <span>${clp(cur)}</span></div>
+      <div class="small muted">Busca en pasos de $1 M entre $0 y la utilidad del año, con el APV y los datos escritos en Impuesto personal. Si ya se retiró más que el óptimo, no conviene retirar más.</div></div>` : ''; })()}
     <p class="note">Valores positivos = a pagar; negativos = devolución. El retiro adicional se reparte según la participación. Retirar más le devuelve algo más a las socias, pero reduce el incentivo al ahorro de la empresa (+6,25 % del retiro) y sube el impuesto de Germán en su tramo; la columna «Cambio» muestra el efecto neto para el grupo.</p></div>
   </div>`;
 }
