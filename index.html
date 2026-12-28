@@ -976,6 +976,8 @@ nav.tabs .tgrp{font-size:.66rem}
 .etapas{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
 /* OC en negrita en la columna Proyecto, mismo tamaño (ING 2026-12-28) */
 .refl b.ocb{font-weight:800;color:var(--ink)}
+th.th-oc .ocs{display:inline-flex;align-items:center;margin-left:14px;padding:1px 7px;border:1px solid rgba(255,255,255,.55);border-radius:4px;cursor:pointer}
+th.th-oc .ocs:hover{background:rgba(255,255,255,.18)} th.th-oc .ocs.on{background:#fff;color:#0060c1}
 /* check «HES · WE · OC verificadas» en proyectos por facturar (ING 2026-12-28) */
 .vchk{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:22px;height:22px;margin:0 0 0 6px;padding:0;border:1.5px solid #9CA3AF;border-radius:4px;background:#fff;color:#fff;font:900 .9rem/1 var(--ff-d);cursor:pointer;box-sizing:border-box}
 .vchk:hover{border-color:#15803d}
@@ -2053,6 +2055,7 @@ const SORT_P = {
   creado:   {l: 'Fecha de ingreso',      v: p => p.creado || ''},
   mandante: {l: 'Cliente (mandante)',    v: p => p.mandante || ''},
   proyecto: {l: 'Proyecto',              v: p => projName(p)},
+  oc:       {l: 'Orden de compra (OC)',  v: p => String(p.oc || '').trim() || null},   // sin OC: siempre al final
   contacto: {l: 'Contacto',              v: p => p.contacto || ''},
   documento:{l: 'Documento (factura / boleta)', v: p => p.documento === 'F' ? 0 : 1},
   montoUF:  {l: 'Monto (UF)',            v: p => p.montoUF || 0},
@@ -2071,15 +2074,18 @@ const SORT_P = {
 const SORT_DEF = {k: 'creado', d: -1};
 S.sortP = {...SORT_DEF};
 function sortTh(key, label, cls = '', sub = '') { const on = S.sortP && S.sortP.k === key;
-  return `<th class="sort ${cls} ${on ? 'on' : ''}" data-sort="${key}" title="Ordenar por ${esc(SORT_P[key].l)}">${label}<span class="si">${on ? (S.sortP.d > 0 ? '▲' : '▼') : '↕'}</span>${sub ? `<span class="thsub">${sub}</span>` : ''}</th>`; }
+  // columna Proyecto: además ordena por OC (ING 2026-12-28), con un segundo botón en la misma franja azul
+  const oc = cls.includes('th-oc') ? (() => { const o = S.sortP && S.sortP.k === 'oc';
+    return `<span class="ocs${o ? ' on' : ''}" data-sort-oc="1" title="Ordenar por orden de compra (OC); los proyectos sin OC quedan al final">OC<span class="si">${o ? (S.sortP.d > 0 ? '▲' : '▼') : '↕'}</span></span>`; })() : '';
+  return `<th class="sort ${cls} ${on ? 'on' : ''}" data-sort="${key}" title="Ordenar por ${esc(SORT_P[key].l)}">${label}<span class="si">${on ? (S.sortP.d > 0 ? '▲' : '▼') : '↕'}</span>${oc}${sub ? `<span class="thsub">${sub}</span>` : ''}</th>`; }
 const SUB_CI = 'c/IVA · bruto', SUB_SI = 's/IVA · bruto';
 function vProyectos() {
   const q = S.q.toLowerCase();
   let rows = S.proyectos.slice().sort((a, b) => (b.anio - a.anio) || ((b.nGen||0) - (a.nGen||0)));
   { const sk = (S.sortP && SORT_P[S.sortP.k]) ? S.sortP : SORT_DEF, f = SORT_P[sk.k].v, d = sk.d, M = new Map(rows.map(p => [p.id, proyMetrics(p)]));
-    const cmp = (x, y) => typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', {numeric: true});
+    const cmp = (x, y) => x === null || y === null ? 0 : typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', {numeric: true});
     const ei = p => ordEst(p.estado, p.oc);   // el estado manda siempre
-    rows.sort((a, b) => (ei(a) - ei(b)) || (sk.k === 'estado' ? 0 : d * cmp(f(a, M.get(a.id)), f(b, M.get(b.id)))) || (a.mandante || '').localeCompare(b.mandante || '') || (a.codigo || '').localeCompare(b.codigo || '')); }
+    rows.sort((a, b) => (ei(a) - ei(b)) || (sk.k === 'estado' ? 0 : sk.k === 'oc' && (f(a) === null) !== (f(b) === null) ? (f(a) === null ? 1 : -1) : d * cmp(f(a, M.get(a.id)), f(b, M.get(b.id)))) || (a.mandante || '').localeCompare(b.mandante || '') || (a.codigo || '').localeCompare(b.codigo || '')); }
   if (q) rows = rows.filter(p => [p.codigo, p.mandante, p.proyecto, p.descripcion, p.contacto, p.oc, p.hes, p.has, p.we].join(' ').toLowerCase().includes(q));
   if (S.fDoc) rows = rows.filter(p => p.documento === S.fDoc);
   const arch = rows.filter(archivado); rows = rows.filter(p => !archivado(p));   // archivo histórico: fuera de las etapas
@@ -2101,14 +2107,14 @@ function vProyectos() {
     <input class="grow" id="q" type="search" placeholder="Buscar por código, mandante, proyecto, contacto, OC, HES, HAS o WE" value="${esc(S.q)}">
     <select id="fEstado"><option value="">Todos los estados</option>${ESTADOS_PROY.map(e => `<option value="${e}" ${S.fEstado===e?'selected':''}>${estadoTxt(e)}</option>`).join('')}</select>
     <select id="fDoc"><option value="">Factura y boleta</option><option value="F" ${S.fDoc==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${S.fDoc==='B'?'selected':''}>Boleta Germán Aguilera</option></select>
-    <span class="ordp" title="Orden de los proyectos dentro de cada estado. Clic de nuevo en la opción activa invierte el orden.">${[['creado','Fecha'],['proyecto','Proyecto'],['mandante','Mandante']].map(([k, l]) => `<button type="button" data-ord="${k}" class="${S.sortP.k === k ? 'on' : ''}">${l}${S.sortP.k === k ? (S.sortP.d > 0 ? ' ▲' : ' ▼') : ''}</button>`).join('')}<button type="button" data-ord="def" class="rst" title="Restituir el orden por fecha de ingreso (más nuevo primero)" ${S.sortP.k === SORT_DEF.k && S.sortP.d === SORT_DEF.d ? 'disabled' : ''}>↺</button></span>
+    <span class="ordp" title="Orden de los proyectos dentro de cada estado. Clic de nuevo en la opción activa invierte el orden.">${[['creado','Fecha'],['proyecto','Proyecto'],['mandante','Mandante'],['oc','OC']].map(([k, l]) => `<button type="button" data-ord="${k}" class="${S.sortP.k === k ? 'on' : ''}">${l}${S.sortP.k === k ? (S.sortP.d > 0 ? ' ▲' : ' ▼') : ''}</button>`).join('')}<button type="button" data-ord="def" class="rst" title="Restituir el orden por fecha de ingreso (más nuevo primero)" ${S.sortP.k === SORT_DEF.k && S.sortP.d === SORT_DEF.d ? 'disabled' : ''}>↺</button></span>
     <button class="btn" data-act="newProy">+ Nuevo proyecto</button>
     <button class="btn ghost" data-act="resumenProy" title="Resumen de proyectos (montos y estado) para ver o imprimir">🖨 Resumen</button>
     <button class="btn ghost" data-act="csv" data-what="proyectos">Exportar CSV</button>
   </div>
   ${etapasHtml(base, act, arch.length)}${archSub}
   ${rows.length ? `<div class="pcards">${rows.map(cardProy).join('')}</div><div class="tbl wide"><table>
-    <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('entrega','Entrega')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
+    <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto','th-oc')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('entrega','Entrega')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
     <tbody>${rows.map(p => { const m = proyMetrics(p); const late = p.entrega && p.entrega < today() && !['Solicitar HES/WE/HAS','Facturar','Facturado','Pagado',EST_ST,'Cancelado','No adjudicado'].includes(p.estado);
       return `<tr class="click ${p.estado==='Cancelado'?'cancel':''} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
       <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}<span class="fing" title="Fecha de ingreso">${p.creado ? fdate(p.creado) : '—'}</span></td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
@@ -3385,6 +3391,7 @@ function bindPane() {
   pane.querySelectorAll('[data-festado]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const v = b.dataset.festado; S.fEstado = (v && S.fEstado === v) ? '' : v; render(); });
   liveCase($('#newCli', pane), UP);
   const setSort = v => { S.sortP = v; render(); };
+  pane.querySelectorAll('[data-sort-oc]').forEach(b => b.onclick = ev => { ev.stopPropagation(); setSort(S.sortP && S.sortP.k === 'oc' ? {k: 'oc', d: -S.sortP.d} : {k: 'oc', d: 1}); });
   pane.querySelectorAll('th[data-sort]').forEach(th => th.onclick = () => { const k = th.dataset.sort; setSort(S.sortP && S.sortP.k === k ? {k, d: -S.sortP.d} : {k, d: 1}); });
   pane.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { const k = b.dataset.ord;
     setSort(k === 'def' ? {...SORT_DEF} : S.sortP.k === k ? {k, d: -S.sortP.d} : {k, d: k === 'creado' ? -1 : 1}); });
