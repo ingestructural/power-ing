@@ -470,6 +470,11 @@ def main():
                 for x in items:
                     if x.get('id') == it['id'] and x.get('origen') == 'correo' and it.get('descripcion') and x.get('descripcion') != it['descripcion']: x['descripcion'] = it['descripcion']; actualizadas += 1
                     if x.get('id') == it['id'] and x.get('origen') == 'correo' and it.get('pdfs') and not x.get('pdfs'): x['pdfs'] = it['pdfs']; actualizadas += 1
+                    if x.get('id') == it['id'] and x.get('origen') == 'correo':   # tarjetas leídas antes de tomar las fechas (ING 2026-12-28)
+                        for k in ('oc', 'hes', 'we', 'has', 'ocFecha', 'hesFecha', 'weFecha', 'hasFecha', 'ocUF', 'pos', 'posUF'):
+                            if it.get(k) and not x.get(k): x[k] = it[k]; actualizadas += 1
+                        fc = [k for k in (it.get('fechaCorreo') or []) if x.get(k + 'Fecha') == it.get(k + 'Fecha')]
+                        if fc and not x.get('fechaCorreo'): x['fechaCorreo'] = fc
                     if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes'):
                         x['fuentes'] = it['fuentes']; actualizadas += 1
                         if it.get('descripcion'): x['descripcion'] = it['descripcion']

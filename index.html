@@ -2865,7 +2865,7 @@ function coPanel() {
       ${S.coTokErr ? `<span class="warn small">⚠ ${esc(S.coTokErr)}</span>` : gh.token ? '<span class="ok-t small">✓ Clave guardada: «Revisar ahora» revisa al instante</span>' : '<span class="muted small">Sin clave, la revisión pedida espera a la corrida automática de GitHub.</span>'}</div>
     <div class="actions" style="justify-content:flex-start"><button class="btn" data-bja="coSave">Guardar</button>
       <button class="btn ghost" data-bja="coAhora" title="Revisa ahora los correos nuevos, sin esperar la revisión de cada hora">⟳ Revisar ahora</button>
-      <button class="btn ghost" data-bja="coReset" title="Vuelve a leer ahora todos los correos del período (los que ya están en la bandeja no se repiten)">Volver a revisar todo</button>
+      <button class="btn ghost" data-bja="coReset" title="Vuelve a leer ahora todos los correos del período (los que ya están en la bandeja no se repiten; se completan sus fechas y PDF)">Volver a revisar todo</button>
       ${corre ? `<span class="co-run"><span class="co-spin">⟳</span> Revisando…</span>` : ((c._reiniciar && (!E || c._reiniciar !== E.reinicio)) || (c._pedido && (!E || c._pedido !== E.pedido))) ? `<span class="co-run co-wait">⏳ Pedida: espera la corrida automática</span>` : (E && E.ultima ? `<span class="small ok-t">✓ Revisión terminada a las ${new Date(E.ultima).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}</span>` : '')}</div>
   </details>`;
 }
