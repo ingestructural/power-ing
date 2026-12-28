@@ -1071,6 +1071,17 @@ const fdate = s => s ? s.split('-').reverse().join('-') : '';
 const today = () => new Date().toISOString().slice(0, 10);
 const num = v => { const x = parseFloat(String(v).replace(/\./g, '').replace(',', '.')); return isNaN(x) ? null : x; };
 const numIn = v => { if (v === '' || v == null) return null; const s = String(v).trim(); const x = /,/.test(s) ? parseFloat(s.replace(/\./g, '').replace(',', '.')) : parseFloat(s); return isNaN(x) ? null : x; };
+/* Montos a facturar: en las fichas se ingresan SIEMPRE en NETO (ING, 2026-12-28). Factura: Power guarda el total con IVA
+   (neto × (1 + IVA)), como antes, así el resto de los cálculos no cambia. Boleta: bruto (no lleva IVA). */
+const mIva = () => { const el = document.getElementById('e-montoUF'); if (!el) return false; return el.dataset.k === 'facturas' || (el.dataset.k === 'proyectos' && (document.getElementById('e-documento') || {}).value === 'F'); };
+const mFmt = x => String(Math.round(x * 10000) / 10000).replace('.', ',');
+const mNetoIn = (t, f) => t == null || t === '' ? '' : mFmt(f ? t / (1 + P().iva) : +t);   // valor guardado → lo que se muestra en la casilla
+const mIniP = (rec, r) => rec && rec._cot && r.documento !== 'B' ? mFmt(Math.round(cotNeto(rec._cot) * 10000) / 10000) : mNetoIn(r.montoUF, r.documento !== 'B');   // con cotización: su neto tal cual
+function mPoner(el, t, f) { el.value = mNetoIn(t, f); el.dataset.ini = el.value; el.dataset.orig = t == null ? '' : String(t); el.dataset.f = f ? '1' : ''; }
+function montoForm() {   // lo escrito en la casilla, llevado a lo que guarda Power (factura: total con IVA)
+  const el = document.getElementById('e-montoUF'); if (!el) return null; const n = numIn(el.value); if (n == null) return null; const f = mIva();
+  if (el.value === el.dataset.ini && el.dataset.orig !== '' && el.dataset.orig != null && (el.dataset.f === '1') === f) return +el.dataset.orig;   // sin tocar: se conserva exacto
+  return f ? Math.round(n * (1 + P().iva) * 1e6) / 1e6 : n; }
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const ESTADOS_DOC = ['Pendiente','Pagada','Pago parcial','Vencida','Anulada'];
 const ESTADOS_PROY = ['En oferta','Solicitar ODC','En ejecución','Solicitar HES/WE/HAS','Facturar','Facturado','Pagado','Suspendido / Terminado','No adjudicado','Cancelado'];
@@ -2185,7 +2196,7 @@ function docList(kind) {
     <button class="btn ${c}" data-act="${isF?'newFac':'newBol'}">+ ${isF?'Nueva factura':'Nueva boleta'}</button>
     <button class="btn ghost" data-act="csv" data-what="${kind}">Exportar CSV</button>
   </div>
-  <p class="small muted">${isF ? 'Emitidas por ING Estructural. Se ingresa el total con IVA en UF; neto = total / (1 + IVA).' : 'Emitidas por Germán Aguilera. Se ingresa el bruto en UF; la retención usa la tasa del año de emisión.'} * = UF de referencia (Parámetros).</p>
+  <p class="small muted">${isF ? 'Emitidas por ING Estructural. En la ficha se ingresa el neto (sin IVA) en UF; Power calcula IVA y total (neto × (1 + IVA)). «Total (UF)» de esta tabla es con IVA.' : 'Emitidas por Germán Aguilera. Se ingresa el bruto en UF; la retención usa la tasa del año de emisión.'} * = UF de referencia (Parámetros).</p>
   ${rows.length ? `<div class="pcards">${rows.map(d => cardDoc(kind, d)).join('')}</div><div class="tbl wide"><table><thead><tr>${head}</tr></thead><tbody>${body}
     <tr class="tot"><td colspan="5">Total (sin anuladas)</td><td class="n">${uf(tot.u)}</td><td></td><td class="n">${clp(tot.a)}</td><td class="n">${clp(tot.b)}</td><td class="n">${clp(tot.c)}</td><td colspan="${isF?2:3}"></td></tr></tbody></table></div>`
   : `<div class="empty">${arr.length ? 'Ningún documento coincide con el filtro.' : (isF ? 'Aún no hay facturas registradas.' : 'Aún no hay boletas registradas.')}</div>`}`;
@@ -3508,7 +3519,7 @@ function openEditor(kind, id, preProy, pre) {
       ${LOCAL ? '' : cpFichaHtml(rec, r)}
       <label>Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
       <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta Germán Aguilera</option></select></label>
-      <label>Monto total (UF)<input id="e-montoUF" inputmode="decimal" value="${r.montoUF ?? ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, con IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
+      <label><span id="l-montoUF">${r.documento === 'B' ? 'Monto bruto (UF) · boleta, sin IVA' : 'Monto neto sin IVA (UF)'}</span><input id="e-montoUF" data-k="proyectos" inputmode="decimal" value="${mIniP(rec, r)}" data-ini="${mIniP(rec, r)}" data-orig="${r.montoUF ?? ''}" data-f="${r.documento !== 'B' ? '1' : ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, neto sin IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
       <label>Fecha de entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
       <label>Estado del proyecto<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
       <label id="w-fc">Fecha de cancelación<input id="e-fechaCancel" type="date" value="${r.fechaCancel||''}"></label>
@@ -3539,7 +3550,7 @@ function openEditor(kind, id, preProy, pre) {
     const nextNum = (S[kind].reduce((m, d) => Math.max(m, +d.numero || 0), 0) || 0) + 1;
     const proys = S.proyectos.slice().sort((a,b)=>(a.documento===(isF?'F':'B')?0:1)-(b.documento===(isF?'F':'B')?0:1) || (b.anio-a.anio) || ((b.nGen||0)-(a.nGen||0)));
     html = `<h3>${rec ? (isF?'Factura N° ':'Boleta N° ') + esc(rec.numero) : (isF ? 'Nueva factura — ING Estructural' : 'Nueva boleta — Germán Aguilera')}</h3>
-    <p class="small muted">${isF ? 'Ingrese el TOTAL con IVA en UF.' : 'Ingrese el BRUTO de la boleta en UF.'}</p>
+    <p class="small muted">${isF ? 'Ingrese el NETO (sin IVA) en UF. Power calcula el IVA y el total.' : 'Ingrese el BRUTO de la boleta en UF (la boleta no lleva IVA).'}</p>
     <form class="form" id="frm">
       <label>Fecha de emisión<input id="e-fecha" type="date" value="${r.fecha||''}" required></label>
       <label>N° de ${isF?'factura':'boleta'}<input id="e-numero" type="number" value="${r.numero ?? nextNum}" required></label>
@@ -3550,7 +3561,7 @@ function openEditor(kind, id, preProy, pre) {
       <label>% del monto del proyecto<input id="e-pct" inputmode="decimal" placeholder="ej. 30"></label>
       ${isF ? '' : `<label>Ingresar monto en<select id="e-moneda"><option value="UF" ${r.ingreso !== 'CLP' ? 'selected' : ''}>UF</option><option value="CLP" ${r.ingreso === 'CLP' ? 'selected' : ''}>$ (pesos)</option></select></label>
       <label id="clpBox" ${r.ingreso === 'CLP' ? '' : 'hidden'}>Monto bruto ($)<input id="e-montoCLP" inputmode="decimal" value="${r.montoCLP != null ? String(r.montoCLP) : ''}" placeholder="ej. 2.500.000"></label>`}
-      <label>${isF?'Monto total con IVA (UF)':'Monto bruto (UF)'}<input id="e-montoUF" inputmode="decimal" value="${r.montoUF ?? ''}" required></label>
+      <label>${isF?'Monto neto sin IVA (UF)':'Monto bruto (UF)'}<input id="e-montoUF" data-k="${kind}" inputmode="decimal" value="${mNetoIn(r.montoUF, isF)}" data-ini="${mNetoIn(r.montoUF, isF)}" data-orig="${r.montoUF ?? ''}" data-f="${isF ? '1' : ''}" required></label>
       <label>Valor UF del día ($)<input id="e-valorUF" inputmode="decimal" value="${r.valorUF ?? ''}" placeholder="${uf(P().ufRef)} (UF del día)"></label>
       <label>Estado de pago<select id="e-estado">${ESTADOS_DOC.map(e=>`<option ${e===r.estado?'selected':''}>${e}</option>`).join('')}</select></label>
       <label>Fecha de pago<input id="e-fechaPago" type="date" value="${r.fechaPago||''}"></label>
@@ -3592,7 +3603,7 @@ function openEditor(kind, id, preProy, pre) {
    Se arma con los valores actuales del formulario (aunque aún no se haya guardado). */
 function docDatos(kind) {
   const isF = kind === 'facturas', p = proyById(val('proyectoId'));
-  const d = {montoUF: numIn(val('montoUF')) || 0, valorUF: numIn(val('valorUF')) || (document.getElementById('bDel') ? null : P().ufRef), fecha: val('fecha')};   // documento nuevo: UF del día
+  const d = {montoUF: montoForm() || 0, valorUF: numIn(val('valorUF')) || (document.getElementById('bDel') ? null : P().ufRef), fecha: val('fecha')};   // documento nuevo: UF del día
   const k = isF ? calcFactura(d) : calcBoleta(d);
   return {isF, p, k, d, numero: val('numero'), fecha: val('fecha'), glosa: (val('glosa') || '').trim() || (p ? projName(p) : ''), tipo: val('tipoCobro'), pctv: p && p.montoUF > 0 && d.montoUF > 0 ? (d.montoUF/p.montoUF*100).toLocaleString('es-CL', {maximumFractionDigits: 1}) : '',
     estado: val('estado'), fechaPago: val('fechaPago'), retiene: val('retiene'), obs: (val('obs') || '').trim()};
@@ -4197,7 +4208,7 @@ function wireDocProject(kind, rec) {
   let autoM = rec ? null : mU.value, autoG = rec ? null : gl.value;
   const r2 = x => Math.round(x * 100) / 100;
   const fmtIn = x => String(r2(x)).replace('.', ',');
-  const setM = x => { mU.value = fmtIn(x); autoM = mU.value; mU.dispatchEvent(new Event('input')); };
+  const setM = x => { mPoner(mU, Math.round(x * 1e6) / 1e6, isF); autoM = mU.value; mU.dispatchEvent(new Event('input')); };   // x en lo que guarda Power (factura: con IVA); la casilla muestra el neto
   const info = (fill) => {
     const box = $('#pInfo'), p = proyById(sel.value);
     if (!p) { box.innerHTML = '<span class="muted small">Elija el proyecto para traer cliente, descripción y montos.</span>'; return; }
@@ -4206,9 +4217,9 @@ function wireDocProject(kind, rec) {
     box.innerHTML = `<div class="pi-h"><b class="code">${esc(p.codigo)}</b> ${esc(projName(p))}</div>
       <dl><dt>Cliente / mandante</dt><dd>${esc(p.mandante)}</dd>${rutDe(p.mandante) ? `<dt>RUT</dt><dd class="n">${esc(rutDe(p.mandante))}</dd>` : ''}<dt>Contacto</dt><dd>${esc(TITLE(p.contacto)||'—')}</dd>
 ${[['OC',p.oc,p.ocFecha],['HES',p.hes,p.hesFecha],['HAS',p.has,p.hasFecha],['WE',p.we,p.weFecha]].filter(x=>x[1]).map(x=>`<dt>${x[0]}</dt><dd class="n">${esc(x[1])}${x[2] ? `<span class="refd">${esc(fdate(x[2]))}</span>` : ''}</dd>`).join('')}${p.planta ? `<dt class="smi">Planta</dt><dd class="smi">${esc(p.planta)}</dd>` : ''}${p.carpetaRuta ? `<dt class="smi">Carpeta</dt><dd class="smi" style="word-break:break-all">📁 ${esc(p.carpetaRuta)}</dd>` : ''}<dt>Estado</dt><dd>${esc(p.estado)}</dd>
-      <dt>Monto proyecto</dt><dd class="n">${uf(p.montoUF)} UF · ${clp(m.totalCLP)}</dd>
-      <dt>Ya documentado</dt><dd class="n">${uf(facOtros)} UF</dd>
-      <dt>Saldo por facturar</dt><dd class="n"><b>${uf(sal)} UF</b> <button type="button" class="btn ghost mini" id="bSaldo">Usar saldo</button></dd></dl>
+      <dt>Monto proyecto${isF ? ' (neto)' : ''}</dt><dd class="n">${uf(isF ? p.montoUF / (1 + P().iva) : p.montoUF)} UF · ${clp(isF ? m.totalCLP / (1 + P().iva) : m.totalCLP)}${isF ? `<span class="refd">${uf(p.montoUF)} UF con IVA</span>` : ''}</dd>
+      <dt>Ya documentado${isF ? ' (neto)' : ''}</dt><dd class="n">${uf(isF ? facOtros / (1 + P().iva) : facOtros)} UF</dd>
+      <dt>Saldo por facturar${isF ? ' (neto)' : ''}</dt><dd class="n"><b>${uf(isF ? sal / (1 + P().iva) : sal)} UF</b> <button type="button" class="btn ghost mini" id="bSaldo">Usar saldo</button></dd></dl>
       ${docOk ? '' : `<p class="warn small">Este proyecto está definido para ${p.documento==='F'?'factura ING Estructural':'boleta Germán Aguilera'}.</p>`}
       ${p.estado === 'Cancelado' ? '<p class="warn small">Proyecto cancelado.</p>' : ''}`;
     $('#bSaldo').onclick = () => { setM(Math.max(sal, 0)); tc.value = facOtros > 0 ? 'Saldo final' : 'Total'; syncPct(); };
@@ -4219,10 +4230,10 @@ ${[['OC',p.oc,p.ocFecha],['HES',p.hes,p.hesFecha],['HAS',p.has,p.hasFecha],['WE'
     }
     syncPct();
   };
-  const syncPct = () => { const p = proyById(sel.value), v = numIn(mU.value); if (document.activeElement !== pc) pc.value = p && p.montoUF && v != null ? fmtIn(v / p.montoUF * 100) : ''; };
+  const syncPct = () => { const p = proyById(sel.value), v = montoForm(); if (document.activeElement !== pc) pc.value = p && p.montoUF && v != null ? fmtIn(v / p.montoUF * 100) : ''; };
   sel.addEventListener('change', () => { autoG = gl.value; autoM = mU.value; info(true); }); // al cambiar de proyecto se trae su glosa y saldo
   mU.addEventListener('input', syncPct);
-  pc.addEventListener('input', () => { const p = proyById(sel.value), v = numIn(pc.value); if (p && p.montoUF && v != null) { mU.value = fmtIn(p.montoUF * v / 100); autoM = mU.value; mU.dispatchEvent(new Event('input')); } });
+  pc.addEventListener('input', () => { const p = proyById(sel.value), v = numIn(pc.value); if (p && p.montoUF && v != null) { mPoner(mU, Math.round(p.montoUF * v / 100 * 1e6) / 1e6, isF); autoM = mU.value; mU.dispatchEvent(new Event('input')); } });
   info(!rec && !!sel.value);
 }
 function mandanteSel() { // nombre del mandante elegido, o el del cliente nuevo que se está escribiendo
@@ -4244,7 +4255,7 @@ function wireTerceros(rec) {
     row.querySelectorAll('input,select').forEach(el => el.addEventListener('input', sumT));
     row.querySelector('.t-est').addEventListener('change', e => { const f = row.querySelector('.t-fec'); if (e.target.value === 'Pagado' && !f.value) f.value = today(); sumT(); });
   };
-  const sumT = () => { const L = leerTerceros(), m = numIn(val('montoUF')) || 0, doc = val('documento'), iva = P().iva, y = +val('anio') || new Date().getFullYear();
+  const sumT = () => { const L = leerTerceros(), m = montoForm() || 0, doc = val('documento'), iva = P().iva, y = +val('anio') || new Date().getFullYear();
     const t = L.reduce((a, x) => a + x.montoUF, 0), pend = L.filter(x => x.estado !== 'Pagado').reduce((a, x) => a + x.montoUF, 0);
     const costo = L.reduce((a, x) => a + (doc === 'F' && x.doc === 'F' ? x.montoUF / (1 + iva) : x.montoUF), 0);
     const base = doc === 'F' ? m / (1 + iva) : m, ret = doc === 'F' ? L.filter(x => x.doc === 'BH').reduce((a, x) => a + x.montoUF, 0) * rateFor(y) : 0;
@@ -4323,27 +4334,31 @@ function wireRut(inp) { if (!inp) return; inp.addEventListener('blur', () => { i
 function val(id) { const el = document.getElementById('e-' + id); return el ? el.value : undefined; }
 function updateCalc(kind, rec) {
   const box = $('#calcBox'); if (!box) return;
-  const m = numIn(val('montoUF')), v = numIn(val('valorUF'));
+  const m = montoForm(), v = numIn(val('valorUF'));
   if (kind === 'proyectos') {
     const canc = val('estado') === 'Cancelado';
     $('#w-fc').hidden = !canc; $('#w-mc').hidden = !canc;
     { const isNew = val('mandante') === '__new'; const wn = $('#w-newcli'); if (wn) wn.hidden = !isNew;
       const man = mandanteSel(), an = +val('anio'); const pc = $('#prevCode');
       if (pc) pc.textContent = !rec ? (man && an ? nextCodigo(man, an).codigo : '(elija mandante)') : (man === rec.mandante && an === rec.anio ? rec.codigo + ' (sin cambio)' : (man && an ? rec.codigo + ' → ' + nextCodigo(man, an, rec.id, an === rec.anio ? rec.nGen : 0).codigo : '')); }
-    box.innerHTML = `<span>Monto total ($)</span><span>${m==null?'—':clp(m*P().ufRef)}</span>${rec ? (() => { const mm = proyMetrics({...rec, estado: val('estado')}); return `<span>Facturado (UF)</span><span>${uf(mm.facturadoUF)}</span><span>Por facturar (UF)</span><span>${uf(mm.porFacturar)}</span><span>Status: pagado</span><span>${clp(mm.pagado)}</span><span>Status: por pagar</span><span>${clp(mm.porPagar)}</span>`; })() : ''}`;
+    { const F = val('documento') === 'F', u = P().ufRef, y = +val('anio') || new Date().getFullYear(), l = $('#l-montoUF'); if (l) l.textContent = F ? 'Monto neto sin IVA (UF)' : 'Monto bruto (UF) · boleta, sin IVA';
+      box.innerHTML = (m == null ? `<span>Monto hoy ($)</span><span>—</span>` : F
+        ? `<span>Neto hoy ($)</span><span><b>${clp(m / (1 + P().iva) * u)}</b></span><span>IVA (${pct(P().iva)})</span><span>${clp(m * u - m / (1 + P().iva) * u)}</span><span>Total con IVA ($) · ${uf(m)} UF</span><span>${clp(m * u)}</span>`
+        : `<span>Bruto hoy ($)</span><span><b>${clp(m * u)}</b></span><span>Retención (${pct(rateFor(y))})</span><span>${clp(m * u * rateFor(y))}</span><span>Líquido ($)</span><span>${clp(m * u * (1 - rateFor(y)))}</span>`) + `<span class="muted">UF del día</span><span class="muted">${clp(u)}</span>`; }
+    box.innerHTML += `${rec ? (() => { const mm = proyMetrics({...rec, estado: val('estado')}), F = val('documento') === 'F', n = x => F ? x / (1 + P().iva) : x, t = F ? ' neto' : ''; return `<span>Facturado${t} (UF)</span><span>${uf(n(mm.facturadoUF))}</span><span>Por facturar${t} (UF)</span><span>${uf(n(mm.porFacturar))}</span><span>Status: pagado${F ? ' (c/IVA)' : ''}</span><span>${clp(mm.pagado)}</span><span>Status: por pagar${F ? ' (c/IVA)' : ''}</span><span>${clp(mm.porPagar)}</span>`; })() : ''}`;
     return;
   }
   const d = {montoUF: m || 0, valorUF: v || (rec ? null : P().ufRef), fecha: val('fecha')};
   const pSel = proyById(val('proyectoId')), over = pSel && m != null ? m - saldoProy(pSel, rec).sal : 0;
-  const warnOver = over > 0.005 ? `<span class="warn" style="grid-column:1/-1">Excede el saldo por facturar en ${uf(over)} UF</span>` : '';
-  if (kind === 'facturas') { const k = calcFactura(d); box.innerHTML = `<span>Valor UF usado</span><span>${uf(k.v)}</span><span>Monto neto</span><span>${clp(k.neto)}</span><span>IVA (${pct(P().iva)})</span><span>${clp(k.iva)}</span><span>Monto total</span><span>${clp(k.total)}</span>${warnOver}`; }
+  const warnOver = over > 0.005 ? `<span class="warn" style="grid-column:1/-1">Excede el saldo por facturar en ${uf(kind === 'facturas' ? over / (1 + P().iva) : over)} UF${kind === 'facturas' ? ' neto' : ''}</span>` : '';
+  if (kind === 'facturas') { const k = calcFactura(d); box.innerHTML = `<span>Valor UF usado</span><span>${uf(k.v)}</span><span>Monto neto${m == null ? '' : ' · ' + uf(m / (1 + P().iva)) + ' UF'}</span><span>${clp(k.neto)}</span><span>IVA (${pct(P().iva)})</span><span>${clp(k.iva)}</span><span>Monto total con IVA${m == null ? '' : ' · ' + uf(m) + ' UF'}</span><span>${clp(k.total)}</span>${warnOver}`; }
   else { const k = calcBoleta(d); box.innerHTML = `<span>Valor UF usado</span><span>${uf(k.v)}</span><span>Monto bruto</span><span>${clp(k.total)}</span><span>Retención (${pct(k.r)})</span><span>${clp(k.ret)}</span><span>Líquido</span><span>${clp(k.liq)}</span>${warnOver}`; }
 }
 async function save(kind, rec) {
   const err = $('#err'); err.textContent = '';
   const cpChk = document.getElementById('e-cpCrear'), cpQuiere = kind === 'proyectos' && !rec && !LOCAL && (cpChk ? cpChk.checked : !FS.supported);
   if (cpQuiere && CP.dir && !CP.ok) await cpActivar();   // el permiso se pide con el clic en Guardar
-  const m = numIn(val('montoUF')), v = numIn(val('valorUF'));
+  const m = montoForm(), v = numIn(val('valorUF'));
   try {
     if (kind === 'proyectos') {
       const nuevoCli = val('mandante') === '__new', mandante = mandanteSel(), anio = +val('anio');
@@ -4356,7 +4371,7 @@ async function save(kind, rec) {
       if (!anio) return err.textContent = 'Ingrese el año.';
       if (!mandante) return err.textContent = 'Elija la empresa mandante.';
       if (!val('proyecto').trim()) return err.textContent = 'Ingrese el nombre corto del proyecto.';
-      if (m == null) return err.textContent = 'Ingrese el monto total en UF.';
+      if (m == null) return err.textContent = 'Ingrese el monto neto (o bruto, si es boleta) en UF.';
       const estado = val('estado');
       if (estado === 'Cancelado' && (!val('fechaCancel') || !val('motivoCancel'))) return err.textContent = 'Para cancelar el proyecto indique la fecha y el motivo de cancelación.';
       if (nuevoCli) {
