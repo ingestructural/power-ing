@@ -917,6 +917,24 @@ header.top{padding-bottom:6px!important;align-items:center!important}
 .kpis .kpi.kx{display:none!important;order:2} .kpis .kmas{order:3} #kpis.kpis:not(.mas){margin:4px 0 0!important;justify-content:flex-end} .kpis.mas .kpi.kx{display:flex!important}
 .kpis .kmas{align-self:center;background:none;border:0;color:var(--ing,#0060c1);font:600 .78rem var(--ff-d);cursor:pointer;padding:4px 8px;white-space:nowrap}
 .kpis .kmas:hover{text-decoration:underline}
+/* sección «Tributario» */
+.trib-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:stretch;justify-content:space-between;margin:-4px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.trib-sub{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.trib-sub button{font:600 .84rem var(--ff-d);border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:6px 11px;border-radius:999px;cursor:pointer}
+.trib-sub button[aria-selected="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.trib-sub button.ti[aria-selected="true"]{background:var(--ing);border-color:var(--ing);color:#fff} .trib-sub button.tg[aria-selected="true"]{background:var(--ga);border-color:var(--ga);color:#fff}
+.trib-res{display:flex;flex-wrap:wrap;gap:8px}
+.trib-res>div{border:1px solid var(--line);border-left:4px solid #6d28d9;border-radius:4px;padding:5px 10px;min-width:150px;background:var(--bg)}
+.trib-res>div.i{border-left-color:var(--ing)} .trib-res>div.g{border-left-color:var(--ga)}
+.trib-res small{display:block;font:600 .66rem var(--ff-d);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.trib-res b{font-family:var(--ff-m);font-size:1rem} .trib-res b.neg{color:var(--bad)} .trib-res b.pos{color:var(--ok)}
+.trib-res em{display:block;font-style:normal;font-size:.72rem;color:var(--muted)}
+table.f29 input{width:110px;text-align:right;font-family:var(--ff-m);padding:3px 6px}
+table.f29 input:placeholder-shown{color:var(--muted)} table.f29 input::placeholder{color:var(--muted);font-style:italic}
+.kv .l2,table.f29 .l2{display:block;font-size:.72rem;color:var(--muted)}
+.sens{margin-top:10px;border:1px dashed var(--ing);border-radius:4px;padding:8px 10px;font-size:.85rem;background:var(--ing-soft)}
+.sens>div{margin-top:3px}
+nav.tabs button.ttrib{margin-left:2px}
 nav.tabs .tsep{width:1px;background:rgba(255,255,255,.35);margin:7px 6px;flex:0 0 1px}
 nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;margin:0 2px 0 6px;text-transform:uppercase;letter-spacing:.06em;font-family:var(--ff-d)}
 @media (max-width:760px){nav.tabs .tgrp,nav.tabs .tsep{display:none}}
@@ -998,12 +1016,8 @@ nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;mar
     <span class="tsep" aria-hidden="true"></span>
     <span class="tgrp" aria-hidden="true">Cobranza</span>
     <button role="tab" data-t="cartera" id="tab-cartera">Cartera total</button>
-    <button role="tab" data-t="facturas" class="ti" id="tab-facturas">Facturas</button>
-    <button role="tab" data-t="boletas" class="tg" id="tab-boletas">Boletas</button>
     <span class="tsep" aria-hidden="true"></span>
-    <span class="tgrp" aria-hidden="true">Tributario</span>
-    <button role="tab" data-t="resumen" id="tab-resumen">Resumen mensual</button>
-    <button role="tab" data-t="impuesto" class="tg" id="tab-impuesto">Impuesto honorarios</button>
+    <button role="tab" data-t="trib" class="ttrib" id="tab-trib" title="Facturas, boletas e impuestos">🧾 Tributario</button>
     <span class="tsep" aria-hidden="true"></span>
     <button role="tab" data-t="parametros" id="tab-parametros">⚙ Parámetros</button>
   </nav>
@@ -1039,12 +1053,21 @@ function estActual(e, oc) { if (e === 'Adjudicado') return oc ? 'En ejecución' 
 const MOTIVOS = ['Detenido por el mandante','No se ejecutó','Detenido por ING Estructural','Otro (ver observaciones)'];
 const DEF_PARAMS = { iva: 0.19, ufRef: 41040.82, uta: 834504, gp: 0.30, gpTope: 15, semRojo: 3, semAmarillo: 10,
   rates: {2024: 0.1375, 2025: 0.145, 2026: 0.1525, 2027: 0.16, 2028: 0.17},
+  // UTA de diciembre de cada año (SII, valores_y_fechas/utm): la del año de las rentas se usa en la declaración de abril siguiente
+  utas: {2025: 834504, 2026: 873624},
+  // Impuesto de primera categoría, régimen Pro Pyme General (LIR art. 14 D N°3): 12,5 % AC 2024–2027 (Ley 21.755), 15 % AC 2028; 23 % desde AC 2029 (Ley 21.850)
+  idpc: {2024: 0.125, 2025: 0.125, 2026: 0.125, 2027: 0.125, 2028: 0.15, 2029: 0.23},
   igc: [[0,0,0],[13.5,0.04,0.54],[30,0.08,1.74],[50,0.135,4.49],[70,0.23,11.14],[90,0.304,17.8],[120,0.35,23.32],[310,0.40,38.82]] };
 
 /* ------------------------------------------------------------------ estado */
 const S = { clientes: [], proyectos: [], facturas: [], boletas: [], cotizaciones: [], params: {...DEF_PARAMS}, imp: {},
   tab: 'proyectos', q: '', fEstado: '', fDoc: '', resYear: new Date().getFullYear(), resCli: 'Todos', impYear: new Date().getFullYear(), loaded: {} };
 try { const t = localStorage.getItem('ing_tab'); if (t) S.tab = t; } catch (e) {}
+// Sección «Tributario» (dic-2026): facturas, boletas, resumen mensual e impuestos van juntos, con su propia barra de pestañas
+const TRIB = [['facturas', 'Facturas', 'ti'], ['boletas', 'Boletas', 'tg'], ['resumen', 'Resumen mensual', ''], ['impemp', 'Impuesto ING Estructural', 'ti'], ['impuesto', 'Impuesto personal · honorarios', 'tg']];
+const esTrib = t => TRIB.some(x => x[0] === t);
+S.tribSub = 'facturas'; try { const t = localStorage.getItem('pw_tribsub'); if (esTrib(t)) S.tribSub = t; } catch (e) {}
+if (S.tab === 'trib') S.tab = S.tribSub;
 S.etapa = 'factu'; S.kpiMas = false;
 try { const t = localStorage.getItem('pw_etapa'); if (t) S.etapa = t; S.kpiMas = localStorage.getItem('pw_kpimas') === '1'; } catch (e) {}
 
@@ -1865,8 +1888,10 @@ async function cambiarEstadoProy(pid, estado, sel) {
     const n = estado === 'Pagado' ? await pagarDocsProy(id) : 0;
     toast(`${p.codigo}: ${estadoTxt(antes, p.documento)} → ${estadoTxt(estado, p.documento)}${docsPagMsg(n)}`); }
   catch (e) { if (sel) sel.value = antes; toast('No se pudo cambiar el estado (' + (e.code || e.message) + ')'); } }
-function igc(base) {
-  const U = P().uta; const b = base / U; const t = P().igc; let row = t[0];
+const utaFor = y => (P().utas && P().utas[y]) || P().uta;
+const idpcFor = y => { const r = P().idpc || DEF_PARAMS.idpc; const ys = Object.keys(r).map(Number).sort((a, b) => a - b); if (r[y] != null) return r[y]; return y > ys[ys.length - 1] ? r[ys[ys.length - 1]] : r[ys[0]]; };
+function igc(base, y) {
+  const U = y ? utaFor(y) : P().uta; const b = base / U; const t = P().igc; let row = t[0];
   for (const r of t) if (b >= r[0]) row = r;
   return {bUTA: b, factor: row[1], rebaja: row[2] * U, imp: Math.max(0, Math.round(base * row[1] - row[2] * U))};
 }
@@ -1876,15 +1901,15 @@ function render() {
   aplicarCotizaciones();
   S.proyectos.forEach(p => { const n = estActual(p.estado, p.oc); if (n !== p.estado) p.estado = n; });
   visorUI();
-  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === S.tab ? 'true' : 'false'));
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', (b.dataset.t === S.tab || (b.dataset.t === 'trib' && esTrib(S.tab))) ? 'true' : 'false'));
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
   migrarSuspendidos(); migrarClientesSII();
   try { coAuto(); } catch (e) {}
-  const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
+  const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
-  $('#pane').innerHTML = fn();
+  $('#pane').innerHTML = esTrib(S.tab) ? tribNav() + fn() : fn();
   bindPane(); if (S.tab === 'bandeja') bindBandeja($('#pane')); if (S.tab === 'cotizaciones') bindCotizaciones($('#pane'));
   { const b = document.getElementById('bjBadge'); if (b) { const n = bjPend(); b.hidden = !n; b.textContent = n; } const t = document.getElementById('tab-bandeja'); if (t) { let sp = document.getElementById('bjSpin'); const on = coCorriendo(); if (on && !sp) { sp = document.createElement('span'); sp.id = 'bjSpin'; sp.className = 'co-spin'; sp.title = 'Revisando correos…'; sp.textContent = '⟳'; t.appendChild(sp); } else if (!on && sp) sp.remove(); } }
   { const f = document.getElementById('flHead'); if (f) f.remove(); } setTimeout(stickHead, 0);
@@ -2170,45 +2195,132 @@ function vResumen() {
     <tr class="tot"><td>Total ${y}</td>${cell(sum(r=>r.nf))}${cell(uf(sum(r=>r.F.u)))}${cell(clp(sum(r=>r.F.n)))}${cell(clp(sum(r=>r.F.i)))}${cell(clp(sum(r=>r.F.t)))}${cell(clp(sum(r=>r.F.p)))}${cell(clp(sum(r=>r.F.t-r.F.p)))}${cell(sum(r=>r.nb))}${cell(uf(sum(r=>r.Bo.u)))}${cell(clp(sum(r=>r.Bo.l)))}${cell(clp(sum(r=>r.Bo.r)))}${cell(clp(sum(r=>r.Bo.t)))}${cell(clp(sum(r=>r.Bo.p)))}${cell(clp(sum(r=>r.Bo.l-r.Bo.p)))}</tr></tbody></table></div>
   <p class="note">"Pago parcial" se cuenta como por cobrar hasta que el documento pase a "Pagada".</p>`;
 }
-function vImpuesto() {
-  const y = S.impYear; const k = 'imp' + y; const I = S.imp[k] || {};
-  const years = [...new Set(S.boletas.map(b => +(b.fecha||'').slice(0,4)).filter(Boolean).concat([new Date().getFullYear()]))].sort((a,b)=>b-a);
+/* ------------------------------------------------------------------ sección «Tributario» (dic-2026)
+   Estimación continua del impuesto de la renta: personal (boletas de honorarios de Germán, Global Complementario) y de
+   ING Estructural SpA (facturas; régimen Pro Pyme General, LIR art. 14 D N°3, con incentivo al ahorro del art. 14 E).
+   Es una estimación referencial: no reemplaza el F22 ni la revisión del contador. */
+const pesosIn = v => { const s = String(v ?? '').trim(); if (!s) return 0; const neg = /^[−-]/.test(s); const d = s.replace(/,\d*$/, '').replace(/\D/g, ''); return d ? (neg ? -1 : 1) * Number(d) : 0; };
+const impYears = () => [...new Set(S.boletas.concat(S.facturas).map(d => +(d.fecha || '').slice(0, 4)).filter(Boolean).concat([new Date().getFullYear()]))].sort((a, b) => b - a);
+const ufCierre = y => (y < new Date().getFullYear() && (P().ufCierre || {})[y]) || P().ufRef || ufDoc();
+function calcPer(y) {
+  const I = S.imp['imp' + y] || {};
   const rowsM = MESES.map((mes, i) => { const pre = `${y}-${String(i+1).padStart(2,'0')}`;
     const bs = S.boletas.filter(b => (b.fecha||'').startsWith(pre) && b.estado !== 'Anulada');
     const br = bs.reduce((s,b)=>s+calcBoleta(b).total,0), rt = bs.reduce((s,b)=>s+calcBoleta(b).ret,0), rr = bs.filter(b=>(b.retiene||'Receptor')==='Receptor').reduce((s,b)=>s+calcBoleta(b).ret,0);
     return {mes, br, rt, rr}; });
-  let acB = 0, acR = 0;
   const bruto = rowsM.reduce((s,r)=>s+r.br,0), ret = rowsM.reduce((s,r)=>s+r.rt,0);
-  const gp = Math.min(bruto * P().gp, P().gpTope * P().uta);
+  const gp = Math.min(bruto * P().gp, P().gpTope * utaFor(y));
   const otras = I.otras || 0, cIUSC = I.iusc || 0, cOtros = I.otros || 0, cot = I.cot || 0;
-  const base = Math.max(0, bruto - gp + otras); const g = igc(base);
-  const retDisp = Math.max(0, ret - cot); const res = g.imp - cIUSC - cOtros - retDisp;
+  // retiros o dividendos de ING Estructural (su parte): se suman con el incremento por el crédito de 1ª categoría (Pro Pyme General: crédito íntegro)
+  const t1 = idpcFor(y), retiros = I.retEmp || 0, incr = Math.round(retiros * t1 / (1 - t1));
+  const apvTope = Math.round(600 * ufCierre(y)), apv = Math.min(I.apv || 0, apvTope);
+  const base = Math.max(0, bruto - gp + otras + retiros + incr - apv); const g = igc(base, y);
+  const retDisp = Math.max(0, ret - cot); const res = g.imp - cIUSC - cOtros - incr - retDisp;
+  return {I, rowsM, bruto, ret, gp, otras, cIUSC, cOtros, cot, t1, retiros, incr, apv, apvTope, base, g, retDisp, res};
+}
+function calcEmp(y) {
+  const E = S.imp['emp' + y] || {}, iva = P().iva, percibido = E.criterio !== 'devengado';
+  const fs = S.facturas.filter(f => f.estado !== 'Anulada');
+  const tasaPPM = E.ppmTasa != null ? E.ppmTasa : null;   // fracción (0,0125 = 1,25 %)
+  const rowsM = MESES.map((mes, i) => { const mm = String(i + 1).padStart(2, '0'), pre = `${y}-${mm}`;
+    const fm = fs.filter(f => (f.fecha || '').startsWith(pre));
+    const neto = fm.reduce((s, f) => s + calcFactura(f).neto, 0), deb = fm.reduce((s, f) => s + calcFactura(f).iva, 0);
+    const cred = E['cr' + mm] || 0, ppmIn = E['ppm' + mm], ppmSug = tasaPPM != null ? Math.round(neto * tasaPPM) : 0;
+    const ppm = ppmIn != null && ppmIn !== '' ? ppmIn : ppmSug;
+    return {mes, mm, neto, deb, cred, ivaPag: Math.max(0, deb - cred), remCred: Math.max(0, cred - deb), ppm, ppmReal: ppmIn != null && ppmIn !== '', n: fm.length}; });
+  const pagadas = fs.filter(f => f.estado === 'Pagada' && (f.fechaPago || f.fecha || '').startsWith(String(y)));
+  const ingPerc = pagadas.reduce((s, f) => s + calcFactura(f).neto, 0), ingDev = rowsM.reduce((s, r) => s + r.neto, 0);
+  const ingresos = (percibido ? ingPerc : ingDev) + (E.otrosIng || 0);
+  const gastos = (E.gastos || 0) + (E.activo || 0);
+  const rli = Math.max(0, ingresos - gastos), retiros = E.retiros || 0;
+  const idpcPag = E.idpcPag || 0, usaInc = E.incentivo !== false, inv = Math.max(0, rli - retiros - idpcPag), tope = Math.round(5000 * ufCierre(y));
+  const ded = usaInc ? Math.min(Math.round(inv * 0.5), tope) : 0, topado = usaInc && Math.round(inv * 0.5) > tope;
+  const base = rli - ded, t = idpcFor(y), imp = Math.round(base * t);
+  const ppm = rowsM.reduce((s, r) => s + r.ppm, 0), saldo = imp - ppm;
+  // efecto marginal de $1 M más de retiro o de gasto pagado
+  const kRet = usaInc && !topado && rli > retiros ? 0.5 * t : 0, kGas = usaInc && !topado && rli > retiros ? 0.5 * t : t;
+  return {E, percibido, rowsM, ingPerc, ingDev, ingresos, gastos, rli, retiros, idpcPag, usaInc, inv, tope, ded, topado, base, t, imp, ppm, saldo, kRet, kGas, tasaPPM};
+}
+function tribNav() {
+  const y = S.impYear, e = calcEmp(y), p = calcPer(y), hoy = new Date(), mI = hoy.getMonth(), yI = hoy.getFullYear();
+  const rM = calcEmp(yI).rowsM[mI], bM = calcPer(yI).rowsM[mI];
+  const sal = v => `<b class="${v > 0 ? 'neg' : 'pos'}">${clp(Math.abs(v))}</b><em>${v > 0 ? 'a pagar' : 'devolución'}</em>`;
+  return `<div class="trib-head"><div class="trib-sub" role="tablist">${TRIB.map(([k, l, c]) => `<button type="button" role="tab" data-tsub="${k}" class="${c}" aria-selected="${S.tab === k}">${l}</button>`).join('')}</div>
+    <div class="trib-res">
+      <div class="i" title="Estimación de la renta ${y} de ING Estructural (F22 de abril ${y + 1}): impuesto de 1ª categoría menos PPM"><small>ING Estructural · renta ${y}</small>${sal(e.saldo)}</div>
+      <div class="g" title="Estimación del Global Complementario ${y} de Germán (F22 de abril ${y + 1}): impuesto menos créditos y retenciones"><small>Personal · renta ${y}</small>${sal(p.res)}</div>
+      <div title="F29 que se paga en ${MESES[(mI + 1) % 12].toLowerCase()}: IVA de las facturas de ${MESES[mI].toLowerCase()} (menos crédito ingresado) + PPM + retención de boletas a quienes no retienen"><small>F29 de ${MESES[mI].toLowerCase()} ${yI}</small><b>${clp(rM.ivaPag + rM.ppm + (bM.rt - bM.rr))}</b><em>IVA ${clp(rM.ivaPag)} · PPM ${clp(rM.ppm)}</em></div>
+    </div></div>`;
+}
+function vImpuesto() {
+  const y = S.impYear, C = calcPer(y), {rowsM, bruto, ret, gp, otras, cIUSC, cOtros, cot, g, res, base} = C;
+  let acR = 0;
   const inp = (id, v) => `<input id="${id}" data-imp="${id}" inputmode="numeric" value="${v ? Math.round(v).toLocaleString('es-CL') : ''}" placeholder="0">`;
   return `
-  <div class="bar"><label class="small">Año de las boletas <select id="impYear">${years.map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label>
-  <span class="small muted">Retención ${y}: ${pct(rateFor(y))} (Ley 21.133). Honorarios = rentas de segunda categoría (LIR art. 42 N°2).</span></div>
+  <div class="bar"><label class="small">Año <select id="impYear">${impYears().map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label>
+  <span class="small muted">Retención ${y}: ${pct(rateFor(y))} (Ley 21.133). Honorarios = rentas de segunda categoría (LIR art. 42 N°2). UTA dic-${y}: ${clp(utaFor(y))}.</span></div>
   <div class="two">
     <div><h2 class="g">A. Retención mensual (provisional)</h2>
     <div class="tbl"><table><thead><tr><th class="g">Mes</th><th class="g n">Bruto</th><th class="g n">Retención</th><th class="g n">Retenida por cliente</th><th class="g n">A pagar en F29</th><th class="g n">Acum. retención</th></tr></thead>
-    <tbody>${rowsM.map(r => { acB += r.br; acR += r.rt; return `<tr><td>${r.mes}</td><td class="n">${clp(r.br)}</td><td class="n">${clp(r.rt)}</td><td class="n">${clp(r.rr)}</td><td class="n">${clp(r.rt-r.rr)}</td><td class="n">${clp(acR)}</td></tr>`; }).join('')}
+    <tbody>${rowsM.map(r => { acR += r.rt; return `<tr><td>${r.mes}</td><td class="n">${clp(r.br)}</td><td class="n">${clp(r.rt)}</td><td class="n">${clp(r.rr)}</td><td class="n">${clp(r.rt-r.rr)}</td><td class="n">${clp(acR)}</td></tr>`; }).join('')}
     <tr class="tot"><td>Total</td><td class="n">${clp(bruto)}</td><td class="n">${clp(ret)}</td><td class="n">${clp(rowsM.reduce((s,r)=>s+r.rr,0))}</td><td class="n">${clp(rowsM.reduce((s,r)=>s+r.rt-r.rr,0))}</td><td></td></tr></tbody></table></div>
     <p class="note">"A pagar en F29": retención de boletas a clientes que no retienen (personas naturales); se declara en el F29 del mes siguiente.</p></div>
     <div><h2 class="g">B. Estimación anual — Global Complementario</h2>
     <div class="kv">
-      <div>Honorarios brutos del año</div><div class="v">${clp(bruto)}</div>
-      <div>Gastos presuntos: mín(${pct(P().gp)} ; ${P().gpTope} UTA)</div><div class="v">−${clp(gp).slice(0)}</div>
-      <div>Otras rentas afectas (sueldo, retiros de ING Estructural…)</div><div class="v">${inp('otras', otras)}</div>
+      <div>Honorarios brutos del año <span class="small muted">(boletas de Power)</span></div><div class="v">${clp(bruto)}</div>
+      <div>Gastos presuntos: mín(${pct(P().gp)} ; ${P().gpTope} UTA)</div><div class="v">−${clp(gp)}</div>
+      <div>Retiros o dividendos de ING Estructural <span class="small muted">(su parte)</span></div><div class="v">${inp('retEmp', C.retiros)}</div>
+      <div>Incremento por crédito 1ª categoría (${pct(C.t1)})</div><div class="v">${clp(C.incr)}</div>
+      <div>Otras rentas afectas (sueldo, otras)</div><div class="v">${inp('otras', otras)}</div>
+      <div>Rebaja por APV régimen B <span class="small muted">(tope 600 UF = ${clp(C.apvTope)})</span></div><div class="v">${inp('apv', C.I.apv || 0)}</div>
       <div>Base imponible</div><div class="v">${clp(base)} · ${uf(g.bUTA)} UTA</div>
       <div>Tramo: factor / rebaja</div><div class="v">${pct(g.factor)} / ${clp(g.rebaja)}</div>
       <div><b>Impuesto Global Complementario</b></div><div class="v"><b>${clp(g.imp)}</b></div>
+      <div>Crédito por impuesto de 1ª categoría (retiros)</div><div class="v">−${clp(C.incr)}</div>
       <div>Crédito impuesto único 2ª cat. (sueldos)</div><div class="v">${inp('iusc', cIUSC)}</div>
-      <div>Otros créditos (1ª categoría, etc.)</div><div class="v">${inp('otros', cOtros)}</div>
+      <div>Otros créditos</div><div class="v">${inp('otros', cOtros)}</div>
       <div>Retenciones de honorarios del año</div><div class="v">${clp(ret)}</div>
       <div>Cotizaciones previsionales a descontar</div><div class="v">${inp('cot', cot)}</div>
       <div class="res">${res >= 0 ? 'Resultado estimado: a pagar' : 'Resultado estimado: devolución'}</div><div class="v res">${clp(Math.abs(res))}</div>
       <div>Tasa efectiva sobre la base</div><div class="v">${base ? pct(g.imp/base) : '—'}</div>
     </div>
-    <p class="note">La retención también financia las cotizaciones previsionales del trabajador independiente: en la Operación Renta el SII las descuenta primero. Ingrese el monto de la propuesta del SII. Tabla IGC y UTA según SII, Renta 2026. Estimación referencial; no reemplaza la declaración ni la revisión de su contador.</p></div>
+    <p class="note">Retiros de ING Estructural (régimen Pro Pyme General): se gravan con el incremento por el crédito de 1ª categoría y ese crédito se descuenta completo; el certificado de la empresa da la cifra real (si parte del retiro no tiene crédito, ajuste en «Otros créditos»). APV régimen B: rebaja la base imponible (LIR art. 42 bis), con tope de 600 UF al año para trabajadores independientes (SII). La retención también financia las cotizaciones del trabajador independiente: en la Operación Renta el SII las descuenta primero (ingrese el monto de la propuesta). Tabla IGC según SII. Estimación referencial; no reemplaza la declaración ni la revisión de su contador.</p></div>
+  </div>`;
+}
+function vImpEmpresa() {
+  const y = S.impYear, C = calcEmp(y), E = C.E;
+  const inp = (id, v, ph) => `<input id="em-${id}" data-emp="${id}" inputmode="numeric" value="${v ? Math.round(v).toLocaleString('es-CL') : ''}" placeholder="${ph || '0'}">`;
+  const tot = k => C.rowsM.reduce((s, r) => s + r[k], 0);
+  const pctIn = C.tasaPPM != null ? String(+(C.tasaPPM * 100).toFixed(3)).replace('.', ',') : '';
+  return `
+  <div class="bar"><label class="small">Año <select id="impYear">${impYears().map(v=>`<option ${v===y?'selected':''}>${v}</option>`).join('')}</select></label>
+  <span class="small muted">ING Estructural SpA · régimen Pro Pyme General (LIR art. 14 D N°3) · impuesto de 1ª categoría ${y}: ${pct(C.t)} · IVA ${pct(P().iva)}</span></div>
+  <div class="two">
+    <div><h2 class="i">A. Mes a mes (F29)</h2>
+    <div class="tbl"><table class="f29"><thead><tr><th class="i">Mes</th><th class="i n">Ventas netas</th><th class="i n">IVA débito</th><th class="i n">IVA crédito <span class="small">(compras)</span></th><th class="i n">IVA a pagar</th><th class="i n">PPM</th></tr></thead>
+    <tbody>${C.rowsM.map(r => `<tr><td>${r.mes}</td><td class="n">${clp(r.neto)}</td><td class="n">${clp(r.deb)}</td><td class="n">${inp('cr' + r.mm, r.cred)}</td><td class="n">${clp(r.ivaPag)}${r.remCred ? `<span class="l2">remanente ${clp(r.remCred)}</span>` : ''}</td><td class="n"><input id="em-ppm${r.mm}" data-emp="ppm${r.mm}" data-vacio="1" inputmode="numeric" value="${r.ppmReal ? Math.round(r.ppm).toLocaleString('es-CL') : ''}" placeholder="${r.ppm ? Math.round(r.ppm).toLocaleString('es-CL') : '0'}" title="${r.ppmReal ? 'PPM pagado (ingresado)' : 'Vacío: se estima con la tasa de PPM × ventas netas'}"></td></tr>`).join('')}
+    <tr class="tot"><td>Total</td><td class="n">${clp(tot('neto'))}</td><td class="n">${clp(tot('deb'))}</td><td class="n">${clp(tot('cred'))}</td><td class="n">${clp(tot('ivaPag'))}</td><td class="n">${clp(C.ppm)}</td></tr></tbody></table></div>
+    <div class="bar" style="margin-top:8px"><label class="small">Tasa de PPM (% de las ventas netas) <input id="em-ppmTasa" data-emppct="ppmTasa" inputmode="decimal" size="6" value="${pctIn}" placeholder="sin tasa"></label></div>
+    <p class="note">Ventas netas e IVA débito salen de las facturas de Power (fecha de emisión, sin anuladas). El IVA crédito es el de las facturas de compra del mes (Registro de Compras del SII): sin él, el IVA a pagar queda sobreestimado. PPM: escriba el pagado en cada F29; si queda vacío, se estima con la tasa (la de su F29) y aparece en gris. El IVA no es costo de la empresa ni entra al impuesto anual.</p></div>
+    <div><h2 class="i">B. Estimación anual — impuesto de 1ª categoría</h2>
+    <div class="kv">
+      <div>Ingresos: <select id="em-criterio" data-empsel="criterio"><option value="percibido" ${C.percibido ? 'selected' : ''}>percibidos (facturas pagadas en ${y})</option><option value="devengado" ${C.percibido ? '' : 'selected'}>emitidos (facturas de ${y})</option></select></div><div class="v">${clp(C.percibido ? C.ingPerc : C.ingDev)}<span class="l2">${C.percibido ? 'emitidas ' + clp(C.ingDev) : 'pagadas ' + clp(C.ingPerc)}</span></div>
+      <div>Otros ingresos del año</div><div class="v">${inp('otrosIng', E.otrosIng)}</div>
+      <div>Gastos pagados del año <span class="small muted">(remuneraciones, terceros, arriendo, etc.)</span></div><div class="v">${inp('gastos', E.gastos)}</div>
+      <div>Activo fijo comprado <span class="small muted">(se rebaja completo en Pro Pyme)</span></div><div class="v">${inp('activo', E.activo)}</div>
+      <div><b>Utilidad tributaria (base antes del incentivo)</b></div><div class="v"><b>${clp(C.rli)}</b></div>
+      <div>Retiros o dividendos pagados en ${y} <span class="small muted">(todos los socios)</span></div><div class="v">${inp('retiros', C.retiros)}</div>
+      <div>Impuesto de 1ª categoría pagado en ${y} <span class="small muted">(F22 de abril; se resta de lo invertido)</span></div><div class="v">${inp('idpcPag', C.idpcPag)}</div>
+      <div><label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="em-incentivo" data-empchk="incentivo" ${C.usaInc ? 'checked' : ''}> Incentivo al ahorro (art. 14 E): 50 % de lo que queda invertido</label></div><div class="v">${C.usaInc ? '−' + clp(C.ded) : '—'}${C.usaInc ? `<span class="l2">invertido ${clp(C.inv)}${C.topado ? ' · tope 5.000 UF' : ''}</span>` : ''}</div>
+      <div>Base imponible</div><div class="v">${clp(C.base)}</div>
+      <div><b>Impuesto de 1ª categoría (${pct(C.t)})</b></div><div class="v"><b>${clp(C.imp)}</b></div>
+      <div>PPM del año</div><div class="v">−${clp(C.ppm)}</div>
+      <div class="res">${C.saldo >= 0 ? 'Resultado estimado: a pagar' : 'Resultado estimado: devolución'}</div><div class="v res">${clp(Math.abs(C.saldo))}</div>
+    </div>
+    <div class="sens"><b>Antes del 31 de diciembre</b>
+      <div>Cada $1.000.000 más de retiros: <b>${C.kRet ? '+' + clp(1e6 * C.kRet) : 'sin efecto en la empresa'}</b> de impuesto de la empresa${C.kRet ? '' : ''}.</div>
+      <div>Cada $1.000.000 más de gastos pagados o activo fijo: <b>−${clp(1e6 * C.kGas)}</b>.</div></div>
+    <p class="note">Base Pro Pyme: ingresos percibidos menos gastos pagados (LIR art. 14 D N°3). Incentivo al ahorro (art. 14 E): rebaja el 50 % de la utilidad que queda en la empresa (utilidad menos retiros y menos el impuesto de 1ª categoría pagado en el año), con tope de 5.000 UF; se opta cada año en el F22 y lo rebajado tributa en impuestos finales al retirarse. Tasa 12,5 % en los años comerciales 2024 a 2027 (Ley 21.755) y 15 % en 2028; las tasas están en Parámetros. No incluye reajuste ni gastos rechazados. Estimación referencial; no reemplaza el F22 ni la revisión del contador.</p></div>
   </div>`;
 }
 /* ------------------------------------------------------------------ bandeja de correo (propuestas preparadas por Claude desde Gmail) */
@@ -2895,12 +3007,15 @@ function vParametros() {
   return `<div class="two"><div><h2>Valores generales</h2><div class="kv">
     <div>Tasa de IVA (fracción, 0,19 = 19%)</div><div class="v">${f('iva', p.iva)}</div>
     <div>Valor UF del día ($)</div><div class="v"><b>${clp2(p.ufRef)}</b>${p.ufFecha ? ` <span class="small muted">al ${fdate(p.ufFecha)}</span>` : ''}</div>
-    <div>Valor UTA para el cálculo anual ($)</div><div class="v">${f('uta', p.uta)}</div>
+    <div>Valor UTA de respaldo, años sin UTA propia ($)</div><div class="v">${f('uta', p.uta)}</div>
+    ${Object.keys(p.utas || {}).map(Number).sort((a,b)=>a-b).map(y => `<div>UTA diciembre ${y} ($) <span class="small muted">renta ${y}</span></div><div class="v"><input data-uta="${y}" value="${p.utas[y]}" inputmode="decimal"></div>`).join('')}
     <div>Gastos presuntos honorarios (fracción)</div><div class="v">${f('gp', p.gp)}</div>
     <div>Tope gastos presuntos (UTA)</div><div class="v">${f('gpTope', p.gpTope)}</div></div>
     <p class="note">UF del día: es la única UF de POWER y del Cotizador. Se actualiza sola desde mindicador.cl al abrir POWER (y con ↻ en el encabezado); queda guardada con su fecha y se usa en proyectos, cotizaciones y en facturas o boletas sin valor UF propio. UTA diciembre 2025: $834.504 (rentas 2025); para las rentas de 2026 use la UTA de diciembre 2026.</p></div>
     <div><h2>Retención de boletas por año</h2><div class="kv">${ys.map(y => `<div>${y}</div><div class="v"><input id="rt-${y}" data-rate="${y}" value="${p.rates[y]}" inputmode="decimal"></div>`).join('')}</div>
     <p class="note">Fuente: SII, aumento gradual de la retención (Ley 21.133): 0,75 puntos por año hasta 17% en 2028. Años posteriores usan la última tasa.</p>
+    <h2 style="margin-top:16px">Impuesto de 1ª categoría · Pro Pyme General</h2><div class="kv">${Object.keys(p.idpc || {}).map(Number).sort((a,b)=>a-b).map(y => `<div>Año comercial ${y}</div><div class="v"><input data-idpc="${y}" value="${p.idpc[y]}" inputmode="decimal"></div>`).join('')}</div>
+    <p class="note">Fuente: SII (tasas de 1ª categoría por año); 12,5 % años comerciales 2024–2027 (Ley 21.755), 15 % 2028, 23 % desde 2029 (Ley 21.850). Años posteriores usan la última tasa.</p>
     <h2 style="margin-top:16px">Tabla IGC (tramos en UTA)</h2><div class="tbl"><table><thead><tr><th class="n">Desde (UTA)</th><th class="n">Factor</th><th class="n">Rebaja (UTA)</th><th class="n">Desde ($)</th></tr></thead><tbody>${p.igc.map(r=>`<tr><td class="n">${r[0]}</td><td class="n">${pct(r[1])}</td><td class="n">${r[2]}</td><td class="n">${clp(r[0]*p.uta)}</td></tr>`).join('')}</tbody></table></div></div></div>
     <div class="actions"><span class="small muted">Los cambios se aplican a todos los cálculos.</span><button class="btn" data-act="savePar">Guardar parámetros</button></div>
     ${LOCAL ? `<p class="note">Modo local: use la barra superior (Carpeta…, Nuevo, Guardar, Guardar como…) para trabajar con archivos de registro (.json) en la carpeta que elija.</p>` : ''}
@@ -2967,8 +3082,15 @@ function bindPane() {
   pane.querySelectorAll('.est-sel').forEach(s => { s.onclick = e => e.stopPropagation(); s.onchange = () => cambiarEstadoProy(s.dataset.estp, s.value, s); });
   pane.querySelectorAll('[data-newdoc]').forEach(b => b.onclick = e => { e.stopPropagation(); openEditor(b.dataset.newdoc, null, b.dataset.proy); });
   pane.querySelectorAll('[data-imp]').forEach(inp => inp.onchange = async () => {
-    const k = 'imp' + S.impYear; const cur = {...(S.imp[k]||{})}; cur[inp.dataset.imp] = numIn(inp.value) || 0;
+    const k = 'imp' + S.impYear; const cur = {...(S.imp[k]||{})}; cur[inp.dataset.imp] = pesosIn(inp.value);
     S.imp[k] = cur; try { await putConfig(k, cur); } catch (e) { toast('No se pudo guardar: ' + (e.code||e.message)); } render(); });
+  { const guardaEmp = async (k, v) => { const id = 'emp' + S.impYear; const cur = {...(S.imp[id] || {})}; if (v === undefined) delete cur[k]; else cur[k] = v;
+      S.imp[id] = cur; try { await putConfig(id, cur); } catch (e) { toast('No se pudo guardar: ' + (e.code || e.message)); } render(); };
+    pane.querySelectorAll('[data-emp]').forEach(inp => inp.onchange = () => guardaEmp(inp.dataset.emp, inp.dataset.vacio && !inp.value.trim() ? undefined : pesosIn(inp.value)));
+    pane.querySelectorAll('[data-emppct]').forEach(inp => inp.onchange = () => { const x = numIn(inp.value.replace('%', '')); guardaEmp(inp.dataset.emppct, x == null ? undefined : x / 100); });
+    pane.querySelectorAll('[data-empsel]').forEach(sel => sel.onchange = () => guardaEmp(sel.dataset.empsel, sel.value));
+    pane.querySelectorAll('[data-empchk]').forEach(ch => ch.onchange = () => guardaEmp(ch.dataset.empchk, ch.checked));
+    pane.querySelectorAll('[data-tsub]').forEach(b => b.onclick = () => { S.tab = S.tribSub = b.dataset.tsub; try { localStorage.setItem('ing_tab', S.tab); localStorage.setItem('pw_tribsub', S.tribSub); } catch (e) {} render(); }); }
   pane.querySelectorAll('[data-rutc]').forEach(inp => { wireRut(inp); inp.onchange = async () => {
     const c = S.clientes.find(x => x.id === inp.dataset.rutc); if (!c) return; const v = rutFmt(inp.value.trim());
     const {id, ...rest} = c; try { await put('clientes', id, {...rest, rut: v}); toast('RUT guardado'); } catch (e) { toast('No se pudo guardar'); } }; });
@@ -3008,13 +3130,15 @@ async function act(a, b) {
       toast(`Cliente renombrado (${ps.length} proyecto${ps.length === 1 ? '' : 's'})`); } catch (e) { toast('No se pudo renombrar: ' + (e.message || e)); }
     return; }
   if (a === 'delCli') { try { await del('clientes', b.dataset.id); toast('Cliente eliminado'); } catch (e) { toast('No se pudo eliminar'); } return; }
-  if (a === 'savePar') { const p = {...P(), rates: {...P().rates}};
+  if (a === 'savePar') { const p = {...P(), rates: {...P().rates}, utas: {...(P().utas || {})}, idpc: {...(P().idpc || {})}};
+    document.querySelectorAll('[data-uta]').forEach(i => { const v = numIn(i.value); if (v != null) p.utas[i.dataset.uta] = v; });
+    document.querySelectorAll('[data-idpc]').forEach(i => { const v = numIn(i.value); if (v != null) p.idpc[i.dataset.idpc] = v; });
     document.querySelectorAll('[data-par]').forEach(i => { const v = numIn(i.value); if (v != null) p[i.dataset.par] = v; });
     document.querySelectorAll('[data-rate]').forEach(i => { const v = numIn(i.value); if (v != null) p.rates[i.dataset.rate] = v; });
     try { await putConfig('params', p); toast('Parámetros guardados'); } catch (e) { toast('No se pudo guardar'); } }
 }
 (() => { const st = document.getElementById('stickTop'); let on = false; addEventListener('scroll', () => { const c = scrollY > 60; if (c !== on) { on = c; st.classList.toggle('compact', c); } }, {passive: true}); })();
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.q = ''; S.fEstado = ''; S.fDoc = ''; S.fCob = ''; try { localStorage.setItem('ing_tab', S.tab); } catch (e) {} render(); });
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t === 'trib' ? S.tribSub : b.dataset.t; S.q = ''; S.fEstado = ''; S.fDoc = ''; S.fCob = ''; try { localStorage.setItem('ing_tab', S.tab); } catch (e) {} render(); });
 
 /* ------------------------------------------------------------------ editor lateral */
 function closeEditor() { $('#overlayRoot').innerHTML = ''; }
