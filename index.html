@@ -918,6 +918,8 @@ header.top{padding-bottom:6px!important;align-items:center!important}
 .kpis .kmas{align-self:center;background:none;border:0;color:var(--ing,#0060c1);font:600 .78rem var(--ff-d);cursor:pointer;padding:4px 8px;white-space:nowrap}
 .kpis .kmas:hover{text-decoration:underline}
 /* sección «Tributario» */
+.proy{margin-top:10px;border:1px solid #6d28d9;border-radius:4px;padding:8px 10px;font-size:.86rem;background:#faf8ff}
+.proy>div{display:flex;justify-content:space-between;gap:10px;margin-top:3px} .proy>div span{font-family:var(--ff-m)} .proy b.neg{color:var(--bad)} .proy b.pos{color:var(--ok)}
 input.est::placeholder{color:#7c6f9b!important;font-style:italic} .estt{font:600 .62rem var(--ff-d);text-transform:uppercase;letter-spacing:.05em;color:#6d28d9;background:#efe9fb;border-radius:3px;padding:1px 5px;white-space:nowrap}
 .estbox{font-size:.82rem;background:#f5f1fd;border-left:3px solid #6d28d9;padding:6px 10px;margin:0 0 12px;border-radius:3px}
 .trib-head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:stretch;justify-content:space-between;margin:-4px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
@@ -2271,7 +2273,7 @@ function calcEmp(y, ov = {}) {
     return {mes, mm, neto, deb, cred, ivaPag: Math.max(0, deb - cred), remCred: Math.max(0, cred - deb), ppm, ppmReal: ppmIn != null && ppmIn !== '', n: fm.length}; });
   const pagadas = fs.filter(f => f.estado === 'Pagada' && (f.fechaPago || f.fecha || '').startsWith(String(y)));
   const ingPerc = pagadas.reduce((s, f) => s + calcFactura(f).neto, 0), ingDev = rowsM.reduce((s, r) => s + r.neto, 0);
-  const ingresos = (percibido ? ingPerc : ingDev) + (E.otrosIng || 0);
+  const k = ov.escala || 1, ingresos = Math.round(((percibido ? ingPerc : ingDev) + (E.otrosIng || 0)) * k);   // escala: proyección al cierre
   const gastosB = E.gastos != null ? E.gastos : TP.gastoPct != null ? (est.gastos = true, Math.round(ingresos * TP.gastoPct)) : 0;
   const gastos = gastosB + (E.activo || 0);
   const rli = Math.max(0, ingresos - gastos), ret0 = E.retiros != null ? E.retiros : TP.retPct != null ? (est.retiros = true, Math.round(rli * TP.retPct)) : 0, retiros = ret0 + (ov.dRet || 0);
@@ -2279,7 +2281,7 @@ function calcEmp(y, ov = {}) {
   const tE = idpcFor(y), idpcPag = E.idpcPag != null ? E.idpcPag : (est.idpcPag = true, E.incentivo !== false ? Math.round(tE * (rli + ret0) / (2 - tE)) : Math.round(rli * tE)), usaInc = E.incentivo !== false, inv = Math.max(0, rli - retiros - idpcPag), tope = Math.round(5000 * ufCierre(y));
   const ded = usaInc ? Math.min(Math.round(inv * 0.5), tope) : 0, topado = usaInc && Math.round(inv * 0.5) > tope;
   const base = rli - ded, t = idpcFor(y), imp = Math.round(base * t);
-  const ppm = rowsM.reduce((s, r) => s + r.ppm, 0), saldo = imp - ppm;
+  const ppm = Math.round(rowsM.reduce((s, r) => s + r.ppm, 0) * k), saldo = imp - ppm;
   // efecto marginal de $1 M más de retiro o de gasto pagado
   const kRet = usaInc && !topado && rli > retiros ? 0.5 * t : 0, kGas = usaInc && !topado && rli > retiros ? 0.5 * t : t;
   return {E, est, TP, gastosB, percibido, rowsM, ingPerc, ingDev, ingresos, gastos, rli, retiros, idpcPag, usaInc, inv, tope, ded, topado, base, t, imp, ppm, saldo, kRet, kGas, tasaPPM};
@@ -2378,6 +2380,18 @@ function vSocios() {
     <p class="note">Valores positivos = a pagar; negativos = devolución. El retiro adicional se reparte según la participación. Retirar más le devuelve algo más a las socias, pero reduce el incentivo al ahorro de la empresa (+6,25 % del retiro) y sube el impuesto de Germán en su tramo; la columna «Cambio» muestra el efecto neto para el grupo.</p></div>
   </div>`;
 }
+/* Proyección de ventas al cierre del año: ventas netas a la fecha × (ventas del año anterior completo / ventas del año anterior a la misma fecha).
+   Sin facturas del año anterior en Power: ventas a la fecha anualizadas por los días transcurridos. */
+function proyVentas(y) {
+  const hoy = new Date(), yA = hoy.getFullYear(), corte = y < yA ? '12-31' : today().slice(5);
+  const fs = S.facturas.filter(f => f.estado !== 'Anulada'), neto = (yy, hasta) => fs.filter(f => (f.fecha || '').startsWith(yy + '-') && (!hasta || f.fecha.slice(5) <= hasta)).reduce((a, f) => a + calcFactura(f).neto, 0);
+  const act = neto(y, corte);
+  if (y < yA || corte >= '12-31') return {act, proy: neto(y), metodo: 'año cerrado', factor: 1};
+  const antF = neto(y - 1, corte), antT = neto(y - 1);
+  if (antF > 0 && antT > 0) return {act, proy: Math.round(act * antT / antF), metodo: `como ${y - 1}: a esta fecha llevaba ${clp(antF)} de ${clp(antT)} (${pct(antF / antT)})`, factor: antT / antF, antF, antT};
+  const dias = (new Date(today()) - new Date(y + '-01-01')) / 864e5 + 1;
+  return {act, proy: Math.round(act * 365 / dias), metodo: `anualizado (${Math.round(dias)} de 365 días; no hay facturas de ${y - 1} en Power)`, factor: 365 / dias};
+}
 function vImpEmpresa() {
   const y = S.impYear, C = calcEmp(y), E = C.E;
   const inp = (id, v) => C.est[id] ? `<input id="em-${id}" data-emp="${id}" data-vacio="1" class="est" inputmode="numeric" value="" placeholder="${Math.round(v).toLocaleString('es-CL')}" title="Estimado con el año típico (Parámetros). Escriba el valor real para reemplazarlo.">`
@@ -2411,6 +2425,14 @@ function vImpEmpresa() {
       <div>PPM del año</div><div class="v">−${clp(C.ppm)}</div>
       <div class="res">${C.saldo >= 0 ? 'Resultado estimado: a pagar' : 'Resultado estimado: devolución'}</div><div class="v res">${clp(Math.abs(C.saldo))}</div>
     </div>
+    ${(() => { const V = proyVentas(y); if (V.factor <= 1.0001) return ''; const Cp = calcEmp(y, {escala: V.factor});
+      return `<div class="proy"><b>Proyección al cierre de ${y}</b>
+      <div>Ventas netas a la fecha <span>${clp(V.act)}</span></div>
+      <div>Ventas netas proyectadas al 31-dic <span><b>${clp(V.proy)}</b></span></div>
+      <div class="small muted">Método: ${V.metodo}.</div>
+      <div>Impuesto de 1ª categoría proyectado <span>${clp(Cp.imp)}</span></div>
+      <div>Resultado proyectado en abril <span><b class="${Cp.saldo > 0 ? 'neg' : 'pos'}">${clp(Math.abs(Cp.saldo))} ${Cp.saldo > 0 ? 'a pagar' : 'devolución'}</b></span></div>
+      <div class="small muted">Ingresos, gastos estimados, retiros estimados y PPM crecen en la misma proporción que las ventas; los valores escritos a mano (salvo PPM) se mantienen.</div></div>`; })()}
     <div class="sens"><b>Antes del 31 de diciembre</b>
       <div>Cada $1.000.000 más de retiros: <b>${C.kRet ? '+' + clp(1e6 * C.kRet) : 'sin efecto en la empresa'}</b> de impuesto de la empresa${C.kRet ? '' : ''}.</div>
       <div>Cada $1.000.000 más de gastos pagados o activo fijo: <b>−${clp(1e6 * C.kGas)}</b>.</div></div>
