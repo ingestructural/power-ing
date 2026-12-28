@@ -2547,12 +2547,13 @@ const posDe = p => p.multiPos && (p.posiciones || []).length ? p.posiciones.map(
 const posTiene = (ps, it) => ps.some(x => it.hes ? String(x.hes).trim() === String(it.hes).trim() : (it.we && String(x.we).trim() === String(it.we).trim()));
 function bjPlan(items, p) {   // ¿agrega posiciones o actualiza como siempre?
   const it0 = items[0], misma = bjDig(p.oc) && items.every(it => !it.oc || bjDig(it.oc) === bjDig(p.oc));
-  const varias = items.length > 1 || p.multiPos || (misma && it0.hes && p.hes && !posTiene(posDe(p), it0));
+  const varias = items.length > 1 || p.multiPos || (misma && it0.hes && p.hes && !posTiene(posDe(p), it0)) || !!(it0.pos && (it0.hes || it0.we));
   if (!varias) { const ch = bjCambios(it0, p); return {multi: false, ch, n: ch.length, txt: ch.map(c => c[1]).join(', ')}; }
   const ps = posDe(p); let n = 0, lleno = 0;
   items.forEach(it => { if (!(it.hes || it.we)) return;
     if (posTiene(ps, it)) { const r = ps.find(x => it.hes ? String(x.hes).trim() === String(it.hes).trim() : String(x.we).trim() === String(it.we).trim());   // completa N° y monto si faltan
-      if (r && ((it.posUF > 0 && !(r.montoUF > 0)) || (it.pos && !r.pos))) { if (it.posUF > 0 && !(r.montoUF > 0)) r.montoUF = +it.posUF; if (it.pos && !r.pos) r.pos = String(it.pos); n++; } return; }
+      if (r && ((it.posUF > 0 && !(r.montoUF > 0)) || (it.pos && !r.pos) || (!r.desc && bjClave(it)))) { if (it.posUF > 0 && !(r.montoUF > 0)) r.montoUF = +it.posUF; if (it.pos && !r.pos) r.pos = String(it.pos);
+        if (!r.desc && bjClave(it)) r.desc = bjClave(it); ['hes', 'we'].forEach(k => { if (it[k + 'Fecha'] && !r[k + 'Fecha']) r[k + 'Fecha'] = it[k + 'Fecha']; }); n++; } return; }
     if (ps.length >= POS_MAX) { lleno++; return; }
     ps.push({pos: it.pos ? String(it.pos) : '', hes: it.hes || '', hesFecha: it.hesFecha || '', we: it.we || '', weFecha: it.weFecha || '', desc: bjClave(it), montoUF: it.posUF > 0 ? +it.posUF : null}); n++; });
   return {multi: true, ps, n, lleno, oc: !p.oc ? it0.oc : '', txt: n ? 'agrega ' + n + ' posici' + (n === 1 ? 'ón' : 'ones') : ''};
@@ -2583,7 +2584,9 @@ function bjAgregarPlan(p, x) {   // x = {hes, hesFecha, has, hasFecha, we, weFec
     if (x.hasFecha && x.hasFecha !== p.hasFecha) upd.hasFecha = x.hasFecha; }
   if (x.hes || x.we) {
     const ps = posDe(p), dist = (k) => x[k] && p[k] && !String(p[k]).split(' / ').some(v => mismo(v, x[k]));
-    if (p.multiPos || dist('hes') || dist('we') || (x.pos && !p.hes && !p.we)) {   // ya tiene otra HES o WE, o el PDF trae N° de posición → posición
+    /* ING 2026-12-28: una HES SAP con N° de posición va siempre como posición, aunque el proyecto ya tenga esa misma HES escrita
+       sin posición (antes la posición 1 quedaba sin N°, descripción ni monto al llegar la 2.ª HES). */
+    if (p.multiPos || dist('hes') || dist('we') || x.pos) {   // ya tiene otra HES o WE, o el PDF trae N° de posición → posición
       let pos = null;
       if (x.hes && !x.we) pos = ps.find(r => mismo(r.hes, x.hes)) || ps.find(r => !r.hes && r.we);
       if (x.we && !x.hes) pos = ps.find(r => mismo(r.we, x.we)) || ps.find(r => r.hes && !r.we);
