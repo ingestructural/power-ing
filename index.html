@@ -868,6 +868,13 @@ nav.tabs button[aria-selected="true"]:not(.ti):not(.tg){color:var(--bar)!importa
 .co-panel .warn{color:#b45309}.co-panel .ok-t{color:#15803d}
 @media (max-width:700px){.co-grid{grid-template-columns:1fr}}
 html.pw-visor .co-panel .actions{display:none !important}
+.bj-sec{display:flex;align-items:center;gap:8px;margin:18px 0 8px;font-size:1.05rem;color:#0f2a4a}.bj-sec small{font-weight:400;font-size:.8rem;color:var(--muted)}.bj-cnt{background:#c2410c;color:#fff;border-radius:10px;font-size:.75rem;padding:1px 8px}.bj-cnt.g{background:#15803d}.bj-vacio{margin:0 0 6px}
+.bjo{border-color:#c2410c!important;border-left-width:2px!important}.bjm-nf{flex-wrap:wrap}.bjm-nf .bjf{flex-basis:100%}.bjf{display:block;font-family:var(--ff-b,inherit);font-style:normal;font-size:.75rem;font-weight:600;color:#166534}.bjf.w{color:#b45309}
+.bjo-uf{display:inline-flex;flex-direction:column;font-weight:700;font-size:1rem;margin-left:6px}.bjo-uf span{font-weight:400;font-size:.75rem;color:var(--muted)}
+.bjo-prop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:4px;padding:8px 12px;border:1px solid #8cc9a0;border-radius:6px;background:#f0f7f2}.bjo-prop .t{flex:1;min-width:300px;font-size:.92rem}.bjo-prop .t em{display:block;font-style:normal;color:#166534;font-size:.8rem;margin-top:2px}.bjo-prop.duda{background:#fff4ec;border-color:#f0b48a}.bjo-prop.duda .t em{color:#9a3412}.bjo-prop select{min-width:300px;max-width:520px}.bjo-prop .bjm-desc{margin-left:0}
+.bjo-ok{background:#15803d!important;border-color:#15803d!important;color:#fff!important;font-weight:700}.bjo-ok:disabled{opacity:.45}
+.bjl-w{overflow-x:auto}.bjl{width:100%;border-collapse:collapse;font-size:.88rem;background:var(--panel)}.bjl th{background:#f8fafc;color:#475569;font-size:.72rem;text-transform:uppercase;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}.bjl th span{text-transform:none;font-weight:400}.bjl td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.bjl td.n{font-family:var(--ff-m)}.bjl .ok-t{color:#15803d}.bjl-acc{white-space:nowrap}.bjl-acc .bj-verpdf{padding:3px 8px;margin:0 4px 4px 0;font-size:.8rem}.bjl-acc .bjm-desc{margin:0;padding:3px 8px;font-size:.8rem}.bjl-x td{opacity:.55}
+.bj-esp{margin-top:14px;border:1px dashed #94a3b8;border-radius:6px;padding:8px 12px;background:#f8fafc;font-size:.9rem;color:#475569}.bj-esp summary{cursor:pointer}.bj-esp-b{margin-top:10px}
 .bj-card{background:var(--panel);border:2px solid #475569;border-left-width:7px;border-radius:8px;padding:12px 16px;margin:0 0 22px;box-shadow:0 2px 6px rgba(15,23,42,.12)}
 .bj-card.bj-done{opacity:.6}
 .bj-card h4{margin:6px 0 4px;font-size:1rem}
@@ -1950,6 +1957,7 @@ function render() {
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
   migrarSuspendidos(); migrarClientesSII(); archivarAnio();
   try { coAuto(); } catch (e) {}
+  try { bjAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = esTrib(S.tab) ? tribNav() + fn() : fn();
@@ -2479,7 +2487,7 @@ function vImpEmpresa() {
 /* ------------------------------------------------------------------ bandeja de correo (propuestas preparadas por Claude desde Gmail) */
 const BJ_TIPOS = {nuevo: ['Proyecto nuevo', '#1d4ed8'], actualizar: ['Actualizar proyecto', '#b45309'], info: ['Información', '#475569']};
 const bjItems = () => ((S.imp.bandeja && S.imp.bandeja.items) || []).slice();
-const bjPend = () => bjItems().filter(i => !i.hecho).length;
+const bjPend = () => bjItems().filter(i => { if (i.hecho) return false; const c = typeof bjClasif === 'function' ? bjClasif(i) : null; return !c || c.k === 'confirmar'; }).length;   // espera y automáticos no cuentan
 const bjNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\b(S\.?A\.?|SPA|LTDA\.?|LIMITADA|S\.?P\.?A\.?)\b/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
 const bjDig = s => String(s || '').replace(/\D/g, '');
 async function bjSave(items) { await putConfig('bandeja', {items, actualizado: new Date().toISOString()}); }
@@ -2881,6 +2889,82 @@ function bjClave(it) {
   const a = String(it.asunto || '').replace(/\b(RE|RV|FW|FWD)\s*:/gi, '').replace(/\b(HES|WE|HAS|OC|ODC|OS|SAP|N[°º]|NRO\.?|FACTURAR|SOLICITUD|ENV[IÍ]O)\b/gi, ' ').replace(/[\d#:.\-–/]+/g, ' ').replace(/\s+/g, ' ').trim();
   return a.length >= 6 ? a : '';
 }
+/* ------------------------------------------------------------------ Bandeja con la OC como llave (ING 2026-12-28)
+   El proyecto nace en Power. La OC que llega por correo se asigna con un clic («✓ Confirmar OC») a un proyecto sin OC
+   (Solicitar ODC / En oferta / En ejecución). Después, cada HES, WE o HAS se carga SOLA en el proyecto que tiene esa
+   OC exacta (nunca por parecido de nombres), con la fecha de su documento; una HES nueva de esa OC = una posición nueva.
+   Cada carga automática queda en «Cargado automáticamente» con «Deshacer» (guarda los valores anteriores en _auto.antes).
+   Los correos cuya OC no está en Power quedan plegados, sin tarjeta: al confirmar esa OC se cargan solos. */
+const BJ_OC_EST = ['Solicitar ODC', 'En oferta', 'En ejecución'];
+const bjOcs = p => String(p.oc || '').split(/\s*[\/,;]\s*/).map(bjDig).filter(x => x.length >= 6);
+const bjPorOC = oc => { const d = bjDig(oc); return d.length >= 6 ? S.proyectos.filter(p => bjOcs(p).includes(d)) : []; };
+const bjTiene = (p, k, v) => !!bjDig(v) && String(p[k] || '').split(' / ').concat(posDe(p).map(r => r[k] || '')).some(x => bjDig(x) && bjDig(x) === bjDig(v));
+function bjClasif(it) {   // null (otro tipo o procesado) | {k: 'auto'|'yaoc', p} | {k: 'confirmar'} | {k: 'espera'}
+  if (!it || it.hecho || it.tipo !== 'actualizar' || it.origen !== 'correo') return null;
+  if (it._noAuto) return {k: 'espera'};
+  const po = it.oc ? bjPorOC(it.oc) : [];
+  if (it.hes || it.we || it.has) {
+    if (po.length === 1) return {k: 'auto', p: po[0]};
+    if (!it.oc) { const m = S.proyectos.filter(p => ['hes', 'we', 'has'].some(k => it[k] && bjTiene(p, k, it[k]))); if (m.length === 1) return {k: 'auto', p: m[0]}; }
+    return {k: 'espera'};
+  }
+  if (po.length === 1) return {k: 'yaoc', p: po[0]};
+  return po.length ? {k: 'espera'} : {k: 'confirmar'};
+}
+function bjRaiz(it) { const m = String(it.de || '').match(/@([\w.-]+)/), dom = m ? m[1].toLowerCase().replace(/^(mail|correo|notificaciones?)\./, '') : '';
+  return (dom.split('.').filter(x => !/^(com|cl|net|org|gob|gov|co)$/.test(x)).pop() || '').toUpperCase(); }
+function bjCandOC(it) {   // proyectos sin OC que pueden recibir esta OC, con las razones
+  const raiz = bjRaiz(it), texto = ' ' + bjNorm([it.asunto, it.resumen, ...(it.descripcion || []), ...Object.values(it.fuentes || {}).map(f => f.texto)].join(' ')) + ' ';
+  const VAC = new Set('PARA CON DEL LOS LAS POR UNA SOBRE ENTRE PLANTA PROYECTO OBRA OBRAS INGENIERIA ESTRUCTURAL ESTRUCTURA DISENO CALCULO MEMORIA PLANOS'.split(' '));
+  return S.proyectos.filter(p => !archivado(p) && !bjOcs(p).length && BJ_OC_EST.includes(p.estado)).map(p => {
+    const por = []; let n = 0;
+    if (it.codigo && String(p.codigo).toUpperCase() === String(it.codigo).toUpperCase()) { n += 10; por.push('el código ' + p.codigo + ' aparece en el correo'); }
+    const emp = bjNorm(p.mandante).split(' ').filter(w => w.length >= 4);
+    if (raiz.length >= 3 && emp.some(w => w.includes(raiz) || raiz.includes(w))) { n += 3; por.push('mismo mandante'); }
+    const m = +p.montoUF || 0;
+    if (it.ocUF > 0 && m > 0 && [m, m / (1 + P().iva)].some(v => Math.abs(v - it.ocUF) <= Math.max(0.05, v * 0.01))) { n += 3; por.push('monto igual al del proyecto (' + uf(m) + ' UF)'); }
+    const pal = [...new Set(bjNorm(projName(p)).split(' ').filter(w => w.length >= 4 && !VAC.has(w) && !/^\d+$/.test(w)))].filter(w => texto.includes(' ' + w + ' '));
+    if (pal.length) { n += Math.min(3, pal.length); por.push(pal.length + (pal.length === 1 ? ' palabra' : ' palabras') + ' del nombre (' + pal.join(', ').toLowerCase() + ')'); }
+    if (n && p.estado === 'Solicitar ODC') n += 1;
+    return {p, n, por};
+  }).filter(x => x.n >= 3).sort((a, b) => b.n - a.n);
+}
+const bjPropOC = c => c[0] && c[0].n >= 4 && (!c[1] || c[0].n - c[1].n >= 2) ? c[0] : null;
+let BJ_AUTO = false;
+async function bjAuto() {   // carga sola las HES/WE/HAS cuya OC ya está en un proyecto
+  if (BJ_AUTO || !S.imp.bandeja) return;
+  const L = bjItems().map(it => ({it, c: bjClasif(it)})).filter(x => x.c && (x.c.k === 'auto' || x.c.k === 'yaoc'))
+    .sort((a, b) => String(a.it.recibido || '').localeCompare(String(b.it.recibido || '')));
+  if (!L.length) return;
+  BJ_AUTO = true;
+  try {
+    const items = bjItems(), mod = {}; let n = 0;
+    for (const {it, c} of L) {
+      const p0 = mod[c.p.id] || c.p, {id, ...old} = p0, fc = it.fechaCorreo || [];
+      // una fecha tomada del correo (no del documento) no reemplaza la que ya tiene el proyecto para ese número
+      const fe = k => it[k + 'Fecha'] && !(fc.includes(k) && bjTiene(p0, k, it[k])) ? it[k + 'Fecha'] : '';
+      let upd = {}, txt = [];
+      if (c.k === 'auto') {
+        const r = bjAgregarPlan(p0, {hes: it.hes || '', hesFecha: fe('hes'), we: it.we || '', weFecha: fe('we'), has: it.has || '', hasFecha: fe('has'), pos: it.pos || '', posUF: it.posUF || null, desc: bjClave(it)});
+        if (r.error) { const i = items.findIndex(x => x.id === it.id); items[i] = {...it, _noAuto: r.error}; continue; }
+        upd = r.upd; txt = r.txt;
+      }
+      if (it.ocFecha && !old.ocFecha && !fc.includes('oc') && bjOcs(p0).includes(bjDig(it.oc))) { upd.ocFecha = it.ocFecha; txt.push('fecha OC ' + fdate(it.ocFecha)); }
+      const cambia = Object.keys(upd).some(k => JSON.stringify(upd[k]) !== JSON.stringify(old[k]));
+      let antes = null;
+      if (cambia) {
+        antes = {}; Object.keys(upd).forEach(k => { antes[k] = old[k] === undefined ? null : old[k]; }); antes.obs = old.obs === undefined ? null : old.obs;
+        upd.obs = ((old.obs || '').trim() + `\n[${fdate(it.recibido || today())}] Correo (cargado solo): ${it.asunto || ''}`).trim();
+        await put('proyectos', p0.id, {...old, ...upd}); mod[p0.id] = {id: p0.id, ...old, ...upd}; n++;
+      }
+      const i = items.findIndex(x => x.id === it.id);
+      items[i] = {...it, hecho: (cambia ? 'Cargado solo en ' : 'Ya estaba en ') + p0.codigo + ' · ' + fdate(today()), _apl: p0.id,
+        _auto: {el: today(), txt: cambia ? txt.join(', ') || 'datos actualizados' : (c.k === 'yaoc' ? 'OC ya registrada' : 'ya estaba en el proyecto'), antes}};
+    }
+    await bjSave(items);
+    if (n) toast(n + (n === 1 ? ' documento cargado' : ' documentos cargados') + ' solo desde la Bandeja');
+  } catch (e) { console.warn('Bandeja automática:', e); } finally { BJ_AUTO = false; }
+}
 function vBandeja() {
   const all = bjItems().sort((a, b) => String(b.recibido || '').localeCompare(String(a.recibido || '')));
   const ver = S.bjVer || 'pend';
@@ -2951,14 +3035,55 @@ function vBandeja() {
       <div class="bj-grid"><div>${datos}</div><div>${cuerpo}</div></div>${origen}
       <footer>${acc}${it.hecho && bjProyDe(it) ? ' ' + bjAgregBtn(it) : ''}${(it.pdfs || []).map(f => ` <button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF adjunto (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver documento <span class="bj-verpdf-n">${esc(f.nombre)}</span></button>`).join('')}${it.link ? ` <a class="btn ghost mini" href="${esc(it.link)}" target="_blank" rel="noopener">Ver correo</a>` : ''}${!it.hecho ? ` <button class="btn ghost mini" data-bja="descartar" data-id="${esc(it.id)}">Descartar</button>` : ` <button class="btn ghost mini" data-bja="reabrir" data-id="${esc(it.id)}">Reabrir</button>`}</footer></article>`;
   };
+  /* ING 2026-12-28: ① OC por confirmar · ② Cargado automáticamente (con Deshacer) · plegado: correos cuya OC no está en Power */
+  const cls = {}; all.forEach(i => { cls[i.id] = bjClasif(i); });
+  const kk = i => (cls[i.id] || {}).k;
+  const conf = all.filter(i => kk(i) === 'confirmar'), esp = all.filter(i => kk(i) === 'espera'), enCola = all.filter(i => kk(i) === 'auto' || kk(i) === 'yaoc');
+  const otros = list.filter(i => !cls[i.id] && (!i.hecho || !i._auto));
+  const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const log = all.filter(i => i._auto && String(i._auto.el) >= d30).sort((a, b) => String(b._auto.el).localeCompare(String(a._auto.el)) || String(b.recibido || '').localeCompare(String(a.recibido || '')));
+  const fDoc = (it, k) => it[k + 'Fecha'] ? ((it.fechaCorreo || []).includes(k) ? `<em class="bjf w" title="El documento no trae fecha legible: se usó la fecha del correo. Revísela en la ficha.">⚠ ${esc(fdate(it[k + 'Fecha']))} (del correo)</em>` : `<em class="bjf">${esc(fdate(it[k + 'Fecha']))}</em>`) : '<em class="bjf w">⚠ sin fecha</em>';
+  const cardOC = it => {
+    const cand = bjCandOC(it), prop = bjPropOC(cand), cambiar = (S.bjCambiar || {})[it.id];
+    const sel = it._pid || (prop && prop.p.id) || '', p = S.proyectos.find(x => x.id === sel), cx = cand.find(x => x.p.id === sel);
+    const op = x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.codigo)} · ${esc(projName(x)).slice(0, 60)} · ${esc(estadoTxt(x.estado, x.documento))}</option>`;
+    const resto = S.proyectos.filter(x => !archivado(x) && !cand.some(c => c.p.id === x.id)).sort((a, b) => String(b.codigo).localeCompare(String(a.codigo)));
+    const opts = (cand.length ? `<optgroup label="Candidatos">${cand.map(c => op(c.p)).join('')}</optgroup>` : '') + `<optgroup label="Otros proyectos">${resto.map(op).join('')}</optgroup>`;
+    const mUF = +it.ocUF > 0 ? `<span class="bjo-uf">${uf(+it.ocUF)} UF<span>${clp(Math.round(+it.ocUF * P().ufRef))}</span></span>` : '';
+    const ver = (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Vista previa del PDF (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver OC</button>`).join('');
+    const desc = `<button class="bjm-desc" data-bja="descartar" data-id="${esc(it.id)}" title="Quita esta OC de la bandeja (no cambia ningún proyecto)">🗑 Descartar</button>`;
+    const ok = p && !cambiar;
+    const box = ok
+      ? `<div class="bjo-prop"><div class="t">${cx ? 'Proyecto propuesto' : 'Proyecto elegido'}: <b>${esc(p.codigo)} · ${esc(projNameVis(p))}</b> ${pillProy(p.estado, p.documento)}<em>${cx ? cx.por.map(r => '✓ ' + esc(r)).join(' · ') : 'elegido a mano'}</em></div>
+          <button class="btn bjo-ok" data-bja="confOC" data-id="${esc(it.id)}" data-pid="${esc(p.id)}">✓ Confirmar OC</button><button class="btn ghost" data-bja="cambiarP" data-id="${esc(it.id)}">Otro proyecto ▾</button>${ver}${desc}</div>`
+      : `<div class="bjo-prop duda"><div class="t">${cand.length ? 'No hay un solo candidato. Elija el proyecto:' : 'Ningún proyecto sin OC calza con esta orden. Elija el proyecto:'}<em>${cand.length ? cand.slice(0, 3).map(c => esc(c.p.codigo) + ' (' + esc(c.por.join(', ')) + ')').join(' · ') : 'Revise que el proyecto esté creado en Power (Solicitar ODC, En oferta o En ejecución)'}</em></div>
+          <select data-bjp="${esc(it.id)}"><option value="">Elegir proyecto…</option>${opts}</select><button class="btn bjo-ok" disabled>✓ Confirmar OC</button>${ver}${desc}</div>`;
+    return `<article class="bj-card bjm bjo"><div class="bjm-top"><span class="bjm-emp">${esc(bjEmpresa(it, p))}</span><span class="small muted">correo recibido ${esc(fdate(it.recibido) || '')}</span></div>
+      ${bjClave(it) ? `<div class="bjm-clave">${esc(bjClave(it))}</div>` : ''}
+      <div class="bjm-nums"><span class="bjm-n bjm-nf"><small>${esc(it.ocTipo || 'OC')}</small>${esc(it.oc)}${fDoc(it, 'oc')}</span>${mUF}</div>${box}</article>`;
+  };
+  const docs = it => ['hes', 'we', 'has', 'oc'].filter(k => it[k] && (k !== 'oc' || !(it.hes || it.we || it.has))).map(k => `<b>${k.toUpperCase()} ${esc(it[k])}</b>${it[k + 'Fecha'] ? '<br>' + fDoc(it, k) : ''}`).join('<br>');
+  const filaLog = it => { const p = S.proyectos.find(x => x.id === it._apl), a = it._auto || {};
+    return `<tr class="${a.deshecho ? 'bjl-x' : ''}"><td>${esc(fdate(it.recibido) || '')}</td><td>${docs(it)}</td><td class="n">${esc(it.oc || '—')}</td><td>${p ? `<b>${esc(p.codigo)}</b> · ${esc(projName(p)).slice(0, 60)}` : '—'}</td>
+      <td class="${a.antes ? 'ok-t' : 'muted'}"><b>${a.conf ? 'OC confirmada' : a.antes ? 'Cargado' : 'Sin cambios'}</b>${a.txt ? ': ' + esc(a.txt) : ''}${a.deshecho ? `<br><span class="warn">Deshecho el ${esc(fdate(a.deshecho))}</span>` : ''}</td>
+      <td class="bjl-acc">${(it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}"><span class="bj-verpdf-i">PDF</span> Ver</button>`).join('')}${a.antes && !a.deshecho ? `<button class="bjm-desc" data-bja="deshacer" data-id="${esc(it.id)}" title="Devuelve el proyecto a como estaba antes de esta carga">↶ Deshacer</button>` : ''}</td></tr>`; };
+  const secOC = `<h3 class="bj-sec">① OC por confirmar <span class="bj-cnt">${conf.length}</span><small>— un clic y la OC queda en el proyecto; lo que llegue después con esa OC se carga solo</small></h3>
+    ${conf.length ? conf.map(cardOC).join('') : '<p class="small muted bj-vacio">No hay órdenes de compra nuevas por confirmar.</p>'}`;
+  const secLog = `<h3 class="bj-sec">② Cargado automáticamente <span class="bj-cnt g">${log.length}</span><small>— HES, WE y HAS que calzaron con una OC ya registrada, y OC confirmadas (últimos 30 días)</small></h3>
+    ${enCola.length ? `<p class="small muted">⟳ Cargando ${enCola.length} documento${enCola.length === 1 ? '' : 's'}…</p>` : ''}
+    ${log.length ? `<div class="bjl-w"><table class="bjl"><tr><th>Recibido</th><th>Documento · fecha del documento<br><span>(va a la ficha y al estado de pago)</span></th><th>OC</th><th>Proyecto</th><th>Qué se hizo</th><th></th></tr>${log.map(filaLog).join('')}</table></div>` : '<p class="small muted bj-vacio">Todavía no hay cargas automáticas.</p>'}`;
+  const secEsp = esp.length ? `<details class="bj-esp" ${S.bjEspAb ? 'open' : ''}><summary><b>${esp.length} correo${esp.length === 1 ? '' : 's'} con OC que no está en Power</b> (no se muestran como tarjetas). Si después confirma esa OC en un proyecto, sus HES/WE/HAS se cargan solas. <u>Ver lista</u></summary>
+      <div class="bj-esp-b">${bjAgrupa(esp).map(x => Array.isArray(x) ? cardGrupo(x, BJ_TIPOS.actualizar) : card(x)).join('')}</div></details>` : '';
+  const secOtros = otros.length ? `<h3 class="bj-sec">Otros avisos <span class="bj-cnt">${otros.length}</span></h3>${otros.map(card).join('')}` : '';
   return `${coPanel()}<div class="bar bj-bar"><b>Bandeja de correo</b><span class="small muted">${bjPend()} pendiente${bjPend() === 1 ? '' : 's'} · ${all.length} en total</span>
       <span class="grow"></span>
       <select id="bjVer"><option value="pend" ${ver === 'pend' ? 'selected' : ''}>Pendientes</option><option value="todos" ${ver === 'todos' ? 'selected' : ''}>Todos</option></select>
       <label class="btn">Cargar archivo…<input type="file" id="bjFile" accept=".json,application/json" hidden></label>
       <button class="btn ghost" data-bja="pegar">Pegar</button>
       ${all.some(i => i.hecho) ? '<button class="btn ghost" data-bja="limpiar">Borrar procesados</button>' : ''}</div>
-    ${list.length ? bjAgrupa(list).map(x => Array.isArray(x) ? cardGrupo(x, BJ_TIPOS.actualizar) : card(x)).join('') : `<div class="empty">${all.length ? 'No hay pendientes.' : 'La bandeja está vacía.'}<br><span class="small">Los correos con HES, WE, HAS u OC/ODC de los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net llegan aquí solos cada hora (ver «Lectura automática de correo»). También puede cargar un archivo <b>bandeja_POWER_*.json</b> con «Cargar archivo…» o «Pegar».</span></div>`}
-    <p class="note">Nada se guarda en POWER hasta que presionas <b>Aplicar cambios</b> o guardas el proyecto. Los datos vienen leídos de correos y PDF: revísalos antes de aceptar.</p>`;
+    ${secOC}${secLog}${secEsp}${secOtros}
+    ${!all.length ? `<div class="empty">La bandeja está vacía.<br><span class="small">Las OC, HES, WE y HAS de los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net llegan aquí solas cada hora (ver «Lectura automática de correo»).</span></div>` : ''}
+    <p class="note"><b>Fechas:</b> cada OC, HES, WE y HAS se carga con la fecha impresa en su documento; si el documento no la trae se usa la del correo y se marca ⚠ para revisarla. Esas fechas quedan en la ficha del proyecto (y en cada posición) y salen en el estado de pago. Las HES, WE y HAS se asignan solo por el N° de OC exacto. «Deshacer» devuelve el proyecto a como estaba antes de esa carga.</p>`;
 }
 async function bjVerCot(p) {   // cotización del proyecto desde Archivo ING (el más reciente; los demás, como botones)
   const codes = codigosDe(p);
@@ -3003,6 +3128,7 @@ function bindBandeja(pane) {
   const f = $('#bjFile', pane); if (f) f.onchange = () => { const file = f.files[0]; if (!file) return; const rd = new FileReader(); rd.onload = () => bjImport(rd.result); rd.readAsText(file); f.value = ''; };
   const cp = $('.co-panel', pane); if (cp) cp.ontoggle = () => { S.coAbierto = cp.open; };
   const v = $('#bjVer', pane); if (v) v.onchange = () => { S.bjVer = v.value; render(); };
+  const de = $('.bj-esp', pane); if (de) de.ontoggle = () => { S.bjEspAb = de.open; };
   pane.querySelectorAll('[data-bjp]').forEach(s => s.onchange = () => { if (S.bjCambiar) delete S.bjCambiar[s.dataset.bjp]; const items = bjItems().map(x => x.id === s.dataset.bjp ? {...x, _pid: s.value} : x); S.imp.bandeja = {...(S.imp.bandeja || {}), items}; render(); });
   pane.querySelectorAll('[data-bjdrop]').forEach(c => { const it = bjItems().find(x => x.id === c.dataset.bjdrop); if (!it) return;
     c.ondragover = e => { if (![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); c.classList.add('bj-drop-on'); };
@@ -3037,6 +3163,30 @@ function bindBandeja(pane) {
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; const fuera = bjItems().filter(x => x.hecho); await bjSave(bjItems().filter(x => !x.hecho)); for (const x of fuera) for (const f of (x.pdfs || [])) { try { await del('correo_pdf', f.id); } catch (e) {} } return toast('Procesados borrados'); }
       if (!it) return;
       if (a === 'agregar') return bjAgregarForm(it);
+      if (a === 'confOC') {   // ING 2026-12-28: la OC se asigna al proyecto con un clic
+        const p = S.proyectos.find(x => x.id === b.dataset.pid); if (!p) return toast('Elija el proyecto');
+        const otro = bjPorOC(it.oc).find(x => x.id !== p.id); if (otro) return toast('Esa OC ya está en el proyecto ' + otro.codigo);
+        const {id, ...old} = p, upd = {oc: String(it.oc).trim()};
+        if (it.ocTipo && !old.ocTipo) upd.ocTipo = it.ocTipo;
+        if (it.ocFecha) upd.ocFecha = it.ocFecha;
+        if (['Solicitar ODC', 'En oferta'].includes(old.estado)) upd.estado = 'En ejecución';
+        const antes = {}; Object.keys(upd).forEach(k => { antes[k] = old[k] === undefined ? null : old[k]; }); antes.obs = old.obs === undefined ? null : old.obs;
+        upd.obs = ((old.obs || '').trim() + `\n[${fdate(it.recibido || today())}] OC ${upd.oc} confirmada desde la Bandeja: ${it.asunto || ''}`).trim();
+        await put('proyectos', p.id, {...old, ...upd});
+        if (S.bjCambiar) delete S.bjCambiar[it.id];
+        await bjMark(it.id, 'OC confirmada en ' + p.codigo + ' · ' + fdate(today()), {_apl: p.id, _auto: {el: today(), conf: true, antes,
+          txt: 'OC ' + upd.oc + (upd.ocFecha ? ' del ' + fdate(upd.ocFecha) + ((it.fechaCorreo || []).includes('oc') ? ' (⚠ fecha del correo)' : '') : '') + (upd.estado ? ' · pasa a «En ejecución»' : '')}});
+        toast('OC ' + upd.oc + ' guardada en ' + p.codigo); return;
+      }
+      if (a === 'deshacer') {
+        const p = S.proyectos.find(x => x.id === it._apl), an = it._auto && it._auto.antes;
+        if (!p || !an) return toast('No hay nada que deshacer');
+        if (!confirm('¿Deshacer esta carga en ' + p.codigo + '?\n\nEl proyecto vuelve a los valores que tenía antes. Si después se cargaron otros documentos en este proyecto, revíselos en la ficha.')) return;
+        const {id, ...old} = p, r = {...old}; Object.entries(an).forEach(([k, v]) => { if (v === null) delete r[k]; else r[k] = v; });
+        await put('proyectos', p.id, r);
+        await bjMark(it.id, 'Deshecho ' + fdate(today()), {_noAuto: 'deshecho', _auto: {...it._auto, deshecho: today()}});
+        toast('Carga deshecha en ' + p.codigo); return;
+      }
       if (a === 'descartarG') { const ids = new Set(bjItems().filter(x => !x.hecho && x.tipo === 'actualizar' && (x.hes || x.we) && bjDig(x.oc) === b.dataset.grupo).map(x => x.id)); await bjSave(bjItems().map(x => ids.has(x.id) ? {...x, hecho: 'Descartado ' + fdate(today())} : x)); return toast('Descartados'); }
       if (a === 'descartar') { await bjMark(it.id, 'Descartado ' + fdate(today())); return toast('Descartado'); }
       if (a === 'listo') { await bjMark(it.id, 'Leído ' + fdate(today())); return; }
