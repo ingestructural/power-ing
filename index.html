@@ -3856,15 +3856,26 @@ function docSalida(kind) {
    Boleta de honorarios: todo en bruto, sin IVA. */
 const EP_ICO = [17, 18, 131, 134];   // recorte del ícono dentro del logo (px del PNG 530×171)
 const pc1 = n => (Math.round((n || 0) * 10) / 10).toLocaleString('es-CL', {maximumFractionDigits: 1}) + ' %';
+// descripción de la fila de una sola HES: título de la cotización vigente (la OC a veces no trae título); si no, glosa o nombre
+const epDescUna = (p, c) => (c && String(c.proyecto || '').trim()) || p.glosaFact || projName(p);
+// alcances de la cotización (formato anterior a la fila HES): sirve para leer el avance de EP emitidos antes del cambio
+function epAlcCot(p, c) {
+  if (c && Array.isArray(c.items)) {
+    const L = c.items.map((it, i) => ({k: 'i' + i, v: (parseFloat(it.hi) || 0) * (parseFloat(c.tIng) || 0) + (parseFloat(it.hp) || 0) * (parseFloat(c.tProy) || 0), n: String(it.n || '').trim()})).filter(x => x.n);
+    const tot = L.reduce((a, x) => a + x.v, 0); if (L.length && tot > 0) return L.map(x => ({k: x.k, w: x.v / tot})); }
+  return [{k: '_', w: 1}];
+}
 function epAlcances(p) {
   const c = cotVigente(p);
   /* OC con varias posiciones (ING 2026-12-16): el avance se informa por posición, cada una con el monto que autoriza su HES.
      Si las HES no cubren todo lo contratado, el resto va en una fila «Saldo de la OC sin HES». Con HES, el avance propuesto es 100 %. */
   /* Una posición sin monto (HES leída antes de que POWER leyera montos) va igual en la tabla, con una casilla para el monto. */
-  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : [];
+  /* Una sola HES (ING 2026-12-28): igual que una OC con posiciones, una fila «Pos. 1 · HES · WE — título de la cotización» por el total. */
+  const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we) : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', we: p.we || '', desc: epDescUna(p, c), montoUF: null, una: true}] : []);
   if (PS.length) { const isF = p.documento === 'F', M = isF ? (p.montoUF || 0) / (1 + P().iva) : (p.montoUF || 0), sum = PS.reduce((a, x) => a + (+x.montoUF || 0), 0), T = Math.max(M, sum);
     if (T > 0) { const L = PS.map((x, i) => ({k: 'p' + (x.hes || x.we || i), n: ['Pos. ' + (x.pos || i + 1), x.hes && 'HES ' + x.hes, x.we && 'WE ' + x.we].filter(Boolean).join(' · ') + (x.desc ? ' — ' + x.desc : ''), w: (+x.montoUF || 0) / T, def: x.hes ? 100 : 0,
-      sinMonto: !(x.montoUF > 0), h: x.hes || '', we: x.we || ''}));
+      sinMonto: !x.una && !(x.montoUF > 0), h: x.hes || '', we: x.we || ''}));
+    if (PS[0].una) { L[0].w = 1; return {cot: c, global: false, pos: true, una: true, items: L}; }
       if (T - sum > 0.005 && !L.some(x => x.sinMonto)) L.push({k: 'pSaldo', n: 'Saldo de la OC sin HES', w: (T - sum) / T, def: 0});
       return {cot: c, global: false, pos: true, items: L}; } }
   if (c && Array.isArray(c.items)) {
@@ -3880,10 +3891,12 @@ const epNumBase = p => { const s = String(p.codigo || '').split('-'); return s.l
 // las facturas/boletas emitidas después de la fecha del EP corregido no se descuentan, porque son posteriores a él).
 function epCalc(p, av, obs, corr) {
   let fecha = hoyCL(); const all = p.eps || [], last = all[all.length - 1], cr = !!(corr && last);
-  const prev = cr ? all.slice(0, -1) : all.filter(e => e.fecha !== fecha), ant = prev.length ? (prev[prev.length - 1].av || {}) : {};
+  const prev = cr ? all.slice(0, -1) : all.filter(e => e.fecha !== fecha); let ant = prev.length ? (prev[prev.length - 1].av || {}) : {};
   const corte = cr && last.fecha < fecha ? last.fecha : null;
   if (cr) fecha = last.fecha;   // la corrección conserva el N° y la fecha del EP original
   const A = epAlcances(p), isF = p.documento === 'F', iv = P().iva, M = isF ? (p.montoUF || 0) / (1 + iv) : (p.montoUF || 0);   // factura: monto con IVA → neto
+  // EP anteriores emitidos con alcances de la cotización: el avance anterior de la fila única es su avance ponderado
+  if (A.una && ant[A.items[0].k] == null && Object.keys(ant).length) { const k0 = A.items[0].k; ant = {...ant, [k0]: epAlcCot(p, A.cot).reduce((a, x) => a + x.w * (+ant[x.k] || 0), 0)}; }
   const rows = A.items.map(it => { const pa = +ant[it.k] || 0, x = av && av[it.k] != null && av[it.k] !== '' ? +av[it.k] : Math.max(pa, it.def || 0), v = M * it.w;
     return {...it, val: v, pa, pc: x, pp: x - pa, ej: v * x / 100}; });
   const ej = rows.reduce((a, r) => a + r.ej, 0), ejAnt = rows.reduce((a, r) => a + r.val * r.pa / 100, 0);
@@ -3910,7 +3923,7 @@ function epFichaHtml(r, corr) {
     <table class="ept"><thead><tr><th>${A.pos ? 'Posición (HES · WE)' : 'Alcance'}</th><th class="n">Valor ${E.isF ? 'neto' : 'bruto'} (UF)</th><th class="n">EP anterior</th><th class="n">${cr ? 'Avance corregido' : 'Avance actual'}<br><button type="button" class="btn ghost" id="ep100" title="Pone 100 % en todos los alcances" style="margin-top:4px;padding:2px 8px;font-size:.78rem;text-transform:none">100 % todos</button></th></tr></thead><tbody>
     ${E.rows.map(x => `<tr><td>${esc(x.n)}</td><td class="n">${x.sinMonto && !cr && !VISOR() ? `<input class="ep-pmon" data-h="${esc(x.h)}" data-w="${esc(x.we)}" data-noupper inputmode="decimal" placeholder="monto HES" title="Monto UF de la HES (normalmente se lee del PDF)" style="width:96px">` : uf(x.val)}</td><td class="n">${pc1(x.pa)}</td><td class="n"><input class="ep-pct" data-k="${x.k}" data-noupper inputmode="decimal" value="${av[x.k] != null ? nv(av[x.k]) : x.def > x.pa ? nv(x.def) : ''}" placeholder="${nv(x.pa)}"> %</td></tr>`).join('')}
     </tbody></table>
-    ${A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
+    ${A.una ? '<div class="small muted">Una sola HES: el avance se informa en una fila con su HES y WE. Con HES se propone 100 %.</div>' : A.pos ? '<div class="small muted">OC con varias posiciones: un avance por posición, con el monto de su HES. Las posiciones con HES se proponen al 100 %.</div>' : ''}
     ${E.global ? '<div class="warnt">La cotización del proyecto no tiene ítems con valor: se usa un solo % para todo el proyecto.</div>' : ''}
     <label>Observaciones del estado de pago (opcional)<textarea id="e-epObs" data-noupper rows="2">${esc(cr ? (last.obs || '') : (cur.epObs || r.epObs || ''))}</textarea></label>
     <div id="epSum" class="tercsum"></div>
@@ -4015,7 +4028,7 @@ async function epPDF(E) {
      una fila con la HES y la WE de la ficha y el monto total contratado.
      Descripción (ING 2026-12-28): título de la cotización vigente (la OC a veces no trae título); si no hay, glosa o nombre del proyecto. */
   const PS = p.multiPos ? (p.posiciones || []).filter(x => x.hes || x.we)
-    : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: (c && String(c.proyecto || '').trim()) || p.glosaFact || projName(p), montoUF: E.M}] : []);
+    : (p.hes || p.we ? [{pos: '1', hes: p.hes || '', hesFecha: p.hesFecha || '', we: p.we || '', weFecha: p.weFecha || '', desc: epDescUna(p, c), montoUF: E.M}] : []);
   const refs = (PS.length ? [['HAS', p.has]] : [['HES', p.hes], ['HAS', p.has], ['WE', p.we]]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ');
   if (PS.length) {   // detalle de HES y WE (por posición si la OC tiene varias)
     st.y += 1.5;
