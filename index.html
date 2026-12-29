@@ -4468,8 +4468,8 @@ function updateCalc(kind, rec) {
 async function save(kind, rec) {
   const err = $('#err'); err.textContent = '';
   const cpChk = document.getElementById('e-cpCrear'), cpQuiere = kind === 'proyectos' && !rec && !LOCAL && (cpChk ? cpChk.checked : !FS.supported);
-  if (cpQuiere && CP.dir && !CP.ok) await cpActivar();   // el permiso se pide con el clic en Guardar
-  if (cpQuiere && CP.ok && !CPX.doc) { err.textContent = 'Elija en el recuadro 📁 dónde crear la carpeta del proyecto («✓ Guardar aquí»), o desmarque «Crear carpeta de documentos».'; return; }
+  const cpExVis = !!document.querySelector('#cpFx [data-cpaqui]'); if (cpQuiere && CP.dir && !CP.ok) await cpActivar();   // el permiso se pide con el clic en Guardar
+  if (cpQuiere && cpExVis && CP.ok && !CPX.doc) { err.textContent = 'Elija en el recuadro 📁 dónde crear la carpeta del proyecto («✓ Guardar aquí»), o desmarque «Crear carpeta de documentos».'; return; }
   const cpRuta = cpQuiere && CP.ok ? CPX.doc : null;
   const m = montoForm(), v = numIn(val('valorUF'));
   try {
