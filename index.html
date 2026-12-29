@@ -954,6 +954,7 @@ th input[data-socn]{background:#fff;color:var(--ink);font-weight:600}
 .sens{margin-top:10px;border:1px dashed var(--ing);border-radius:4px;padding:8px 10px;font-size:.85rem;background:var(--ing-soft)}
 .sens>div{margin-top:3px}
 nav.tabs button.ttrib{margin-left:2px}
+.cod-sec{max-width:110ch;margin:0 0 18px} .cod-sec h3{margin:0 0 6px;font-size:1rem} .cod-sec p{margin:0;line-height:1.9} .cod-sec ul{margin:0;padding-left:20px;line-height:1.8}
 nav.tabs .tsep{width:1px;background:rgba(255,255,255,.35);margin:7px 6px;flex:0 0 1px}
 nav.tabs .tgrp{font-size:.6rem;color:rgba(255,255,255,.72);align-self:center;margin:0 2px 0 6px;text-transform:uppercase;letter-spacing:.06em;font-family:var(--ff-d)}
 @media (max-width:760px){nav.tabs .tgrp,nav.tabs .tsep{display:none}}
@@ -1054,6 +1055,7 @@ th.th-oc .ocs:hover{background:rgba(255,255,255,.18)} th.th-oc .ocs.on{backgroun
     <button role="tab" data-t="trib" class="ttrib" id="tab-trib" title="Facturas, boletas e impuestos">🧾 Tributario</button>
     <span class="tsep" aria-hidden="true"></span>
     <button role="tab" data-t="parametros" id="tab-parametros">⚙ Parámetros</button>
+    <button role="tab" data-t="codigos" id="tab-codigos" title="Significado de colores, avisos y códigos">📖 Códigos</button>
   </nav>
   </div>
   <section class="pane" id="pane"><div class="empty">Cargando registros…</div></section>
@@ -2023,7 +2025,7 @@ function render() {
   migrarSuspendidos(); migrarClientesSII(); archivarAnio();
   try { coAuto(); } catch (e) {}
   try { bjAuto(); } catch (e) {}
-  const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
+  const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, codigos: vCodigos, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = esTrib(S.tab) ? tribNav() + fn() : fn();
   bindPane(); if (S.tab === 'bandeja') bindBandeja($('#pane')); if (S.tab === 'cotizaciones') bindCotizaciones($('#pane'));
@@ -2167,10 +2169,7 @@ function vProyectos() {
       <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw" title="Fecha de emisión (elaboración) del proyecto">${p.creado ? fdate(p.creado) : '—'}</td>
       <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span>${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
       <td class="n c-pct">${m.pctF==null?'—':`${pct(m.pctF)}<span class="pbar"><i style="width:${Math.max(0,Math.min(100,m.pctF*100))}%"></i></span>`}</td></tr>`; }).join('')}</tbody></table></div>`
-  : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}
-  <p class="note">Cada estado tiene su color, que se muestra en la fila (fondo y franja izquierda) y en la etiqueta del estado: ${ESTADOS_PROY.flatMap(e => e === 'Facturar' ? [['Facturar','F'],['Facturar','B']] : e === 'Facturado' ? [['Facturado','F'],['Facturado','B']] : [[e,'']]).map(([e, d]) => pillProy(e, d)).join(' ')}</p>
-  <p class="note">📋 SOLICITAR ODC: pedir al cliente la orden de compra · 📄 FACTURAR / EMITIR BOLETA: proyecto entregado con saldo por documentar (clic en el aviso para emitir) · 📋 SOLICITAR HES/WE/HAS: pedir las referencias del cliente antes de facturar (indica cuáles faltan) · 💲 COBRAR: proyecto facturado con pagos pendientes. Al marcarlo «Pagado» deja de cobrarse.</p>
-  <p class="note">Código: SIGLA del mandante – correlativo del mandante – correlativo general del año – año (2 dígitos). Se asigna al crear el proyecto; se reasigna si cambia el mandante o el año, o si el proyecto se mueve a otro archivo (queda registrado el código anterior). Un proyecto cancelado conserva su código, su saldo por facturar pasa a cero y lo ya facturado o cobrado se mantiene.</p>`;
+  : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}`;
 }
 /* ---------- vista para celular: tarjetas en vez de tablas anchas ---------- */
 function avisosProy(p, m) {
@@ -3425,6 +3424,12 @@ function vClientes() {
     return `<tr><td>${esc(c.nombre)}</td><td><input data-rutc="${c.id}" data-noupper size="13" placeholder="—" value="${esc(c.rut||'')}"></td><td class="code" style="${cnt[s]>1?'color:var(--warn)':''}">${esc(s)}</td><td><input id="sm-${c.id}" data-sm="${c.id}" maxlength="3" size="4" value="${esc(c.siglaManual||'')}" style="text-transform:uppercase"></td><td class="n">${n}</td>
     <td class="nw"><button class="btn ghost" data-cs="${c.id}" title="Datos que pide el SII para la boleta o factura">Datos SII <span class="${cliSiiFalta(c).length ? 'cli-no' : 'cli-ok'}">${cliSiiFalta(c).length ? '⚠' : '✓'}</span></button> <button class="btn ghost" data-act="renCli" data-id="${c.id}" title="Cambiar el nombre del cliente y de todos sus proyectos">Renombrar</button>${n ? '' : ` <button class="btn ghost" data-act="delCli" data-id="${c.id}">Eliminar</button>`}</td></tr>${cliSiiFila(c)}`; }).join('')}</tbody></table></div>
   <p class="note">La sigla se usa al crear el código de un proyecto nuevo; cambiarla no modifica los códigos ya asignados. En naranjo: siglas repetidas (el correlativo general igual hace único el código).</p>`;
+}
+function vCodigos() {
+  return `<h2>📖 Códigos y significados</h2>
+  <div class="cod-sec"><h3>Colores de estado</h3><p>Cada estado tiene su color, que se muestra en la fila (fondo y franja izquierda) y en la etiqueta del estado: ${ESTADOS_PROY.flatMap(e => e === 'Facturar' ? [['Facturar','F'],['Facturar','B']] : e === 'Facturado' ? [['Facturado','F'],['Facturado','B']] : [[e,'']]).map(([e, d]) => pillProy(e, d)).join(' ')}</p></div>
+  <div class="cod-sec"><h3>Avisos de los proyectos</h3><ul><li>📋 SOLICITAR ODC: pedir al cliente la orden de compra</li><li>📄 FACTURAR / EMITIR BOLETA: proyecto entregado con saldo por documentar (clic en el aviso para emitir)</li><li>📋 SOLICITAR HES/WE/HAS: pedir las referencias del cliente antes de facturar (indica cuáles faltan)</li><li>💲 COBRAR: proyecto facturado con pagos pendientes. Al marcarlo «Pagado» deja de cobrarse.</li></ul></div>
+  <div class="cod-sec"><h3>Código del proyecto</h3><p>Código: SIGLA del mandante – correlativo del mandante – correlativo general del año – año (2 dígitos). Se asigna al crear el proyecto; se reasigna si cambia el mandante o el año, o si el proyecto se mueve a otro archivo (queda registrado el código anterior). Un proyecto cancelado conserva su código, su saldo por facturar pasa a cero y lo ya facturado o cobrado se mantiene.</p></div>`;
 }
 function vParametros() {
   const p = P(); const ys = Object.keys(p.rates).map(Number).sort((a,b)=>a-b);
