@@ -974,6 +974,11 @@ nav.tabs button.ttrib{margin-left:2px}
 .st-share{display:flex;height:22px;border-radius:4px;overflow:hidden} .st-share i{display:block}
 .st-shl{display:grid;gap:4px;margin-top:10px;font-size:.82rem} .st-shl i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px} .st-shl .ps{display:inline;margin-left:6px;font-size:.72rem;color:var(--muted)}
 .st-g1{margin-top:14px} .st-t td.n .ps{display:block;font-size:.7rem;color:var(--muted)} .st-t th{white-space:normal} .st-pc{display:block;height:5px;background:var(--soft,#eef2f7);border-radius:2px;margin-bottom:2px} .st-pc i{display:block;height:100%;background:#2F6FDB;border-radius:2px}
+.st-per{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px;font-size:.84rem} .st-per span{color:var(--muted);font-weight:600} .st-pb{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:3px 12px;cursor:pointer;font:600 .82rem var(--ff-d);color:var(--ink)} .st-pb.on{background:var(--ing);border-color:var(--ing);color:#fff}
+.st-aviso{background:#FEF3C7;border-left:4px solid #E8A317;padding:7px 12px;border-radius:4px;font-size:.84rem;margin:0 0 12px}
+.st-ax{display:flex;gap:6px} .st-ax .st-cols{flex:1;min-width:0;background:linear-gradient(var(--line) 1px,transparent 1px) 0 18px/100% calc((100% - 38px) / 2) no-repeat,linear-gradient(var(--line) 1px,transparent 1px) 0 calc(18px + (100% - 38px) / 2)/100% 1px no-repeat}
+.st-yt{display:flex;flex-direction:column;justify-content:space-between;font-size:.66rem;color:var(--muted);text-align:right;padding:12px 0 22px;min-width:38px} .st-yt b{font-size:.7rem;color:var(--ink)}
+.st-axr{margin-top:-2px} .st-axh{display:flex;justify-content:space-between;font-size:.66rem;color:var(--muted);font-style:normal} .st-axh i{font-style:normal}
 .st-empty{padding:18px;text-align:center;color:var(--muted);font-size:.85rem}
 @media (max-width:760px){.st-g{grid-template-columns:1fr} .st-r{display:flex;flex-wrap:wrap;gap:2px 8px} .st-l{flex:0 1 auto} .st-v{flex:1 1 auto;flex-direction:row;flex-wrap:wrap;gap:0 6px;align-items:baseline;justify-content:flex-end;text-align:right} .st-r .st-bar{order:3;flex:0 0 100%} .st-cv{display:none} .st-col small{font-size:.56rem} .st-col:nth-child(odd) small{visibility:hidden} .st-cols{gap:2px} .st-c{padding:10px}}
 .cod-sec{max-width:110ch;margin:0 0 18px} .cod-sec h3{margin:0 0 6px;font-size:1rem} .cod-sec p{margin:0;line-height:1.9} .cod-sec ul{margin:0;padding-left:20px;line-height:1.8}
@@ -2055,7 +2060,7 @@ function render() {
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, codigos: vCodigos, estadisticas: vEstadisticas, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
   const focusId = document.activeElement?.id, selS = document.activeElement?.selectionStart;
   $('#pane').innerHTML = esTrib(S.tab) ? tribNav() + fn() : fn();
-  bindPane(); if (S.tab === 'bandeja') bindBandeja($('#pane')); if (S.tab === 'cotizaciones') bindCotizaciones($('#pane'));
+  bindPane(); if (S.tab === 'estadisticas') $('#pane').querySelectorAll('[data-estper]').forEach(b => b.onclick = () => { S.estPer = b.dataset.estper; try { localStorage.setItem('pw_estper', S.estPer); } catch (e) {} render(); }); if (S.tab === 'bandeja') bindBandeja($('#pane')); if (S.tab === 'cotizaciones') bindCotizaciones($('#pane'));
   { const b = document.getElementById('bjBadge'); if (b) { const n = bjPend(); b.hidden = !n; b.textContent = n; } const t = document.getElementById('tab-bandeja'); if (t) { let sp = document.getElementById('bjSpin'); const on = coCorriendo(); if (on && !sp) { sp = document.createElement('span'); sp.id = 'bjSpin'; sp.className = 'co-spin'; sp.title = 'Revisando correos…'; sp.textContent = '⟳'; t.appendChild(sp); } else if (!on && sp) sp.remove(); } }
   { const f = document.getElementById('flHead'); if (f) f.remove(); } setTimeout(stickHead, 0);
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selS); } catch (e) {} } }
@@ -3462,45 +3467,57 @@ const mesTxt = k => MES_C[+k.slice(5, 7) - 1] + ' ' + k.slice(2, 4);
 const mesMas = (k, n) => { const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const adjDe = p => p.fechaAdj ? {f: p.fechaAdj, src: 'adj'} : p.ocFecha ? {f: p.ocFecha, src: 'oc'} : null;
 function docsProy(p) { return [...S.facturas, ...S.boletas].filter(d => d.proyectoId === p.id && d.estado !== 'Anulada' && d.fecha); }
+/* Período (ING 2026-12-29): año calendario (por defecto el año en curso: 2026 es poco representativo porque muchos proyectos
+   no se ingresaron), últimos 12 meses o todo. Las duraciones medias usadas para lo esperado y los proyectos en curso usan todo el historial. */
+const EST_DESDE = '2027-01-01';   // ING 2026-12-29: 2026 incompleto (muchos proyectos no se ingresaron) → las estadísticas cuentan desde 2027
+function estPer() { const v = S.estPer || (() => { try { return localStorage.getItem('pw_estper'); } catch (e) { return ''; } })() || String(new Date().getFullYear());
+  const hoy = today(), m0 = mesK(hoy), y = new Date().getFullYear();
+  if (v === '12m') return {v, t: 'últimos 12 meses', desde: mesMas(m0, -11) + '-01', hasta: hoy.slice(0, 7) + '-31', ini: mesMas(m0, -11), fin: m0};
+  if (v === 'todo') return {v, t: 'todo el historial', desde: '0000', hasta: '9999', ini: mesMas(m0, -11), fin: m0};
+  return {v, t: 'año ' + v, desde: v + '-01-01', hasta: v + '-12-31', ini: v + '-01', fin: +v === y ? m0 : v + '-12', anio: +v}; }
 function estDatos() {
-  const hoy = today(), mand = p => mandCorto(p.mandante) || '(sin mandante)';
+  const hoy = today(), mand = p => mandCorto(p.mandante) || '(sin mandante)', PER = estPer(), ref = PER.anio && PER.anio < +EST_DESDE.slice(0, 4), corte = ref ? '0000' : EST_DESDE, enP = f => !!f && f >= corte && f >= PER.desde && f <= PER.hasta;
   const dur = [];   // proyectos con adjudicación y primera factura/boleta
   S.proyectos.forEach(p => { const a = adjDe(p); if (!a) return; const ds = docsProy(p).map(d => d.fecha).sort(); if (!ds.length) return;
-    const n = dDias(a.f, ds[0]); if (n >= 0) dur.push({p, m: mand(p), dias: n, src: a.src}); });
+    const n = dDias(a.f, ds[0]); if (n >= 0) dur.push({p, m: mand(p), dias: n, src: a.src, f: ds[0]}); });
+  const durAll = dur.splice(0), resumeDur = L => { const o = {}; L.forEach(x => (o[x.m] = o[x.m] || []).push(x.dias)); return Object.entries(o).map(([m, Ls]) => ({m, n: Ls.length, prom: Ls.reduce((a, b) => a + b, 0) / Ls.length, min: Math.min(...Ls), max: Math.max(...Ls)})).sort((a, b) => b.prom - a.prom); };
+  durAll.filter(x => enP(x.f)).forEach(x => dur.push(x));
+  const durBase = durAll.filter(x => x.f >= corte), durMAll = resumeDur(durBase), durGAll = durBase.length ? durBase.reduce((a, x) => a + x.dias, 0) / durBase.length : null;
   const porM = {}; dur.forEach(x => (porM[x.m] = porM[x.m] || []).push(x.dias));
   const durM = Object.entries(porM).map(([m, L]) => ({m, n: L.length, prom: L.reduce((a, b) => a + b, 0) / L.length, min: Math.min(...L), max: Math.max(...L)})).sort((a, b) => b.prom - a.prom);
   const durG = dur.length ? dur.reduce((a, x) => a + x.dias, 0) / dur.length : null;
-  const durDe = m => { const r = durM.find(x => x.m === m); return r && r.n >= 2 ? r.prom : durG; };
+  const durDe = m => { const r = durMAll.find(x => x.m === m); return r && r.n >= 2 ? r.prom : durGAll; };
   const act = S.proyectos.filter(p => EST_ACT.includes(p.estado) && !p.archivo).map(p => { const a = adjDe(p), me = proyMetrics(p);
     return {p, m: mand(p), a, trans: a ? dDias(a.f, hoy) : null, esp: durDe(mand(p)), pf: Math.max(0, me.porFacturar || 0)}; });
   const sinAdj = act.filter(x => !x.a).length + S.proyectos.filter(p => !adjDe(p) && docsProy(p).length && !['En oferta','No adjudicado'].includes(p.estado)).length;
   // facturación: 12 meses atrás (real) + 6 meses adelante (esperado)
-  const m0 = mesK(hoy), meses = []; for (let i = -11; i <= 6; i++) meses.push(mesMas(m0, i));
+  const m0 = mesK(hoy), meses = [], mFin = PER.fin === m0 ? mesMas(m0, 6) : PER.fin; for (let k = PER.ini; k <= mFin; k = mesMas(k, 1)) meses.push(k);
   const real = {}, esp = {}, docs = [...S.facturas, ...S.boletas].filter(d => d.estado !== 'Anulada' && d.fecha);
-  docs.forEach(d => { const k = mesK(d.fecha); real[k] = (real[k] || 0) + (d.montoUF || 0); });
+  docs.filter(d => d.fecha >= corte).forEach(d => { const k = mesK(d.fecha); real[k] = (real[k] || 0) + (d.montoUF || 0); });
   act.forEach(x => { if (!x.pf) return; let k = m0;
     if (x.a && x.esp != null) { const f = new Date(Date.parse(x.a.f) + x.esp * 864e5).toISOString().slice(0, 10); if (mesK(f) > m0) k = mesK(f); }
     if (k > meses[meses.length - 1]) k = meses[meses.length - 1]; esp[k] = (esp[k] || 0) + x.pf; });
   // días de pago por mandante (emisión → pago)
-  const pg = {}; docs.filter(d => d.estado === 'Pagada' && d.fechaPago).forEach(d => { const p = proyById(d.proyectoId); const m = p ? mand(p) : '(sin proyecto)';
+  const pg = {}; docs.filter(d => d.estado === 'Pagada' && d.fechaPago && enP(d.fechaPago)).forEach(d => { const p = proyById(d.proyectoId); const m = p ? mand(p) : '(sin proyecto)';
     const n = dDias(d.fecha, d.fechaPago); if (n >= 0) (pg[m] = pg[m] || []).push(n); });
   const pagoM = Object.entries(pg).map(([m, L]) => ({m, n: L.length, prom: L.reduce((a, b) => a + b, 0) / L.length})).sort((a, b) => b.prom - a.prom);
   const pend = docs.filter(d => ['Pendiente','Vencida','Pago parcial'].includes(d.estado)).map(d => ({d, dias: dDias(d.fecha, hoy)}));
   // ofertas por mes de emisión del proyecto (últimos 12 meses)
-  const of = {}; meses.slice(0, 12).forEach(k => of[k] = {adj: 0, no: 0, ofe: 0});
-  S.proyectos.forEach(p => { const k = mesK(p.creado); if (!of[k]) return; const e = p.estado, u = p.montoUF || 0;
+  const of = {}; meses.filter(k => k <= PER.fin).forEach(k => of[k] = {adj: 0, no: 0, ofe: 0});
+  S.proyectos.forEach(p => { const k = mesK(p.creado); if (!of[k] || !(p.creado >= corte)) return; const e = p.estado, u = p.montoUF || 0;
     if (e === 'En oferta') of[k].ofe += u; else if (e === 'No adjudicado') of[k].no += u; else if (e !== 'Cancelado' || adjDe(p)) of[k].adj += u; });
   // ingresos por mandante, últimos 12 meses
-  const desde = meses[0], im = {}; docs.filter(d => mesK(d.fecha) >= desde && mesK(d.fecha) <= m0).forEach(d => { const p = proyById(d.proyectoId); const m = p ? mand(p) : '(sin proyecto)'; im[m] = (im[m] || 0) + (d.montoUF || 0); });
+  const im = {}; docs.filter(d => enP(d.fecha)).forEach(d => { const p = proyById(d.proyectoId); const m = p ? mand(p) : '(sin proyecto)'; im[m] = (im[m] || 0) + (d.montoUF || 0); });
   const ingM = Object.entries(im).map(([m, u]) => ({m, u})).sort((a, b) => b.u - a.u);
-  return {dur, durM, durG, act, sinAdj, meses, m0, real, esp, pagoM, pend, of, ingM};
+  return {dur, durM, durG, act, sinAdj, meses, m0, real, esp, pagoM, pend, of, ingM, PER, ref, enP, corte};
 }
 const ufPeso = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
-function barsH(rows, max, fmt, extra) {   // barras horizontales simples
-  return `<div class="st-bh">${rows.map(r => `<div class="st-r"><span class="st-l" title="${esc(r.t || r.l)}">${esc(r.l)}</span><span class="st-bar"><i style="width:${max ? Math.max(1.5, r.v / max * 100) : 0}%;background:${r.c || 'var(--ing)'}"></i>${r.mk != null && max ? `<b class="st-mk" style="left:${Math.min(100, r.mk / max * 100)}%" title="${esc(r.mkt || '')}"></b>` : ''}</span><span class="st-v">${fmt(r)}</span></div>`).join('')}</div>${extra || ''}`;
+const axY = (max, u) => !max ? `<div class="st-ax"><div class="st-yt"><b>${u}</b></div>` : `<div class="st-ax"><div class="st-yt"><b>${u}</b><span>${Math.round(max).toLocaleString('es-CL')}</span><span>${Math.round(max / 2).toLocaleString('es-CL')}</span><span>0</span></div>`;
+function barsH(rows, max, fmt, extra, unit) {   // barras horizontales simples, con escala en «unit»
+  return `<div class="st-bh">${rows.map(r => `<div class="st-r"><span class="st-l" title="${esc(r.t || r.l)}">${esc(r.l)}</span><span class="st-bar"><i style="width:${max ? Math.max(1.5, r.v / max * 100) : 0}%;background:${r.c || 'var(--ing)'}"></i>${r.mk != null && max ? `<b class="st-mk" style="left:${Math.min(100, r.mk / max * 100)}%" title="${esc(r.mkt || '')}"></b>` : ''}</span><span class="st-v">${fmt(r)}</span></div>`).join('')}${unit && max ? `<div class="st-r st-axr"><span></span><span class="st-axh"><i>0</i><i>${Math.round(max / 2)}</i><i>${Math.round(max)} ${unit}</i></span><span></span></div>` : ''}</div>${extra || ''}`;
 }
 function vEstadisticas() {
-  const D = estDatos(), v = P().ufRef, dias = n => n == null ? '—' : Math.round(n) + ' d';
+  const D = estDatos(), v = P().ufRef, dias = n => n == null ? '—' : Math.round(n) + ' días';
   const kp = (t, b, s, ti) => `<div class="st-k" title="${esc(ti || '')}"><small>${t}</small><b>${b}</b>${s ? `<span>${s}</span>` : ''}</div>`;
   const ofT = Object.values(D.of).reduce((a, o) => ({adj: a.adj + o.adj, no: a.no + o.no, ofe: a.ofe + o.ofe}), {adj: 0, no: 0, ofe: 0});
   const tasa = ofT.adj + ofT.no ? ofT.adj / (ofT.adj + ofT.no) : null;
@@ -3511,26 +3528,26 @@ function vEstadisticas() {
   // 1 · duración real por mandante
   const mxD = Math.max(0, ...D.durM.map(x => x.max));
   const g1 = D.durM.length ? barsH(D.durM.map(x => ({l: x.m, v: x.prom, mk: null, c: '#2F6FDB', t: `${x.n} proyecto(s) · mín. ${x.min} d · máx. ${x.max} d`, n: x.n, min: x.min, max: x.max})), mxD,
-      r => `<b>${Math.round(r.v)} d</b><small>${r.n} proy. · ${r.min}–${r.max} d</small>`) : vacio('Aún no hay proyectos con fecha de adjudicación y factura o boleta emitida.');
+      r => `<b>${Math.round(r.v)} días</b><small>${r.n} proy. · ${r.min} a ${r.max} días</small>`, '', 'días') : vacio('Aún no hay proyectos con fecha de adjudicación y factura o boleta emitida.');
   // 2 · proyectos en curso: días transcurridos vs duración esperada
   const curso = D.act.filter(x => x.a).sort((a, b) => (b.trans - (b.esp || 0)) - (a.trans - (a.esp || 0)));
   const mx2 = Math.max(0, ...curso.map(x => Math.max(x.trans, x.esp || 0)));
   const g2 = curso.length ? barsH(curso.map(x => ({l: x.p.codigo, t: x.m + ' · ' + projName(x.p), v: x.trans, mk: x.esp, mkt: 'Duración media: ' + dias(x.esp),
       c: x.esp != null && x.trans > x.esp ? '#E5484D' : x.esp != null && x.trans > 0.8 * x.esp ? '#E8A317' : '#15803D', esp: x.esp, m: x.m})), mx2,
-      r => `<b>${r.v} d</b><small>${esc(r.m)} · esperado ${dias(r.esp)}</small>`, `<p class="st-ley"><i style="background:#15803D"></i>dentro del plazo medio <i style="background:#E8A317"></i>sobre 80 % <i style="background:#E5484D"></i>pasado del plazo medio <b class="st-mk-l"></b>duración media del mandante</p>`)
+      r => `<b>${r.v} días</b><small>${esc(r.m)} · esperado ${dias(r.esp)}</small>`, `<p class="st-ley"><i style="background:#15803D"></i>dentro del plazo medio <i style="background:#E8A317"></i>sobre 80 % <i style="background:#E5484D"></i>pasado del plazo medio <b class="st-mk-l"></b>duración media del mandante</p>`, 'días')
     : vacio('No hay proyectos en curso con fecha de adjudicación.');
   // 3 · facturación por mes: real y esperada
   const mx3 = Math.max(0, ...D.meses.map(k => (D.real[k] || 0) + (k >= D.m0 ? D.esp[k] || 0 : 0)));
-  const g3 = `<div class="st-cols">${D.meses.map(k => { const r = D.real[k] || 0, e = k >= D.m0 ? D.esp[k] || 0 : 0;
-      return `<div class="st-col${k === D.m0 ? ' hoy' : ''}" title="${mesTxt(k)}: emitido ${uf(r)} UF${e ? ' · esperado ' + uf(e) + ' UF' : ''}"><span class="st-cv">${r + e ? Math.round(r + e) : ''}</span><div class="st-stk">${e ? `<i class="esp" style="height:${e / mx3 * 100}%"></i>` : ''}${r ? `<i style="height:${r / mx3 * 100}%"></i>` : ''}</div><small>${mesTxt(k)}</small></div>`; }).join('')}</div>
+  const g3 = `${axY(mx3, 'UF')}<div class="st-cols">${D.meses.map(k => { const r = D.real[k] || 0, e = k >= D.m0 ? D.esp[k] || 0 : 0;
+      return `<div class="st-col${k === D.m0 ? ' hoy' : ''}" title="${mesTxt(k)}: emitido ${uf(r)} UF${e ? ' · esperado ' + uf(e) + ' UF' : ''}"><span class="st-cv">${r + e ? Math.round(r + e) : ''}</span><div class="st-stk">${e ? `<i class="esp" style="height:${e / mx3 * 100}%"></i>` : ''}${r ? `<i style="height:${r / mx3 * 100}%"></i>` : ''}</div><small>${mesTxt(k)}</small></div>`; }).join('')}</div></div>
     <p class="st-ley"><i style="background:#2F6FDB"></i>emitido (facturas y boletas, UF) <i class="esp"></i>por facturar esperado según la duración media · cifras en UF</p>`;
   // 4 · días de pago por mandante
   const mx4 = Math.max(0, ...D.pagoM.map(x => x.prom));
-  const g4 = D.pagoM.length ? barsH(D.pagoM.map(x => ({l: x.m, v: x.prom, n: x.n, c: x.prom > 60 ? '#E5484D' : x.prom > 30 ? '#E8A317' : '#15803D'})), mx4, r => `<b>${Math.round(r.v)} d</b><small>${r.n} doc.</small>`) : vacio('Aún no hay documentos pagados con fecha de pago.');
+  const g4 = D.pagoM.length ? barsH(D.pagoM.map(x => ({l: x.m, v: x.prom, n: x.n, c: x.prom > 60 ? '#E5484D' : x.prom > 30 ? '#E8A317' : '#15803D'})), mx4, r => `<b>${Math.round(r.v)} días</b><small>${r.n} doc.</small>`, '', 'días') : vacio('Aún no hay documentos pagados con fecha de pago.');
   // 5 · ofertas del año: adjudicado / no adjudicado / en oferta
   const ks = Object.keys(D.of), mx5 = Math.max(0, ...ks.map(k => D.of[k].adj + D.of[k].no + D.of[k].ofe));
-  const g5 = `<div class="st-cols">${ks.map(k => { const o = D.of[k], t = o.adj + o.no + o.ofe;
-      return `<div class="st-col" title="${mesTxt(k)}: adjudicado ${uf(o.adj)} · no adjudicado ${uf(o.no)} · en oferta ${uf(o.ofe)} UF"><span class="st-cv">${t ? Math.round(t) : ''}</span><div class="st-stk">${o.ofe ? `<i style="height:${o.ofe / mx5 * 100}%;background:#86EFAC"></i>` : ''}${o.no ? `<i style="height:${o.no / mx5 * 100}%;background:#9CA3AF"></i>` : ''}${o.adj ? `<i style="height:${o.adj / mx5 * 100}%;background:#15803D"></i>` : ''}</div><small>${mesTxt(k)}</small></div>`; }).join('')}</div>
+  const g5 = `${axY(mx5, 'UF')}<div class="st-cols">${ks.map(k => { const o = D.of[k], t = o.adj + o.no + o.ofe;
+      return `<div class="st-col" title="${mesTxt(k)}: adjudicado ${uf(o.adj)} · no adjudicado ${uf(o.no)} · en oferta ${uf(o.ofe)} UF"><span class="st-cv">${t ? Math.round(t) : ''}</span><div class="st-stk">${o.ofe ? `<i style="height:${o.ofe / mx5 * 100}%;background:#86EFAC"></i>` : ''}${o.no ? `<i style="height:${o.no / mx5 * 100}%;background:#9CA3AF"></i>` : ''}${o.adj ? `<i style="height:${o.adj / mx5 * 100}%;background:#15803D"></i>` : ''}</div><small>${mesTxt(k)}</small></div>`; }).join('')}</div></div>
     <p class="st-ley"><i style="background:#15803D"></i>adjudicado <i style="background:#9CA3AF"></i>no adjudicado <i style="background:#86EFAC"></i>aún en oferta · por mes de emisión del proyecto, UF</p>`;
   // 6 · ingresos por mandante (12 meses)
   const tI = D.ingM.reduce((a, x) => a + x.u, 0), PAL = ['#2F6FDB','#15803D','#E8A317','#9333EA','#E5484D','#0891B2','#64748B'];
@@ -3538,26 +3555,32 @@ function vEstadisticas() {
     <div class="st-shl">${D.ingM.map((x, i) => `<span><i style="background:${PAL[i % PAL.length]}"></i><b>${esc(x.m)}</b> ${Math.round(x.u / tI * 100)} % · ${uf(x.u)} UF ${ufPeso(x.u)}</span>`).join('')}</div>` : vacio('Sin documentos emitidos en los últimos 12 meses.');
   // 7 · incidencia por cliente: peso de cada mandante en proyectos, montos, ingresos, adjudicación, duración y pago
   const cl = {}; const cli = m => cl[m] = cl[m] || {m, np: 0, adjUF: 0, adjN: 0, noN: 0, ofeUF: 0, ing: 0, porF: 0};
-  S.proyectos.forEach(p => { const m = mandCorto(p.mandante) || '(sin mandante)', c = cli(m), u = p.montoUF || 0; c.np++;
+  S.proyectos.filter(p => D.enP(p.creado)).forEach(p => { const m = mandCorto(p.mandante) || '(sin mandante)', c = cli(m), u = p.montoUF || 0; c.np++;
     if (p.estado === 'En oferta') c.ofeUF += u; else if (p.estado === 'No adjudicado') c.noN++; else if (p.estado !== 'Cancelado' || adjDe(p)) { c.adjN++; c.adjUF += u; } });
   D.ingM.forEach(x => cli(x.m).ing = x.u); D.act.forEach(x => cli(x.m).porF += x.pf);
   const CL = Object.values(cl).filter(c => c.np).sort((a, b) => b.adjUF - a.adjUF), tAdj = CL.reduce((a, c) => a + c.adjUF, 0) || 1, tIng = CL.reduce((a, c) => a + c.ing, 0) || 1;
-  const pct = (a, t) => Math.round(a / t * 100) + ' %', dM = (L, m) => { const r = L.find(x => x.m === m); return r ? Math.round(r.prom) + ' d' : '—'; };
-  const g7 = CL.length ? `<div class="tbl"><table class="st-t"><thead><tr><th>Mandante</th><th class="n">Proyectos</th><th class="n">Adjudicado UF</th><th class="n">% del adjudicado</th><th class="n">Ingresos 12 m UF</th><th class="n">% ingresos</th><th class="n">Tasa adjud.</th><th class="n">En oferta UF</th><th class="n">Por facturar UF</th><th class="n">Duración real</th><th class="n">Días de pago</th></tr></thead><tbody>${CL.map(c => `<tr><td><b>${esc(c.m)}</b></td><td class="n">${c.np}</td><td class="n">${uf(c.adjUF)}${ufPeso(c.adjUF)}</td><td class="n"><span class="st-pc"><i style="width:${c.adjUF / tAdj * 100}%"></i></span>${pct(c.adjUF, tAdj)}</td><td class="n">${uf(c.ing)}${ufPeso(c.ing)}</td><td class="n">${pct(c.ing, tIng)}</td><td class="n">${c.adjN + c.noN ? pct(c.adjN, c.adjN + c.noN) : '—'}</td><td class="n">${c.ofeUF ? uf(c.ofeUF) + ufPeso(c.ofeUF) : '—'}</td><td class="n">${c.porF ? uf(c.porF) + ufPeso(c.porF) : '—'}</td><td class="n">${dM(D.durM, c.m)}</td><td class="n">${dM(D.pagoM, c.m)}</td></tr>`).join('')}</tbody></table></div>` : vacio('Sin proyectos.');
-  return `<h2>📊 Estadísticas</h2>
+  const pct = (a, t) => Math.round(a / t * 100) + ' %', dM = (L, m) => { const r = L.find(x => x.m === m); return r ? Math.round(r.prom) + ' días' : '—'; };
+  const g7 = CL.length ? `<div class="tbl"><table class="st-t"><thead><tr><th>Mandante</th><th class="n">Proyectos</th><th class="n">Adjudicado UF</th><th class="n">% del adjudicado</th><th class="n">Ingresos UF</th><th class="n">% ingresos</th><th class="n">Tasa adjud.</th><th class="n">En oferta UF</th><th class="n">Por facturar UF</th><th class="n">Duración real</th><th class="n">Días de pago</th></tr></thead><tbody>${CL.map(c => `<tr><td><b>${esc(c.m)}</b></td><td class="n">${c.np}</td><td class="n">${uf(c.adjUF)}${ufPeso(c.adjUF)}</td><td class="n"><span class="st-pc"><i style="width:${c.adjUF / tAdj * 100}%"></i></span>${pct(c.adjUF, tAdj)}</td><td class="n">${uf(c.ing)}${ufPeso(c.ing)}</td><td class="n">${pct(c.ing, tIng)}</td><td class="n">${c.adjN + c.noN ? pct(c.adjN, c.adjN + c.noN) : '—'}</td><td class="n">${c.ofeUF ? uf(c.ofeUF) + ufPeso(c.ofeUF) : '—'}</td><td class="n">${c.porF ? uf(c.porF) + ufPeso(c.porF) : '—'}</td><td class="n">${dM(D.durM, c.m)}</td><td class="n">${dM(D.pagoM, c.m)}</td></tr>`).join('')}</tbody></table></div>` : vacio('Sin proyectos.');
+  const yAct = new Date().getFullYear(), yC = +EST_DESDE.slice(0, 4), ops = [];
+  for (let yy = Math.max(yAct, yC); yy >= yC; yy--) ops.push([String(yy), String(yy)]);
+  ops.push(['12m', 'Últimos 12 meses'], ['todo', 'Todo (desde ' + fdate(EST_DESDE) + ')'], [String(yC - 1), (yC - 1) + ' · referencial']);
+  const selP = `<div class="st-per"><span>Período:</span>${ops.map(([k, t]) => `<button type="button" class="st-pb${D.PER.v === k ? ' on' : ''}" data-estper="${k}">${t}</button>`).join('')}</div>`;
+  const avisoP = D.ref ? `<p class="st-aviso">⚠ ${yC - 1} es referencial: muchos proyectos de ese año no se ingresaron a Power y las cifras no son representativas. Las estadísticas reales cuentan desde el ${fdate(EST_DESDE)}.</p>`
+    : (!D.dur.length && !Object.keys(D.real).length ? `<p class="st-aviso">Las estadísticas cuentan desde el ${fdate(EST_DESDE)} (2026 quedó incompleto en Power). Se irán llenando a medida que se adjudiquen, facturen y paguen proyectos.</p>` : '');
+  return `<h2>📊 Estadísticas</h2>${selP}${avisoP}
   <div class="st-ks">
     ${kp('Duración real media', dias(D.durG), D.dur.length + ' proyecto(s) medidos · adjudicación → 1ª factura/boleta')}
     ${kp('Carga en curso', uf(cargaUF) + ' UF', clp(Math.round(cargaUF * v)) + ' · ' + D.act.length + ' proyecto(s) por facturar', 'Saldo por facturar de proyectos en Solicitar ODC, En ejecución, Solicitar HES/WE/HAS y Facturar')}
     ${kp('Días de pago medios', dias(pagoG), D.pend.length + ' documento(s) por cobrar')}
-    ${kp('Tasa de adjudicación', tasa == null ? '—' : Math.round(tasa * 100) + ' %', 'últimos 12 meses, en UF (sin contar lo aún en oferta)')}
+    ${kp('Tasa de adjudicación', tasa == null ? '—' : Math.round(tasa * 100) + ' %', D.PER.t + ', en UF (sin contar lo aún en oferta)')}
   </div>
   <div class="st-g">
     ${card('Proyectos en curso: días desde la adjudicación', 'Comparado con la duración media de su mandante (marca negra). Los rojos ya superaron lo habitual.', g2)}
-    ${card('Facturación por mes: emitida y esperada', '12 meses atrás y 6 adelante. Lo esperado ubica el saldo por facturar de cada proyecto en curso en la fecha adjudicación + duración media.', g3)}
+    ${card('Facturación por mes: emitida y esperada', 'Emitido en el período' + (D.meses[D.meses.length - 1] > D.m0 ? ' y 6 meses adelante' : '') + '. Lo esperado ubica el saldo por facturar de cada proyecto en curso en la fecha adjudicación + duración media.', g3)}
     ${card('Duración real por mandante', 'Días desde la adjudicación hasta la primera factura o boleta del proyecto (promedio).', g1)}
     ${card('Días de pago por mandante', 'Promedio de días entre la emisión y el pago de facturas y boletas.', g4)}
     ${card('Ofertas por mes', 'Monto de los proyectos según su resultado.', g5)}
-    ${card('Ingresos por mandante · últimos 12 meses', 'Facturas (con IVA) y boletas (bruto) emitidas.', g6)}
+    ${card('Ingresos por mandante · ' + D.PER.t, 'Facturas (con IVA) y boletas (bruto) emitidas.', g6)}
   </div>
   <div class="st-g1">${card('Incidencia por cliente', 'Peso de cada mandante en el trabajo: proyectos, monto adjudicado, ingresos, tasa de adjudicación (en N° de proyectos), cartera y tiempos. Proyecto: montos con IVA (factura) o bruto (boleta).', g7)}</div>
   ${D.sinAdj ? `<p class="note">⚠ ${D.sinAdj} proyecto(s) adjudicados no tienen fecha de adjudicación ni fecha de OC y no entran en las duraciones. Puede escribirla en la ficha del proyecto («Fecha de adjudicación»). Desde ahora Power la anota sola cuando un proyecto deja «En oferta».</p>` : ''}`;
