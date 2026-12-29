@@ -174,6 +174,10 @@ def fecha_rotulada(t):
         if f and f[1] < 40: return f[0]
     return ''
 
+def es_has(t):
+    """HAS de CMPC: campo «Fech.HAS :» o título «HOJA ACEPTACION DE SERVICIOS» (en mayúsculas, no la mención en una OC)."""
+    return bool(re.search(r'(?i)Fech\.?\s*HAS\s*:', t or '') or re.search(r'HOJA\s+(?:DE\s+)?ACEPTACI[OÓ]N\s+DE\s+SERVICIO', t or ''))
+
 def leer_doc(t):
     """Números y FECHAS de un PDF oficial según su formato (mismo criterio que bjLeerNums de POWER, index.html).
     HES SAP (Arauco/Camanchaca), HAS CMPC y orden de compra/servicio. Devuelve p. ej. {'hes': …, 'hesFecha': 'aaaa-mm-dd', 'oc': …, 'ocFecha': …}."""
@@ -186,7 +190,9 @@ def leer_doc(t):
         c = re.search(r'(?i)Fecha\s+Contabilizaci[oó]n\s*:?\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
         if c: out['weFecha'] = iso(c.group(1), c.group(2), c.group(3))
         out['_tipo'] = 'hes'
-    elif re.search(r'(?i)hoja\s+(?:de\s+)?aceptaci[oó]n\s+de\s+servicio', t):
+    # ING 2026-12-29: es HAS solo con el campo «Fech.HAS» o el título en mayúsculas; la OC de CMPC («Orden Compra de Servicios»)
+    # menciona la «Hoja de Aceptación de Servicios» en sus condiciones generales y antes se leía como HAS
+    elif es_has(t):
         h = re.search(r'(?i)N[uú]mero\s*:\s*(\d{8,12})', t)
         if h: out['has'] = h.group(1)
         f = re.search(r'(?i)Fech\.?\s*HAS\s*:\s*(\d{1,2})[./-](\d{1,2})[./-](\d{4})', t)
@@ -198,8 +204,14 @@ def leer_doc(t):
         out['_tipo'] = 'has'
     elif re.search(r'(?i)entrada\s+de\s+mercanc|documento\s+de\s+material', t[:800]):
         out['_tipo'] = 'we'
-    elif re.search(r'(?i)orden\s+de\s+(?:compra|servicios?|trabajo)|purchase\s+order|pedido\s+de\s+compra', t[:1500]):
+    elif re.search(r'(?i)orden\s+(?:de\s+)?(?:compra|servicios?|trabajo)|purchase\s+order|pedido\s+de\s+compra', t[:1500]):
         out['_tipo'] = 'oc'
+        if re.search(r'(?i)Orden\s+Compra\s+de\s+Servicios', t):   # OC CMPC: «Número: 49XXXXXXXX · Fecha: 21/DIC/2026»
+            o = re.search(r'(?i)N[uú]mero\s*:\s*(\d{8,12})', t)
+            if o: out['oc'] = o.group(1)
+            MES = {'ENE': 1, 'FEB': 2, 'MAR': 3, 'ABR': 4, 'MAY': 5, 'JUN': 6, 'JUL': 7, 'AGO': 8, 'SEP': 9, 'SET': 9, 'OCT': 10, 'NOV': 11, 'DIC': 12}
+            f = re.search(r'(?i)Fecha\s*:\s*(\d{1,2})\s*[/.-]\s*([A-Za-z]{3})[A-Za-z]*\s*[/.-]\s*(\d{4})', t)
+            if f and f.group(2).upper() in MES: out['ocFecha'] = iso(f.group(1), MES[f.group(2).upper()], f.group(3))
         u = re.search(r'(?i)(?:total|valor\s+neto|neto)[^\n]{0,40}?\bUF\b\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{1,4}|\d+,\d{1,4}|\d+(?:\.\d{1,4})?)(?![\d,])', t)
         if u:
             try:
@@ -233,8 +245,16 @@ DESC = re.compile(r'(?im)^[ \t]*(?:descripci[oó]n(?:\s+del?\s+(?:servicio|traba
 POS_RE = re.compile(r'(?i)Posici[oó]n\s+(?:de\s+)?pedido\s*/\s*Fecha\D{0,120}?(\d{8,12})\s*/\s*(\d{1,5})\s*/')
 MONTO_RE = re.compile(r'(?i)Total\s+Valor\s+Neto\s*:?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?|\d+(?:,\d{1,4})?)(?![\d.,])([^\n]*)')
 
+HAS_POS_RE = re.compile(r'(?i)Orden\s+de\s+servicio\s*:\s*\d{8,12}\s*/\s*(\d{1,5})')
+HAS_UF_RE = re.compile(r'(?i)Valor\s+Neto\s+Total\s+UF\s*:?\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,4})?)')
+
 def hes_posicion(texto):
-    """(N° de posición, monto neto UF) de una «Hoja de entrada de servicios» SAP; None si no se encuentra."""
+    """(N° de posición, monto neto UF) de una «Hoja de entrada de servicios» SAP o de una HAS de CMPC; None si no se encuentra."""
+    if es_has(texto):
+        # HAS CMPC (ING 2026-12-29): «Orden de servicio : 49XXXXXXXX/2» y «Valor Neto Total UF 12,3450»
+        m = HAS_POS_RE.search(texto); u = HAS_UF_RE.search(texto)
+        uf = round(float(u.group(1).replace('.', '').replace(',', '.')) + 1e-9, 2) if u else None   # 12,3450 → 12,35 (igual que POWER)
+        return (m.group(1) if m else None), (uf if uf and uf > 0 else None)
     if not re.search(r'(?i)hoja\s+de\s+entrada\s+de\s+servicio', texto or ''): return None, None
     m = POS_RE.search(texto); pos = m.group(2) if m else None
     uf = None
@@ -357,7 +377,7 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
             it[k + 'Fecha'] = rec; sin.append(k)   # la OC citada en una HES/WE no necesita fecha: la trae su propia OC
     if sin: it['fechaCorreo'] = sin
     if cods: it['codigo'] = cods[0]
-    for _, t, _ in pdfs:   # posición de la OC y su monto (HES SAP)
+    for _, t, _ in pdfs:   # posición de la OC y su monto (HES SAP o HAS CMPC)
         pos, uf = hes_posicion(t)
         if pos and 'pos' not in it: it['pos'] = pos
         if uf and 'posUF' not in it: it['posUF'] = uf
