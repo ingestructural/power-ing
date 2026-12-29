@@ -2552,7 +2552,7 @@ function bjProyectos(it) {   // proyectos candidatos: por código, OC, HES, HAS 
 }
 /* OC con varias posiciones (Arauco, ING 2026-12-14): cada posición con su HES y WE; p.hes / p.we guardan la lista unida con « / » */
 const POS_MAX = 10;   // ING 2026-12-29: CMPC puede recibir varias HAS (parciales) por posición
-/* CMPC (ING 2026-12-29, Rema LA): una HAS por posición de la OS, con su monto → la posición también guarda su HAS (has, hasFecha).
+/* CMPC (ING 2026-12-29): una HAS por posición de la OS, con su monto → la posición también guarda su HAS (has, hasFecha).
    p.has queda como la lista de HAS de las posiciones; si ninguna posición tiene HAS, se conserva la HAS del proyecto. */
 function posSync(ps) { const u = k => [...new Set(ps.map(x => x[k]).filter(Boolean))].join(' / '), ul = k => ps.map(x => x[k]).filter(Boolean).sort().pop() || '';
   return {posiciones: ps, hes: u('hes'), we: u('we'), hesFecha: ul('hesFecha'), weFecha: ul('weFecha'), ...(ps.some(x => x.has) ? {has: u('has'), hasFecha: ul('hasFecha')} : {})}; }
@@ -2698,13 +2698,13 @@ function bjLeerNums(t) {   // {hes, hesFecha, has, hasFecha, we, weFecha} desde 
     const f = t.match(/Fech\.?\s*HAS\s*:\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/i); if (f) out.hasFecha = iso(f);
     const o = t.match(/Orden\s+de\s+servicio\s*:\s*(\d{8,12})(?:\s*\/\s*(\d{1,5}))?/i); if (o) { out.oc = o[1]; out.ocTipo = 'OS'; if (o[2]) out.pos = o[2]; }
     const fp = t.match(/Fecha\s+Pedido\s*:\s*(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/i); if (fp) out.ocFecha = iso(fp);
-    /* ING 2026-12-29 (Rema LA): cada HAS de CMPC es de UNA posición de la OS («4902665759/2») y trae su monto
-       «Valor Neto Total UF 65,6450» y el título del servicio en la línea antes de «Detalle Evaluación» (p. ej. «ID REDISEÑO ALTILLO 4/4»). */
+    /* ING 2026-12-29: cada HAS de CMPC es de UNA posición de la OS («49XXXXXXXX/2») y trae su monto
+       «Valor Neto Total UF 12,3450» y el título del servicio en la línea antes de «Detalle Evaluación». */
     const mu = hesMontoUF(t); if (mu) out.posUF = mu;
     const L = t.split('\n').map(x => x.trim()), ie = L.findIndex(x => /^Detalle\s+Evaluaci[oó]n/i.test(x)), ant = ie > 0 ? L[ie - 1] : '';
     if (ant && !/^Garant[ií]a|:\s*$/i.test(ant) && /[A-Za-zÁÉÍÓÚÑ]{3}/.test(ant)) out.desc = ant.slice(0, 120);
   }
-  /* OC de CMPC («Datos Orden Compra de Servicios · Número: 4902665759 · Fecha: 21/DIC/2026 · Valor Total UF 241,5000») */
+  /* OC de CMPC («Datos Orden Compra de Servicios · Número: 49XXXXXXXX · Fecha: 21/DIC/2026 · Valor Total UF 100,0000») */
   if (esOcCMPC) {
     const o = t.match(/N[uú]mero\s*:\s*(\d{8,12})/i); if (o) { out.oc = o[1]; out.ocTipo = 'OS'; }
     const MES = {ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SEP: 9, SET: 9, OCT: 10, NOV: 11, DIC: 12};
@@ -2783,7 +2783,7 @@ const bjAgregNums = it => (it.agregados || []).flatMap(a => [['HES', a.hes], ['W
 const COT_URL = 'https://ingestructural.github.io/COTIZADOR/';
 // también por los códigos anteriores del proyecto (cambio de mandante o año): la cotización se emitió con el código antiguo
 const codigosDe = p => [p.codigo, ...(p.historial || []).map(h => h.codigo)].filter(Boolean);
-/* ING 2026-12-29 (Rema LA): una cotización cuyo proyecto ya no existe en POWER (se borró y se volvió a crear con otro código)
+/* ING 2026-12-29: una cotización cuyo proyecto ya no existe en POWER (se borró y se volvió a crear con otro código)
    se reconoce por el mismo mandante y el mismo nombre de proyecto. */
 const cotHuerf = c => !S.proyectos.some(q => q.id === c.proyId || (c.numero && codigosDe(q).includes(c.numero)));
 const cotDe = p => { const cs = codigosDe(p), n = bjNorm(projName(p)), m = bjNorm(p.mandante);

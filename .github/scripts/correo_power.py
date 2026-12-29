@@ -206,7 +206,7 @@ def leer_doc(t):
         out['_tipo'] = 'we'
     elif re.search(r'(?i)orden\s+(?:de\s+)?(?:compra|servicios?|trabajo)|purchase\s+order|pedido\s+de\s+compra', t[:1500]):
         out['_tipo'] = 'oc'
-        if re.search(r'(?i)Orden\s+Compra\s+de\s+Servicios', t):   # OC CMPC: «Número: 4902665759 · Fecha: 21/DIC/2026»
+        if re.search(r'(?i)Orden\s+Compra\s+de\s+Servicios', t):   # OC CMPC: «Número: 49XXXXXXXX · Fecha: 21/DIC/2026»
             o = re.search(r'(?i)N[uú]mero\s*:\s*(\d{8,12})', t)
             if o: out['oc'] = o.group(1)
             MES = {'ENE': 1, 'FEB': 2, 'MAR': 3, 'ABR': 4, 'MAY': 5, 'JUN': 6, 'JUL': 7, 'AGO': 8, 'SEP': 9, 'SET': 9, 'OCT': 10, 'NOV': 11, 'DIC': 12}
@@ -251,9 +251,9 @@ HAS_UF_RE = re.compile(r'(?i)Valor\s+Neto\s+Total\s+UF\s*:?\s*(\d{1,3}(?:\.\d{3}
 def hes_posicion(texto):
     """(N° de posición, monto neto UF) de una «Hoja de entrada de servicios» SAP o de una HAS de CMPC; None si no se encuentra."""
     if es_has(texto):
-        # HAS CMPC (ING 2026-12-29): «Orden de servicio : 4902665759/2» y «Valor Neto Total UF 65,6450»
+        # HAS CMPC (ING 2026-12-29): «Orden de servicio : 49XXXXXXXX/2» y «Valor Neto Total UF 12,3450»
         m = HAS_POS_RE.search(texto); u = HAS_UF_RE.search(texto)
-        uf = round(float(u.group(1).replace('.', '').replace(',', '.')) + 1e-9, 2) if u else None   # 65,6450 → 65,65 (igual que POWER)
+        uf = round(float(u.group(1).replace('.', '').replace(',', '.')) + 1e-9, 2) if u else None   # 12,3450 → 12,35 (igual que POWER)
         return (m.group(1) if m else None), (uf if uf and uf > 0 else None)
     if not re.search(r'(?i)hoja\s+de\s+entrada\s+de\s+servicio', texto or ''): return None, None
     m = POS_RE.search(texto); pos = m.group(2) if m else None
