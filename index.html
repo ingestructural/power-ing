@@ -2787,7 +2787,9 @@ const codigosDe = p => [p.codigo, ...(p.historial || []).map(h => h.codigo)].fil
    se reconoce por el mismo mandante y el mismo nombre de proyecto. */
 const cotHuerf = c => !S.proyectos.some(q => q.id === c.proyId || (c.numero && codigosDe(q).includes(c.numero)));
 const cotDe = p => { const cs = codigosDe(p), n = bjNorm(projName(p)), m = bjNorm(p.mandante);
-  return S.cotizaciones.filter(c => c.proyId === p.id || (c.numero && cs.includes(c.numero)) || (n && bjNorm(c.proyecto) === n && bjNorm(c.mandante) === m && cotHuerf(c))); };
+  const propias = S.cotizaciones.filter(c => c.proyId === p.id || (c.numero && cs.includes(c.numero)));
+  // la huérfana solo cuenta si el proyecto no tiene cotización propia (ING 2026-12-29: con una propia nueva, la antigua no debe aparecer)
+  return propias.length ? propias : S.cotizaciones.filter(c => n && bjNorm(c.proyecto) === n && bjNorm(c.mandante) === m && cotHuerf(c)); };
 // el cotizador guarda netoUF (sirve para todos los tipos, también Contrato marco, que no usa el cuadro de HH)
 // Sin netoUF (cotizaciones guardadas antes de que el cotizador lo enviara, o con netoUF 0) se recalcula igual que el cotizador:
 // ítem con UF fija (it.uf) = esa UF; si no, HH × tarifa; los subtítulos (# o sin valores) no suman.
@@ -3566,7 +3568,7 @@ function openEditor(kind, id, preProy, pre) {
       ${LOCAL ? '' : cpFichaHtml(rec, r)}
       <label>Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
       <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta Germán Aguilera</option></select></label>
-      <label><span id="l-montoUF">${r.documento === 'B' ? 'Monto bruto (UF) · boleta, sin IVA' : 'Monto neto sin IVA (UF)'}</span><input id="e-montoUF" data-k="proyectos" inputmode="decimal" value="${mIniP(rec, r)}" data-ini="${mIniP(rec, r)}" data-orig="${r.montoUF ?? ''}" data-f="${r.documento !== 'B' ? '1' : ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, neto sin IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
+      <label><span id="l-montoUF">${r.documento === 'B' ? 'Monto bruto (UF) · boleta, sin IVA' : 'Monto neto sin IVA (UF)'}</span><input id="e-montoUF" data-k="proyectos" inputmode="decimal" value="${mIniP(rec, r)}" data-ini="${mIniP(rec, r)}" data-orig="${r.montoUF ?? ''}" data-f="${r.documento !== 'B' ? '1' : ''}" data-cot="${rec && rec._cot ? '1' : ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, neto sin IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
       <label>Fecha de entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
       <label>Estado del proyecto<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
       <label id="w-fc">Fecha de cancelación<input id="e-fechaCancel" type="date" value="${r.fechaCancel||''}"></label>
@@ -4461,7 +4463,10 @@ async function save(kind, rec) {
       if (!nuevoCli) { const rv = rutFmt((val('rut')||'').trim()), cc = S.clientes.find(c => c.nombre === mandante);
         if (cc && rv !== (cc.rut||'')) { const {id: cid, ...crest} = cc; try { await put('clientes', cid, {...crest, rut: rv}); } catch (e) { toast('No se pudo guardar el RUT'); } } }
       // monto y documento tomados de la cotización y no cambiados: se guarda lo escrito a mano (0) para que siga a la cotización
-      const sigueCot = rec && rec._cot && Math.abs((m || 0) - rec.montoUF) < 0.005 && val('documento') === rec.documento;
+      /* ING 2026-12-29: si la casilla venía de la cotización y no se tocó, sigue a la cotización aunque esta haya cambiado con la ficha
+         abierta (antes se guardaba el monto viejo de la cotización como si fuera escrito a mano y ya no seguía a la nueva). */
+      const eM = document.getElementById('e-montoUF'), sinTocar = eM && eM.dataset.cot === '1' && eM.value === eM.dataset.ini;
+      const sigueCot = rec && rec._orig && val('documento') === rec.documento && ((rec._cot && Math.abs((m || 0) - rec.montoUF) < 0.005) || sinTocar);
       const base = {mandante, anio, oc: val('oc').trim(), ocTipo: val('ocTipo') || '', hes: val('hes').trim(), has: val('has').trim(), we: val('we').trim(), ocFecha: val('ocFecha') || '', hesFecha: val('hesFecha') || '', hasFecha: val('hasFecha') || '', weFecha: val('weFecha') || '', planta: UP((val('planta')||'').trim()), carpetaRuta: (val('carpetaRuta')||'').trim(), proyecto: UP(val('proyecto').trim().replace(/\s+/g, ' ')), descripcion: '', contacto: TITLE(val('contacto').trim()), documento: sigueCot ? rec._orig.documento : val('documento'),
         montoUF: sigueCot ? rec._orig.montoUF : m, entrega: val('entrega'), estado, fechaCancel: estado==='Cancelado' ? val('fechaCancel') : '', motivoCancel: estado==='Cancelado' ? val('motivoCancel') : '', obs: val('obs')};
       if (S.proyectos.some(p => projName(p) === base.proyecto && (!rec || p.id !== rec.id))) return err.textContent = 'Ya existe un proyecto con ese nombre.';
