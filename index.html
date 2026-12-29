@@ -2064,7 +2064,7 @@ function cobroPend(p, m) {   // Entregado → FACTURAR · Solicitar HES/WE/HAS �
 }
 const SORT_P = {
   codigo:   {l: 'Código',                v: p => p.codigo || ''},
-  creado:   {l: 'Fecha de ingreso',      v: p => p.creado || ''},
+  creado:   {l: 'Fecha de emisión',      v: p => p.creado || ''},
   mandante: {l: 'Cliente (mandante)',    v: p => p.mandante || ''},
   proyecto: {l: 'Proyecto',              v: p => projName(p)},
   oc:       {l: 'Orden de compra (OC)',  v: p => String(p.oc || '').trim() || null},   // sin OC: siempre al final
@@ -2081,7 +2081,7 @@ const SORT_P = {
   pagado:   {l: 'Pagado ($)',            v: (p, m) => m.pagado},
   porPagar: {l: 'Por pagar ($)',         v: (p, m) => m.porPagar},
 };
-// orden por defecto (ING, dic-2026): dentro de cada estado, por fecha de ingreso, lo más nuevo primero. Al abrir Power vuelve siempre a este orden;
+// orden por defecto (ING, dic-2026): dentro de cada estado, por fecha de emisión (campo creado), lo más nuevo primero. Al abrir Power vuelve siempre a este orden;
 // el botón ↺ lo restituye. Proyecto y Mandante (o el clic en cualquier encabezado) lo cambian mientras se trabaja.
 const SORT_DEF = {k: 'creado', d: -1};
 S.sortP = {...SORT_DEF};
@@ -2119,24 +2119,24 @@ function vProyectos() {
     <input class="grow" id="q" type="search" placeholder="Buscar por código, mandante, proyecto, contacto, OC, HES, HAS o WE" value="${esc(S.q)}">
     <select id="fEstado"><option value="">Todos los estados</option>${ESTADOS_PROY.map(e => `<option value="${e}" ${S.fEstado===e?'selected':''}>${estadoTxt(e)}</option>`).join('')}</select>
     <select id="fDoc"><option value="">Factura y boleta</option><option value="F" ${S.fDoc==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${S.fDoc==='B'?'selected':''}>Boleta Germán Aguilera</option></select>
-    <span class="ordp" title="Orden de los proyectos dentro de cada estado. Clic de nuevo en la opción activa invierte el orden.">${[['creado','Fecha'],['proyecto','Proyecto'],['mandante','Mandante'],['oc','OC']].map(([k, l]) => `<button type="button" data-ord="${k}" class="${S.sortP.k === k ? 'on' : ''}">${l}${S.sortP.k === k ? (S.sortP.d > 0 ? ' ▲' : ' ▼') : ''}</button>`).join('')}<button type="button" data-ord="def" class="rst" title="Restituir el orden por fecha de ingreso (más nuevo primero)" ${S.sortP.k === SORT_DEF.k && S.sortP.d === SORT_DEF.d ? 'disabled' : ''}>↺</button></span>
+    <span class="ordp" title="Orden de los proyectos dentro de cada estado. Clic de nuevo en la opción activa invierte el orden.">${[['creado','Emisión'],['proyecto','Proyecto'],['mandante','Mandante'],['oc','OC']].map(([k, l]) => `<button type="button" data-ord="${k}" class="${S.sortP.k === k ? 'on' : ''}">${l}${S.sortP.k === k ? (S.sortP.d > 0 ? ' ▲' : ' ▼') : ''}</button>`).join('')}<button type="button" data-ord="def" class="rst" title="Restituir el orden por fecha de emisión (más nuevo primero)" ${S.sortP.k === SORT_DEF.k && S.sortP.d === SORT_DEF.d ? 'disabled' : ''}>↺</button></span>
     <button class="btn" data-act="newProy">+ Nuevo proyecto</button>
     <button class="btn ghost" data-act="resumenProy" title="Resumen de proyectos (montos y estado) para ver o imprimir">🖨 Resumen</button>
     <button class="btn ghost" data-act="csv" data-what="proyectos">Exportar CSV</button>
   </div>
   ${etapasHtml(base, act, arch.length)}${archSub}
   ${rows.length ? `<div class="pcards">${rows.map(cardProy).join('')}</div><div class="tbl wide"><table>
-    <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto','th-oc')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('entrega','Entrega')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
-    <tbody>${rows.map(p => { const m = proyMetrics(p); const late = p.entrega && p.entrega < today() && !['Solicitar HES/WE/HAS','Facturar','Facturado','Pagado',EST_ST,'Cancelado','No adjudicado'].includes(p.estado);
+    <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto','th-oc')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('creado','Emisión')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
+    <tbody>${rows.map(p => { const m = proyMetrics(p);
       return `<tr class="click ${p.estado==='Cancelado'?'cancel':''} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
-      <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}<span class="fing" title="Fecha de ingreso">${p.creado ? fdate(p.creado) : '—'}</span></td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
+      <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
-      <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw ${late?'late':''}">${fdate(p.entrega)}</td>
+      <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw" title="Fecha de emisión (elaboración) del proyecto">${p.creado ? fdate(p.creado) : '—'}</td>
       <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span>${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
       <td class="n c-pct">${m.pctF==null?'—':`${pct(m.pctF)}<span class="pbar"><i style="width:${Math.max(0,Math.min(100,m.pctF*100))}%"></i></span>`}</td></tr>`; }).join('')}</tbody></table></div>`
   : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}
   <p class="note">Cada estado tiene su color, que se muestra en la fila (fondo y franja izquierda) y en la etiqueta del estado: ${ESTADOS_PROY.flatMap(e => e === 'Facturar' ? [['Facturar','F'],['Facturar','B']] : e === 'Facturado' ? [['Facturado','F'],['Facturado','B']] : [[e,'']]).map(([e, d]) => pillProy(e, d)).join(' ')}</p>
-  <p class="note">📋 SOLICITAR ODC: pedir al cliente la orden de compra · 📄 FACTURAR / EMITIR BOLETA: proyecto entregado con saldo por documentar (clic en el aviso para emitir) · 📋 SOLICITAR HES/WE/HAS: pedir las referencias del cliente antes de facturar (indica cuáles faltan) · 💲 COBRAR: proyecto facturado con pagos pendientes. Al marcarlo «Pagado» deja de cobrarse. Fecha de entrega en rojo: atrasada.</p>
+  <p class="note">📋 SOLICITAR ODC: pedir al cliente la orden de compra · 📄 FACTURAR / EMITIR BOLETA: proyecto entregado con saldo por documentar (clic en el aviso para emitir) · 📋 SOLICITAR HES/WE/HAS: pedir las referencias del cliente antes de facturar (indica cuáles faltan) · 💲 COBRAR: proyecto facturado con pagos pendientes. Al marcarlo «Pagado» deja de cobrarse.</p>
   <p class="note">Código: SIGLA del mandante – correlativo del mandante – correlativo general del año – año (2 dígitos). Se asigna al crear el proyecto; se reasigna si cambia el mandante o el año, o si el proyecto se mueve a otro archivo (queda registrado el código anterior). Un proyecto cancelado conserva su código, su saldo por facturar pasa a cero y lo ya facturado o cobrado se mantiene.</p>`;
 }
 /* ---------- vista para celular: tarjetas en vez de tablas anchas ---------- */
@@ -2148,7 +2148,7 @@ function avisosProy(p, m) {
   return h;
 }
 function cardProy(p) {
-  const m = proyMetrics(p), late = p.entrega && p.entrega < today() && !['Solicitar HES/WE/HAS','Facturar','Facturado','Pagado',EST_ST,'Cancelado','No adjudicado'].includes(p.estado);
+  const m = proyMetrics(p);
   const refs = [['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x => x[1]).map(x => x[0] === 'OC' ? `<b class="ocb">OC ${esc(x[1])}</b>` : x[0] + ' ' + esc(x[1])).join(' · ');
   return `<div class="pcard click ${p.estado==='Cancelado'?'cancel':''} ${p.documento==='F'?'f':'b'} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
     <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span></div>
@@ -2158,7 +2158,7 @@ function cardProy(p) {
     <div class="pc-av">${avisosProy(p, m)}</div>
     <div class="pc-mon"><div><small>Monto</small><b>${uf(p.montoUF)} UF</b><i>${clp(m.totalCLP)} ${p.documento==='F'?'c/IVA':'bruto'}</i>${p.documento==='F'?`<i>${clp(Math.round(m.totalCLP / (1 + P().iva)))} neto</i>`:''}${cotTag(p)}</div>
       <div class="c-fac"><small>% facturado</small><b>${m.pctF==null?'—':pct(m.pctF)}</b></div>
-      <div><small>Entrega</small><b class="${late?'late':''}">${fdate(p.entrega)||'—'}</b><i>${p.documento==='F'?'Factura':'Boleta'}</i></div></div>
+      <div><small>Emisión</small><b>${p.creado ? fdate(p.creado) : '—'}</b><i>${p.documento==='F'?'Factura':'Boleta'}</i></div></div>
   </div>`;
 }
 function cardDoc(kind, d) {
@@ -3561,7 +3561,7 @@ function openEditor(kind, id, preProy, pre) {
       <div class="newcli full" id="w-newcli" hidden><label>Nombre del nuevo cliente<input id="e-newCli" placeholder="Ej. CODELCO"></label><label>Sigla (3 letras, opcional)<input id="e-newSig" maxlength="3" placeholder="automática"></label>${LOCAL && FS.supported && FS.dir ? `<label class="chk"><input type="checkbox" id="e-newDir" checked> Crear también su carpeta en ${esc(FS.dir.name || 'la carpeta base')}</label>` : ''}</div>
       <label>Año<input id="e-anio" type="number" value="${r.anio}" required></label>
       <label class="full">Proyecto (nombre y descripción)<textarea id="e-proyecto" rows="2" required>${esc(projName(r))}</textarea></label>
-      <label>Fecha de ingreso del proyecto<input id="e-creado" type="date" value="${r.creado || (rec ? '' : today())}"></label>
+      <label>Fecha de emisión (elaboración) del proyecto<input id="e-creado" type="date" value="${r.creado || (rec ? '' : today())}"></label>
       ${LOCAL && FS.supported ? `<div class="carpnote">📁 Carpeta: <b id="carpCli">${FS.dir ? esc(FS.dir.name) + ' / ' + esc(UP(r.mandante || '…')) : '(elija la carpeta base en «Carpeta…»)'}</b> <span class="muted">— la carpeta del cliente; se crea si no existe.</span></div>` : ''}
       ${LOCAL ? '' : cpFichaHtml(rec, r)}
       <label>Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
