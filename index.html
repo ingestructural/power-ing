@@ -28,7 +28,7 @@
 #pwLogin .pwl-err{min-height:1.2em;color:var(--bad,#b3261e);font-size:.85rem;text-align:center}
 .acbtn{font:inherit;font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid transparent;cursor:pointer;white-space:nowrap;align-self:flex-end}
 .acbtn.ok{background:#dcfce7;color:#15803d} .acbtn.pend{background:#fef3c7;color:#b45309;border-color:#f59e0b}
-.cpbox{grid-column:1/-1;font-size:.8rem;border:1px solid #93c5fd;background:color-mix(in srgb,#3b82f6 7%,var(--panel));border-radius:6px;padding:7px 10px}.cpbox.ok{border-color:#86efac;background:color-mix(in srgb,#22c55e 7%,var(--panel))}.cpbox code{font-size:.76rem;word-break:break-all}.cpr{margin:3px 0}.cpst{font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:8px;background:#e5e7eb;color:#374151;margin:0 4px;text-transform:uppercase}.cpst.nw{background:#dbeafe;color:#1d4ed8}.cpst.ok{background:#dcfce7;color:#15803d}.cpst.q{background:#fef3c7;color:#b45309}.cpbox .chk{margin-top:4px}
+.cpbox{grid-column:1/-1;font-size:.8rem;border:1px solid #93c5fd;background:color-mix(in srgb,#3b82f6 7%,var(--panel));border-radius:6px;padding:7px 10px}.cpbox.ok{border-color:#86efac;background:color-mix(in srgb,#22c55e 7%,var(--panel))}.cpbox code{font-size:.76rem;word-break:break-all}.cpr{margin:3px 0}.cpst{font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:8px;background:#e5e7eb;color:#374151;margin:0 4px;text-transform:uppercase}.cpst.nw{background:#dbeafe;color:#1d4ed8}.cpst.ok{background:#dcfce7;color:#15803d}.cpst.q{background:#fef3c7;color:#b45309}.cpbox .chk{margin-top:4px}.cpubic{margin:6px 0;padding:6px 8px;background:var(--panel);border:1px solid #bfdbfe;border-radius:5px}.cpubic select{font-size:.8rem;max-width:340px}
 .pwsync{font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
 .pwsync.ok{background:#dcfce7;color:#15803d} .pwsync.pend{background:#fef3c7;color:#b45309} .pwsync.off{background:#fee2e2;color:#b91c1c}
 .pwout{font:600 .74rem var(--ff-d,system-ui);border:1px solid var(--line,#ccc);background:transparent;color:var(--muted,#555);border-radius:4px;padding:2px 8px;cursor:pointer}
@@ -1644,16 +1644,19 @@ async function cpProyecto(id, interactivo, dat) {
   try {
     for (const L of CP_LADOS) {
       const e = elec[L.k], cliN = e.n || e.nuevo;
-      const ch = await r[L.k].getDirectoryHandle(cliN, {create: !!e.nuevo});
+      let ch = await r[L.k].getDirectoryHandle(cliN, {create: !!e.nuevo});
+      const ub = (p.cpUbic && p.cpUbic[L.k]) || []; for (const n of ub) ch = await ch.getDirectoryHandle(n, {create: true});
       const subs = await cpSubdirs(ch), objetivo = cpProyNombre(p, L);
       const ya = subs.find(n => cpSin00(n).toLowerCase() === objetivo.toLowerCase());
       if (!ya) { await ch.getDirectoryHandle(objetivo, {create: true}); creadas.push(L.raiz); }
-      rutas[L.k] = L.raiz + '\\' + cliN + '\\' + (ya || objetivo);
+      rutas[L.k] = [L.raiz, cliN, ...ub, ya || objetivo].join('\\');
     }
   } catch (e) { toast('No se pudieron crear las carpetas: ' + e.message); return false; }
   const c = cpCli(p.mandante);
   if (c) { const mem = {...(c.carpetas || {})}; let cambia = false; CP_LADOS.forEach(L => { const v = cpSin00(elec[L.k].n || elec[L.k].nuevo); if (mem[L.k] !== v) { mem[L.k] = v; cambia = true; } });
-    if (cambia) { const {id: cid, ...rest} = c; try { await put('clientes', cid, {...rest, carpetas: mem}); } catch (e) {} } }
+    const pares = {...(c.cpPares || {})}, ud = (p.cpUbic && p.cpUbic.doc) || [], up = (p.cpUbic && p.cpUbic.pl) || [];
+    ud.forEach((n, i) => { const k = ud.slice(0, i + 1).map(cpKey).join('/'), v = cpSin00(up[i] || n); if (pares[k] !== v) { pares[k] = v; cambia = true; } });
+    if (cambia) { const {id: cid, ...rest} = c; try { await put('clientes', cid, {...rest, carpetas: mem, cpPares: pares}); } catch (e) {} } }
   const {id: pid, ...rest} = S.proyectos.find(x => x.id === id) || p;
   await put('proyectos', pid, {...rest, carpPend: false, carpetas: rutas, carpetaRuta: rest.carpetaRuta || (CP.base ? CP.base + '\\' : '') + rutas.doc});
   cpListar(); cpBtn();
@@ -1664,6 +1667,65 @@ async function cpPendientes(interactivo) {
   if (CP.busy || !CP.ok || VISOR()) return; CP.busy = true;
   try { for (const p of S.proyectos.filter(x => x.carpPend)) await cpProyecto(p.id, interactivo); } finally { CP.busy = false; cpBtn(); }
 }
+/* «📁 Guardar en» (2026-12-29): ubicación dentro del cliente (planta y, opcional, un proyecto de la planta).
+   Las listas salen de las carpetas de Documentos ING; en Planos ING se busca la carpeta equivalente
+   (o la más parecida, que el usuario confirma). Se guarda en el proyecto como cpUbic {doc: [..], pl: [..]}. */
+const CPU = {gen: 0, doc: ['', ''], docNuevo: ['', ''], pl: [null, null], plConf: [false, false], tocado1: false, cache: {}};
+const cpEsProy = n => /_(doc|pl)$/i.test(n);
+const cpBig = s => { const t = cpKey(s).replace(/ /g, ''), o = []; for (let i = 0; i < t.length - 1; i++) o.push(t.slice(i, i + 2)); return o; };
+const cpSim = (a, b) => { const x = cpBig(a), y = cpBig(b); if (!x.length || !y.length) return 0; const m = new Map(); y.forEach(g => m.set(g, (m.get(g) || 0) + 1)); let n = 0; x.forEach(g => { const c = m.get(g); if (c) { n++; m.set(g, c - 1); } }); return 2 * n / (x.length + y.length); };
+async function cpLista(L, cliN, ruta) {   // subcarpetas (sin carpetas de proyecto _doc/_PL) de <raíz>\<cliente>\<ruta…>
+  const k = L.k + '|' + cliN + '|' + ruta.join('/'); if (CPU.cache[k]) return CPU.cache[k];
+  try { let h = await CP.dir.getDirectoryHandle(L.raiz); h = await h.getDirectoryHandle(cliN); for (const n of ruta) h = await h.getDirectoryHandle(n);
+    const out = (await cpSubdirs(h)).filter(n => !cpEsProy(n)); CPU.cache[k] = out; return out; } catch (e) { return null; }
+}
+// carpeta de Planos que corresponde a una de Documentos: recordada, equivalente o la más parecida (a confirmar)
+function cpParPl(cliente, clave, docN, lista) {
+  const c = cpCli(cliente), mem = c && c.cpPares && c.cpPares[clave];
+  if (mem) { const f = lista.find(n => cpSin00(n).toLowerCase() === mem.toLowerCase()); if (f) return {n: f, tipo: 'eq'}; }
+  const eq = lista.filter(n => cpKey(n) === cpKey(docN)); if (eq.length === 1) return {n: eq[0], tipo: 'eq'};
+  let best = null, bs = 0; lista.forEach(n => { const s = cpSim(n, docN); if (s > bs) { bs = s; best = n; } });
+  return best && bs >= 0.5 ? {n: best, tipo: 'sim'} : {n: '__new', tipo: 'new'};
+}
+async function cpUbicDraw() {
+  const box = document.getElementById('cpUbic'); if (!box) return;
+  const g = ++CPU.gen, cli = mandanteSel();
+  if (!CP.ok || !CP.ls || !cli) { box.innerHTML = ''; CPU.rutaD = null; cpPrevUpd(true); return; }
+  const fD = cpBuscaCli(cli, CP_LADOS[0], CP.ls.doc), fP = cpBuscaCli(cli, CP_LADOS[1], CP.ls.pl);
+  if (!fD || !fP) { box.innerHTML = '<div class="small muted">«Guardar en»: disponible cuando el cliente ya tiene sus carpetas (se crea directo en el cliente).</div>'; CPU.rutaD = null; cpPrevUpd(true); return; }
+  const D = CP_LADOS[0], P = CP_LADOS[1], l1 = await cpLista(D, fD.n, []); if (g !== CPU.gen) return; if (!l1) { box.innerHTML = ''; CPU.rutaD = null; cpPrevUpd(true); return; }
+  if (!CPU.tocado1 && !CPU.doc[0]) { const pl = cpKey(val('planta') || ''); if (pl) { const m = l1.find(n => cpKey(n) === pl) || l1.find(n => cpKey(n).includes(pl)); if (m) CPU.doc[0] = m; } }
+  if (CPU.doc[0] && CPU.doc[0] !== '__new' && !l1.includes(CPU.doc[0])) CPU.doc[0] = '';
+  const niveles = []; let rutaD = [], rutaP = [], plNuevo = false;
+  for (let i = 0; i < 2; i++) {
+    const listaD = i === 0 ? l1 : (CPU.doc[0] && CPU.doc[0] !== '__new' ? await cpLista(D, fD.n, rutaD) : null);
+    if (g !== CPU.gen) return; if (!listaD) break;
+    const v = CPU.doc[i];
+    let ph = '';
+    if (v) {
+      const docN = v === '__new' ? winName(CPU.docNuevo[i]) : v, listaP = plNuevo ? [] : (await cpLista(P, fP.n, rutaP)) || [];
+      if (g !== CPU.gen) return;
+      if (CPU.pl[i] == null || (CPU.pl[i] !== '__new' && !listaP.includes(CPU.pl[i]))) { const pr = v === '__new' ? {n: '__new', tipo: 'new'} : cpParPl(cli, [...rutaD, docN].map(cpKey).join('/'), docN, listaP); CPU.pl[i] = pr.n; CPU.plConf[i] = pr.tipo !== 'sim'; CPU['tipo' + i] = pr.tipo; }
+      const t = CPU['tipo' + i], tag = CPU.pl[i] === '__new' ? '<span class="cpst nw">se creará igual</span>' : t === 'sim' && !CPU.plConf[i] ? `<span class="cpst q">parecida: confirme</span> <button type="button" class="btn ghost mini" data-cpok="${i}">✓ Es esta</button>` : '<span class="cpst ok">equivalente</span>';
+      ph = `<div class="cpr small">Planos: <select data-cppl="${i}"><option value="__new" ${CPU.pl[i] === '__new' ? 'selected' : ''}>+ Nueva: ${esc(docN || '…')}</option>${listaP.map(n => `<option ${n === CPU.pl[i] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select> ${tag}</div>`;
+      rutaD = [...rutaD, docN]; const pn = CPU.pl[i] === '__new' ? docN : CPU.pl[i]; rutaP = [...rutaP, pn]; if (CPU.pl[i] === '__new') plNuevo = true;
+    }
+    niveles.push(`<div class="cpr"><span class="small muted">${i === 0 ? 'Planta / carpeta' : 'Proyecto de la planta (opcional)'}:</span> <select data-cpdoc="${i}"><option value="">(directo ${i === 0 ? 'en el cliente' : 'aquí'})</option>${listaD.map(n => `<option ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="__new" ${v === '__new' ? 'selected' : ''}>+ Nueva carpeta…</option></select>${v === '__new' ? ` <input data-cpnew="${i}" data-noupper placeholder="Nombre de la carpeta" value="${esc(CPU.docNuevo[i])}" style="width:220px">` : ''}${ph}</div>`);
+    if (!v || v === '__new') break;
+  }
+  CPU.rutaD = rutaD; CPU.rutaP = rutaP; CPU.niv = rutaD.length;
+  box.innerHTML = `<div class="cpubic"><b>📁 Guardar en</b> <span class="small muted">${esc(fD.n)} ›</span>${niveles.join('')}</div>`;
+  box.querySelectorAll('[data-cpdoc]').forEach(s => s.onchange = () => { const i = +s.dataset.cpdoc; CPU.doc[i] = s.value; CPU.pl[i] = null; for (let j = i + 1; j < 2; j++) { CPU.doc[j] = ''; CPU.pl[j] = null; } if (i === 0) CPU.tocado1 = true; cpUbicDraw(); });
+  box.querySelectorAll('[data-cpnew]').forEach(s => s.onchange = () => { const i = +s.dataset.cpnew; CPU.docNuevo[i] = s.value; cpUbicDraw(); });
+  box.querySelectorAll('[data-cppl]').forEach(s => s.onchange = () => { const i = +s.dataset.cppl; CPU.pl[i] = s.value; CPU.plConf[i] = true; for (let j = i + 1; j < 2; j++) CPU.pl[j] = null; cpUbicDraw(); });
+  box.querySelectorAll('[data-cpok]').forEach(b => b.onclick = () => { CPU.plConf[+b.dataset.cpok] = true; cpUbicDraw(); });
+  cpPrevUpd(true);
+}
+function cpUbicLeer() {   // {doc, pl} o texto de error
+  if (!document.getElementById('cpUbic') || !CPU.rutaD) return {doc: [], pl: []};
+  for (let i = 0; i < CPU.niv; i++) { if (CPU.doc[i] === '__new' && !winName(CPU.docNuevo[i])) return 'Escriba el nombre de la carpeta nueva en «Guardar en».'; if (!CPU.plConf[i] && CPU.pl[i] !== '__new') return 'Confirme la carpeta de Planos parecida en «Guardar en» (✓ Es esta) o elija otra.'; }
+  return {doc: CPU.rutaD.slice(), pl: CPU.rutaP.slice()};
+}
 // recuadro de la ficha: vista previa (proyecto nuevo) o rutas creadas (proyecto existente)
 function cpFichaHtml(rec, r) {
   if (!FS.supported && !(rec && (rec.carpetas || rec.carpPend))) return '';
@@ -1671,17 +1733,19 @@ function cpFichaHtml(rec, r) {
     return `<div class="cpbox ok"><b>📁 Carpetas del proyecto</b>${CP_LADOS.map(L => `<div class="cpr"><code>${esc(rec.carpetas[L.k] || '')}</code> <span class="cpst ok">✓ creada</span> <button type="button" class="btn ghost mini" data-cpcopy="${esc(cp(L.k))}">⧉ Copiar ruta</button></div>`).join('')}<div class="small muted">Pegue la ruta en la barra del Explorador.</div></div>`; }
   if (rec && rec.carpPend) return `<div class="cpbox"><b>📁 Carpetas del proyecto: pendientes</b> <span class="small muted">— se crean al abrir Power en su PC con «Carpetas ING» activo.</span></div>`;
   if (rec) return '';
-  return `<div class="cpbox"><b>📁 Carpetas del proyecto</b> <span class="small muted">— se crean al guardar en ${esc(CP.dir ? CP.dir.name : '00_Proyectos ING')}</span><div id="cpPrev"></div>
+  return `<div class="cpbox"><b>📁 Carpetas del proyecto</b> <span class="small muted">— se crean al guardar en ${esc(CP.dir ? CP.dir.name : '00_Proyectos ING')}</span><div id="cpUbic"></div><div id="cpPrev"></div>
     <label class="chk"><input type="checkbox" id="e-cpCrear" checked> Crear carpetas al guardar</label></div>`;
 }
-function cpPrevUpd() {
+function cpPrevUpd(desdeUbic) {
+  if (desdeUbic !== true && document.getElementById('cpUbic')) { cpUbicDraw(); return; }
   const box = document.getElementById('cpPrev'); if (!box) return;
+  const ub = document.getElementById('cpUbic') && CPU.rutaD ? {doc: CPU.rutaD, pl: CPU.rutaP} : {doc: [], pl: []};
   const cli = mandanteSel(), pr = val('proyecto') || '';
   if (!CP.dir) { box.innerHTML = '<div class="small muted">Active «Carpetas ING» (arriba) para crearlas; si no, quedan pendientes.</div>'; return; }
   box.innerHTML = CP_LADOS.map(L => { const lista = CP.ls ? CP.ls[L.k] : null, f = cli && lista ? cpBuscaCli(cli, L, lista) : null;
     const cn = !cli ? '…' : f ? f.n : (lista && !S.proyectos.some(x => x.mandante === cli) ? cpCliNuevo(cli, L) : null);
     const st = !cli ? '' : f ? '<span class="cpst">cliente existente</span>' : cn ? '<span class="cpst nw">cliente: carpeta nueva</span>' : '<span class="cpst q">cliente: se le preguntará</span>';
-    return `<div class="cpr"><code>${esc(L.raiz)}\\${esc(cn || '¿carpeta del cliente?')}\\${esc(pr.trim() ? winName(cpTitulo(pr), L.pro) : '…' + L.pro)}</code><br>${st}<span class="cpst nw">proyecto: se creará</span></div>`; }).join('');
+    return `<div class="cpr"><code>${esc(L.raiz)}\\${esc(cn || '¿carpeta del cliente?')}\\${ub[L.k].map(n => esc(n) + '\\').join('')}${esc(pr.trim() ? winName(cpTitulo(pr), L.pro) : '…' + L.pro)}</code><br>${st}<span class="cpst nw">proyecto: se creará</span></div>`; }).join('');
 }
 
 async function start() {
@@ -3634,7 +3698,7 @@ function openEditor(kind, id, preProy, pre) {
   root.querySelectorAll('input,select,textarea').forEach(el => el.addEventListener('input', upd));
   if (kind === 'boletas') wireMoneda();
   if (kind !== 'proyectos') wireDocProject(kind, rec); else { wireTerceros(rec); document.querySelectorAll('[data-cpcopy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.cpcopy).then(() => toast('Ruta copiada: péguela en la barra del Explorador'), () => toast('No se pudo copiar')));
-    if (document.getElementById('cpPrev')) { ['e-mandante', 'e-newCli', 'e-proyecto'].forEach(x => { const el = document.getElementById(x); if (el) { el.addEventListener('input', cpPrevUpd); el.addEventListener('change', cpPrevUpd); } }); cpPrevUpd(); if (CP.ok && !CP.ls) cpListar().then(cpPrevUpd); } { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
+    if (document.getElementById('cpPrev')) { Object.assign(CPU, {doc: ['', ''], docNuevo: ['', ''], pl: [null, null], plConf: [false, false], tocado1: false, cache: {}, rutaD: null, rutaP: null, niv: 0}); ['e-mandante', 'e-newCli', 'e-proyecto', 'e-planta'].forEach(x => { const el = document.getElementById(x); if (el) { el.addEventListener('input', cpPrevUpd); el.addEventListener('change', cpPrevUpd); } }); cpPrevUpd(); if (CP.ok && !CP.ls) cpListar().then(cpPrevUpd); } { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
   if (kind === 'proyectos' && pre) { const ms = $('#e-mandante'); if (pre._newCli && ms) { ms.value = '__new'; ms.dispatchEvent(new Event('change')); const nc = $('#e-newCli'); if (nc) { nc.value = pre._newCli; nc.dispatchEvent(new Event('input')); } } const ri = $('#e-rut'); if (ri && pre._rut && !ri.value) ri.value = pre._rut; }
   if (kind === 'proyectos' && rec) { wireEP(rec); $('#bNewF').onclick = () => openEditor('facturas', null, rec.id); $('#bNewB').onclick = () => openEditor('boletas', null, rec.id); const bm = $('#bMove'); if (bm) bm.onclick = () => moveProject(rec.id); }
   upd();
@@ -4438,6 +4502,7 @@ async function save(kind, rec) {
   const err = $('#err'); err.textContent = '';
   const cpChk = document.getElementById('e-cpCrear'), cpQuiere = kind === 'proyectos' && !rec && !LOCAL && (cpChk ? cpChk.checked : !FS.supported);
   if (cpQuiere && CP.dir && !CP.ok) await cpActivar();   // el permiso se pide con el clic en Guardar
+  const cpUb = cpQuiere ? cpUbicLeer() : null; if (typeof cpUb === 'string') { err.textContent = cpUb; return; }
   const m = montoForm(), v = numIn(val('valorUF'));
   try {
     if (kind === 'proyectos') {
@@ -4489,7 +4554,7 @@ async function save(kind, rec) {
         await put('proyectos', rec.id, {...old, ...base, ...extra});
         const nPag = estado === 'Pagado' && rec.estado !== 'Pagado' ? await pagarDocsProy(rec.id) : 0;   // al marcar el proyecto como pagado, sus documentos pendientes quedan pagados
         toast((extra.codigo ? `Proyecto guardado · código ${rec.codigo} → ${extra.codigo}` : 'Proyecto guardado') + docsPagMsg(nPag)); }
-      else { const c = nextCodigo(mandante, anio), nid = uid(), dat = {...base, ...c, ...(PRE_EXTRA || {}), ...(cpQuiere ? {carpPend: true} : {})}; await put('proyectos', nid, dat); if (cpQuiere) setTimeout(async () => { if (!(await cpProyecto(nid, true, dat))) { cpBtn(); if (CP.ok) toast('📁 Carpetas del proyecto pendientes'); } }, 400); toast('Proyecto ' + c.codigo + ' creado'); if (PRE_BJ) { try { await bjMark(PRE_BJ, 'Proyecto ' + c.codigo + ' creado · ' + fdate(today())); } catch (e) {} } PRE_EXTRA = null; PRE_BJ = null; }
+      else { const c = nextCodigo(mandante, anio), nid = uid(), dat = {...base, ...c, ...(PRE_EXTRA || {}), ...(cpQuiere ? {carpPend: true, ...(cpUb && cpUb.doc.length ? {cpUbic: cpUb} : {})} : {})}; await put('proyectos', nid, dat); if (cpQuiere) setTimeout(async () => { if (!(await cpProyecto(nid, true, dat))) { cpBtn(); if (CP.ok) toast('📁 Carpetas del proyecto pendientes'); } }, 400); toast('Proyecto ' + c.codigo + ' creado'); if (PRE_BJ) { try { await bjMark(PRE_BJ, 'Proyecto ' + c.codigo + ' creado · ' + fdate(today())); } catch (e) {} } PRE_EXTRA = null; PRE_BJ = null; }
     } else {
       const fecha = val('fecha'), numero = +val('numero');
       if (!fecha) return err.textContent = 'Ingrese la fecha de emisión.';
