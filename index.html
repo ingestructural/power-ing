@@ -981,7 +981,7 @@ nav.tabs button.ttrib{margin-left:2px}
 .st-ax{display:flex;gap:6px} .st-ax .st-cols{flex:1;min-width:0;background:linear-gradient(var(--line),var(--line)) 0 18px/100% 1px no-repeat,linear-gradient(var(--line),var(--line)) 0 calc(18px + (100% - 35px) / 2)/100% 1px no-repeat,linear-gradient(var(--line),var(--line)) 0 calc(100% - 17px)/100% 1px no-repeat}
 .st-yt{position:relative;display:flex;flex-direction:column;justify-content:space-between;font-size:.66rem;color:var(--muted);text-align:right;padding:18px 0 17px;min-width:38px} .st-yt span{line-height:0} .st-yt b{position:absolute;top:-8px;right:0;font-size:.7rem;color:var(--ink)}
 .st-axr{margin-top:-2px} .st-axh{display:flex;justify-content:space-between;font-size:.66rem;color:var(--muted);font-style:normal} .st-axh i{font-style:normal}
-.st-g2{grid-template-columns:minmax(0,3fr) minmax(0,2fr);margin-bottom:14px} .st-g2 .st-r{grid-template-columns:minmax(160px,260px) 1fr minmax(130px,auto)}
+.st-g2{grid-template-columns:minmax(0,3fr) minmax(0,2fr);margin-bottom:14px} .st-g2 .st-r{grid-template-columns:minmax(160px,260px) 1fr minmax(60px,auto)}
 .st-g2 .st-cols{height:330px} .st-g2 .st-col:nth-child(even) small{visibility:hidden} .st-g2 .st-cv{font-size:.6rem}
 .st-l small{display:block;font-weight:400;font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st-t th.c-adj{background:#2F6FDB!important;color:#fff!important} .st-t td.c-adj{background:#EAF1FD} .st-t td.c-adj .st-pc i{background:#2F6FDB}
@@ -3541,7 +3541,7 @@ function vEstadisticas() {
   const mx2 = Math.max(0, ...curso.map(x => Math.max(x.trans, x.esp || 0)));
   const g2 = curso.length ? barsH(curso.map(x => ({l: x.p.codigo, sub: projNameVis(x.p), t: x.m + ' · ' + projName(x.p), v: x.trans, mk: x.esp, mkt: 'Duración media: ' + dias(x.esp),
       c: x.esp != null && x.trans > x.esp ? '#E5484D' : x.esp != null && x.trans > 0.8 * x.esp ? '#E8A317' : '#15803D', esp: x.esp, m: x.m})), mx2,
-      r => `<b>${r.v} días</b><small>${esc(r.m)} · esperado ${dias(r.esp)}</small>`, `<p class="st-ley"><i style="background:#15803D"></i>dentro del plazo medio <i style="background:#E8A317"></i>sobre 80 % <i style="background:#E5484D"></i>pasado del plazo medio <b class="st-mk-l"></b>duración media del mandante</p>`, 'días')
+      r => `<b>${r.v} días</b>`, `<p class="st-ley"><i style="background:#15803D"></i>dentro del plazo medio <i style="background:#E8A317"></i>sobre 80 % <i style="background:#E5484D"></i>pasado del plazo medio <b class="st-mk-l"></b>duración media del mandante</p>`, 'días')
     : vacio('No hay proyectos en curso con fecha de adjudicación.');
   // 3 · facturación por mes: real y esperada
   const mx3 = Math.max(0, ...D.meses.map(k => (D.real[k] || 0) + (k >= D.m0 ? D.esp[k] || 0 : 0)));
