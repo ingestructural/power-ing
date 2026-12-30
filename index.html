@@ -13,6 +13,7 @@
 </head><body>
 <!-- norma de emisión PDF ING: fuente única en mesa-ing/norma/ing-norma.js; lo que sigue es el respaldo -->
 <script src="/mesa-ing/norma/ing-norma.js"></script>
+<script src="/mesa-ing/norma/ajuste-ing.js"></script>
 <script>window.ING_NORMA=window.ING_NORMA||{empresa:'ING ESTRUCTURAL — Proyectos Civiles e Industriales',direccion:'Angol 47, of. 404, Concepción · +56 9 9884 7164',personal:'J. GERMÁN AGUILERA HAFNER — Ingeniero Civil',firma:['J. GERMÁN AGUILERA HAFNER','Ingeniero Civil','ING Estructural'],autor:'ING Estructural',papel:'letter'};</script>
 <script>window.PW_CFG = {"url": "https://tayuwtdfeworgvnzmwkz.supabase.co", "key": "sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h"};</script>
 <style>#pwLogin{position:fixed;inset:0;z-index:100000;background:var(--bg,#eef4fa);display:flex;align-items:center;justify-content:center;padding:20px;padding-top:calc(20px + env(safe-area-inset-top,0px))}
@@ -3906,6 +3907,9 @@ function resumenProyectos() {
   document.body.appendChild(host);
   const cerrar = () => { host.remove(); document.body.classList.remove('print-doc'); };
   host.querySelector('#rpClose').onclick = cerrar;
+  // botones de ajuste de hojas (mesa-ing/norma/ajuste-ing.js): encabezado, tabla y nota con espacio; cada fila puede pasar a la hoja siguiente
+  if (window.AJUSTE_ING) { const hj = host.querySelector('.rp-sheet'), h0 = hj.innerHTML, clave = 'power:resumen|' + filtro;
+    const pintar = () => { hj.innerHTML = h0; AJUSTE_ING.aplicar(hj, clave, true, 'tbody tr'); AJUSTE_ING.barra(hj, clave, pintar); }; pintar(); }
   host.querySelector('.docout-bg').onclick = e => { if (e.target.classList.contains('docout-bg')) cerrar(); };
   host.querySelector('#rpPrint').onclick = () => { if (ING_NORMA.hoja) ING_NORMA.hoja('normaPag', '', 'size:letter;margin:12mm 14mm 18mm 14mm;'); document.body.classList.add('print-doc'); const off = () => { document.body.classList.remove('print-doc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); };
 }
@@ -4287,22 +4291,25 @@ async function epPDF(E) {
     filas.forEach(f => { if (f.h) cab = f; dib(f); }); };
   const nota = (t, s = st, x = X0, w = W) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GR); const ls = doc.splitTextToSize(T(t), w); doc.text(ls, x, s.y + 3.2); s.y += ls.length * 3.2 + 1.6; };
   const fimg = E.firmar ? await epFirmaImg() : null;
-  const firma = (fx, x1, x2, y) => epFirma(doc, logo, BL, fx, x1, x2, y, fimg), fin = () => epPie(doc, E, X0, X1, BL, GR);
+  /* ajuste de hojas (mesa-ing/norma/ajuste-ing.js): cada punto numerado es un bloque que se puede bajar o pasar de hoja */
+  const aj = window.AJUSTE_ING ? AJUSTE_ING.registro(epClave(E), {pag: () => doc.pages.length - 1, y: () => st.y * doc.k, hoja: nueva, bajar: d => { st.y += d / doc.k; }, inicio: 33 * doc.k, fondo: YB * doc.k, x0: X0 * doc.k, x1: X1 * doc.k}) : null;
+  const blq = t => aj ? aj.abrir(t) : () => {}, conZonas = b => { b.zonas = aj ? aj.zonas : []; return b; }; let cierra;
+  const firma = (fx, x1, x2, y) => epFirma(doc, logo, BL, fx, x1, x2, y, fimg), fin = () => conZonas(epPie(doc, E, X0, X1, BL, GR));
   head(); st.y = 36;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...BL);
   const tt = T('ESTADO DE PAGO N° ' + E.num), tw = doc.width(tt), xc = (X0 + X1) / 2;
   doc.text(tt, xc, st.y + 5, {align: 'center'}); doc.setDrawColor(...BL); doc.setLineWidth(0.45); doc.line(xc - tw / 2, st.y + 6.3, xc + tw / 2, st.y + 6.3);
   st.y += 11;
   const K = t => ({t, b: true, f: LF}), c = E.cot;
-  sec('1. DATOS DEL PROYECTO');
+  cierra = blq('Datos del proyecto'); sec('1. DATOS DEL PROYECTO');
   tabla([{w: 36}, {w: 58}, {w: 37}, {w: 44}], [
     {c: [K('Mandante'), p.mandante || '-', K('RUT'), rutDe(p.mandante) || '-']},
     {c: [K('Proyecto'), {t: projName(p), span: 3}]},
     {c: [K('Código ING'), p.codigo || '-', K('Planta / sede'), p.planta || '-']},
     {c: [K('Contacto'), TITLE(p.contacto || '') || '-', K('Cotización'), c ? `${c.numero || '-'}${c.rev ? ' Rev. ' + c.rev : ''}` : '-']},
     {c: [K('Documento tributario'), E.isF ? 'Factura ING Estructural' : 'Boleta de honorarios Germán Aguilera', K('Entrega comprometida'), fdate(p.entrega) || '-']}]);
-  st.y += 4;
-  sec('2. ORDEN DE COMPRA');
+  cierra(); st.y += 4;
+  cierra = blq('Orden de compra'); sec('2. ORDEN DE COMPRA');
   const nb = E.isF ? 'neto' : 'bruto';
   tabla([{w: 12, al: 'c'}, {w: 38, al: 'c'}, {w: 26, al: 'c'}, {w: 69}, {w: 30, al: 'r'}], [
     {h: true, c: ['Ítem', 'N° OC / OS / ODC', 'Fecha emisión', 'Alcance cubierto', `Monto ${nb} (UF)`]},
@@ -4336,13 +4343,13 @@ async function epPDF(E) {
     if (conM && Math.abs(sumM - E.M) > 0.005) nota('La suma de las posiciones (' + uf(sumM) + ' UF) no coincide con el total contratado (' + uf(E.M) + ' UF)' + (sumM < E.M ? '; la diferencia (' + uf(E.M - sumM) + ' UF) queda como saldo por ejecutar.' : '.'));
   }
   nota((refs ? 'Referencias del cliente: ' + refs + '. ' : '') + (E.isF ? 'Montos en UF, netos (sin IVA). El IVA se agrega solo sobre (C).' : 'Montos en UF, brutos (boleta de honorarios, sin IVA).'));
-  st.y += 2.5;
-  sec(E.pos ? '3. POSICIONES Y ESTADO DE AVANCE' : '3. ALCANCES Y ESTADO DE AVANCE');
+  cierra(); st.y += 2.5;
+  cierra = blq('Avance'); sec(E.pos ? '3. POSICIONES Y ESTADO DE AVANCE' : '3. ALCANCES Y ESTADO DE AVANCE');
   tabla([{w: 11, al: 'c'}, {w: 60}, {w: 21, al: 'r'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 20, al: 'c'}, {w: 23, al: 'r'}], [
     {h: true, c: ['Ítem', E.pos ? (conHAS ? 'Posición (HES · HAS · WE)' : 'Posición (HES · WE)') : 'Alcance', `Valor ${nb} (UF)`, 'Avance anterior', 'Avance actual', 'Avance del período', 'Ejecutado acum. (UF)']},
     ...E.rows.map((r, i) => ({c: [String(i + 1), r.n, uf(r.val), pc1(r.pa), pc1(r.pc), pc1(r.pp), uf(r.ej)]})),
     {b: true, f: LF, c: [{t: 'TOTAL', span: 2, al: 'r'}, uf(E.M), pc1(E.avAnt), pc1(E.avAc), pc1(E.avAc - E.avAnt), uf(E.ej)]}]);
-  st.y += 4;
+  cierra(); st.y += 4;
   // 4 (resumen) y 5-6 (anteriores, observaciones) lado a lado
   const res = [{h: true, c: ['Concepto', `Monto ${nb} (UF)`]},
     {c: ['Monto total contratado', uf(E.M)]}, {c: ['Avance acumulado', {t: pc1(E.avAc), al: 'r'}]},
@@ -4358,6 +4365,7 @@ async function epPDF(E) {
   // 4 (resumen) a la izquierda; 5 (observaciones) y la firma a la derecha; los anteriores van al final, en gris
   let firmado = false;
   const wl = 86, wr = W - wl - 5, xr = X0 + wl + 5, hL = 6 + res.length * 6.4, hR = E.obs ? 14 + E.obs.length / 4 : 0;
+  cierra = blq('Resumen, observaciones y firma');
   if (Math.max(hL, hR) < YB - 36) { if (st.y + Math.max(hL, hR) > YB) nueva();
     const sL = {y: st.y}, sR = {y: st.y};
     sec('4. RESUMEN DEL ESTADO DE PAGO', X0, wl, sL); tabla([{w: 58}, {w: 28, al: 'r'}], res, X0, sL);
@@ -4367,10 +4375,10 @@ async function epPDF(E) {
     const fy = Math.max(sR.y + (fimg ? 30 : 14), sL.y - 15); if (fy + 16 <= YB) { firma(xr + wr / 2, xr + 6, xr + wr - 6, fy); firmado = true; st.y = Math.max(st.y, fy + 15); } }
   else { sec('4. RESUMEN DEL ESTADO DE PAGO'); tabla([{w: 135}, {w: 40, al: 'r'}], res);
     if (E.obs) { st.y += 4; sec('5. OBSERVACIONES'); tabla([{w: W}], [{c: [E.obs]}]); } }
-  st.y += 3.5; tAnt();
+  cierra(); st.y += 3.5; cierra = blq('Estados de pago anteriores'); tAnt(); cierra();
   if (firmado) return fin();
-  st.y += fimg ? 32 : 16; if (st.y + 16 > YB) { nueva(); st.y += fimg ? 32 : 16; }
-  firma(X1 - 36, X1 - 72, X1, st.y);
+  cierra = blq('Firma'); st.y += fimg ? 32 : 16; if (st.y + 16 > YB) { nueva(); st.y += fimg ? 32 : 16; }
+  firma(X1 - 36, X1 - 72, X1, st.y); st.y += 15; cierra();
   return fin();
 }
 function epFirma(doc, logo, BL, fx, x1, x2, y, fimg) {   // firma: nombre centrado bajo la línea; título y logo + «ING Estructural» alineados a la izquierda del nombre
@@ -4407,6 +4415,7 @@ function epEml(subj, body, nombre, pdfB64) {   // mismo formato que el Cotizador
     '--' + B, `Content-Type: application/pdf; name="${nombre}"`, `Content-Disposition: attachment; filename="${nombre}"`, 'Content-Transfer-Encoding: base64', '', lin(pdfB64),
     '--' + B + '--', ''].join('\r\n');
 }
+const epClave = E => `power:ep|${E.p.codigo || E.p.id}|${E.num}`;
 const epNombrePDF = E => `Estado_de_pago_${E.num}_${E.p.codigo}.pdf`.replace(/[\\/:*?"<>|\s]+/g, '_');
 function epSalida(E) {
   const nom = epNombrePDF(E), p = E.p, asunto = `Estado de pago N° ${E.num} - ${p.codigo} ${projName(p)}`;
@@ -4418,6 +4427,7 @@ function epSalida(E) {
     <div class="docout-bar"><b>Estado de pago N° ${esc(E.num)}</b><span style="flex:1"></span>
       <button class="btn" id="dShare" hidden>📤 Enviar PDF…</button>
       <button class="btn ghost" id="dFirma" aria-pressed="false" title="Agrega su firma escaneada (la misma del Cotizador) sobre la línea de firma">✍ Firmar</button>
+      ${window.AJUSTE_ING ? '<button class="btn ghost" id="dAjuste" title="Sube, baja o pasa de hoja cada punto del documento">↕ Ajustar hojas</button>' : ''}
       <button class="btn" id="dPdf">⬇ Descargar PDF</button>
       ${carpOK ? '<button class="btn ghost" id="dCarp">📁 Guardar PDF en carpeta del cliente</button>' : ''}
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
@@ -4444,6 +4454,8 @@ function epSalida(E) {
   pintaF();
   fb.onclick = () => { if (!E.firmar && !(S.firmaCot && S.firmaCot.png)) { msg('No hay firma guardada en POWER. Cárguela una vez en el Cotizador (Firmar → Cargar firma) y POWER usa la misma.'); return; }
     E.firmar = !E.firmar; try { localStorage.setItem('ep_firmar', E.firmar ? '1' : '0'); } catch (e) {} pintaF(); blobP = null; vista(); };
+  // el ajuste vale para todo lo que sale de esta ventana: descarga, carpeta, correo y envío
+  if (window.AJUSTE_ING) host.querySelector('#dAjuste').onclick = () => AJUSTE_ING.pdf({nombre: nom, clave: epClave(E), generar: () => epPDF(E), botones: [{t: '✓ Listo', fn: (b, cerrarAj) => cerrarAj()}], alCerrar: () => { blobP = null; vista(); }});
   host.querySelector('#dPdf').onclick = conPDF(async b => { const ok = await descargarBlob(b, nom); if (ok) msg('PDF descargado: ' + nom); return ok; });
   // Correo: archivo .eml (mensaje nuevo sin enviar, con el PDF adjunto). Al abrirlo, Outlook muestra la ventana de mensaje nuevo; solo falta el destinatario y Enviar.
   host.querySelector('#dMail').onclick = conPDF(async b => { const eml = epEml(asunto, nota, nom, await blobB64(b));
