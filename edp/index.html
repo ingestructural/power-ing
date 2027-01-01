@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EDP — Estados de pago · ING Estructural</title>
+<meta name="theme-color" content="#7A1F3D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EDP">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>window.PW_CFG = {"url": "https://tayuwtdfeworgvnzmwkz.supabase.co", "key": "sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h"};</script>
+<style>
+/* EDP — estados de pago por facturar. Colores: burdeo #7A1F3D + gris acero #8A949E (elegidos por ING, 2027-01-01).
+   Pensada para iPad: en horizontal, lista a la izquierda y documento a la derecha; en vertical o teléfono, el documento se abre encima. */
+:root{--bd:#7A1F3D;--bd2:#5c1730;--ac:#8A949E;--fondo:#F2F3F5;--linea:#d9dce1;--tx:#111;--mu:#5f6670}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:16px}
+button{font:inherit;cursor:pointer}
+.hd{background:var(--bd);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:12px}
+.hd .ic{width:42px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.45)}
+.hd h1{margin:0;font-size:1.3rem;letter-spacing:.04em;line-height:1.1}.hd .s{font-size:.78rem;opacity:.85}
+.hd .sp{flex:1}.hd .logo{background:#fff;border-radius:6px;padding:4px 6px;height:38px}.hd .logo img{height:30px;display:block}
+.hd .us{font-size:.72rem;text-align:right;opacity:.9}.hd .us button{margin-top:2px;background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:5px;padding:2px 8px;font-size:.72rem}
+#app{height:100%;display:flex;flex-direction:column}.hd{flex:none}
+.main{display:grid;grid-template-columns:1fr;flex:1;min-height:0}
+.lista{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px calc(16px + env(safe-area-inset-bottom))}
+.visor{display:none;background:#50555c;flex-direction:column;min-width:0}
+@media (min-width:900px) and (orientation:landscape){
+  .main{grid-template-columns:440px 1fr}.lista{border-right:1px solid var(--linea)}
+  .visor{display:flex}
+}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;padding:9px 4px;border-radius:7px;border:1px solid var(--linea);background:#fff;font-weight:700;font-size:.82rem;color:var(--bd)}
+.tabs button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.bus{display:flex;gap:6px;margin-bottom:10px}
+.bus input{flex:1;padding:10px 12px;border-radius:8px;border:1px solid var(--linea);font-size:16px;background:#fff}
+.bus button{padding:0 12px;border-radius:8px;border:1px solid var(--linea);background:#fff;font-weight:700;color:var(--bd)}
+.est{font-size:.74rem;color:var(--mu);margin:-4px 2px 8px}
+.cli{background:#fff;border:1px solid var(--linea);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.ch{display:flex;align-items:center;gap:8px;padding:11px 12px;background:#e9ebee;border:0;width:100%;text-align:left}
+.ch b{flex:1;font-size:1rem;letter-spacing:.02em}
+.ch .tot{text-align:right;font-size:.85rem;font-weight:700}.ch .tot small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
+.cnt{background:var(--ac);color:#fff;border-radius:11px;min-width:24px;text-align:center;padding:1px 7px;font-size:.78rem;font-weight:700}
+.fl{color:var(--mu);font-size:.9rem;width:14px}
+.ep{padding:11px 12px 11px 10px;border-top:1px solid #eceef1;border-left:5px solid var(--ac)}
+.ep.fx{border-left-color:#c9cdd3;background:#fafafa}.ep.sel{background:#f6eef1}
+.ep .l1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ep .n{font-weight:700;font-size:.95rem}
+.tag{display:inline-block;font-size:.66rem;font-weight:700;padding:2px 6px;border-radius:3px;background:var(--ac);color:#fff;margin-left:6px;vertical-align:2px;letter-spacing:.02em}
+.tag.f{background:#fff;color:var(--bd);border:1px solid var(--bd)}.tag.c{background:#fff;color:var(--mu);border:1px solid var(--ac)}
+.ep .uf{text-align:right;font-weight:700;white-space:nowrap}.ep .uf small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
+.ep .p{font-size:.92rem;font-weight:700;margin:3px 0 2px}
+.ep .m{font-size:.78rem;color:#3f4650;line-height:1.45}
+.oc{color:#0b3d91;font-weight:700;border:1px solid #0b3d91;border-radius:3px;padding:0 3px}
+.ep .fa{font-size:.78rem;color:var(--bd);margin-top:3px;font-weight:600}
+.bts{display:flex;gap:6px;margin-top:9px}
+.b{flex:1;padding:9px 4px;border-radius:7px;font-size:.82rem;font-weight:700;border:1px solid #c6cad0;background:#fff;color:var(--tx)}
+.b.pr{background:var(--bd);border-color:var(--bd2);color:#fff}
+.b:disabled{opacity:.5}
+.vacio{text-align:center;color:var(--mu);padding:30px 10px;font-size:.92rem}
+/* visor del PDF */
+.vbar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#2f3338;color:#fff}
+.vbar .t{flex:1;font-weight:700;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vbar button{border-radius:6px;padding:8px 12px;font-weight:700;font-size:.82rem;border:1px solid #6b7178;background:#fff;color:#111}
+.vbar .cerrar{background:#dc2626;border-color:#b91c1c;color:#fff}
+.vbar .pr{background:var(--bd);border-color:var(--bd);color:#fff}
+.pags{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.pags canvas{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);max-width:100%;height:auto}
+.vmsg{color:#e5e7eb;text-align:center;margin-top:40px;font-size:.95rem;padding:0 20px}
+.ov{position:fixed;inset:0;z-index:20;background:#50555c;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+/* diálogos */
+.dlg{position:fixed;inset:0;z-index:40;background:rgba(17,17,17,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.dlg .bx{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:420px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.dlg h3{margin:0 0 4px;color:var(--bd)}.dlg p{margin:0 0 12px;font-size:.86rem;color:var(--mu)}
+.dlg label{display:block;font-size:.82rem;font-weight:700;margin:8px 0 3px}
+.dlg input{width:100%;padding:10px;border:1px solid var(--linea);border-radius:7px;font-size:16px}
+.dlg .bts{margin-top:14px}
+.err{color:#b91c1c;font-size:.84rem;min-height:1.2em;margin-top:8px}
+/* ingreso */
+.login{height:100%;overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:20px}
+.login .bx{background:#fff;border-radius:14px;padding:24px;width:100%;max-width:380px;box-shadow:0 6px 24px rgba(0,0,0,.12);text-align:center}
+.login img.i{width:76px;height:76px;border-radius:17px}.login img.l{height:40px;margin-top:10px}
+.login h2{margin:8px 0 0;color:var(--bd);letter-spacing:.05em}.login .s{font-size:.85rem;color:var(--mu);margin-bottom:14px}
+.login label{display:block;text-align:left;font-size:.82rem;font-weight:700;margin:10px 0 3px}
+.login input{width:100%;padding:11px;border:1px solid var(--linea);border-radius:8px;font-size:16px}
+.login button{width:100%;margin-top:16px;padding:12px;border-radius:8px;border:0;background:var(--bd);color:#fff;font-weight:700;font-size:1rem}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2f3338;color:#fff;padding:10px 16px;border-radius:8px;font-size:.88rem;z-index:60;max-width:90vw}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(() => {
+'use strict';
+const CFG = window.PW_CFG, $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+const K_SESS = 'edp_sess';   // sesión propia de EDP (no comparte la de POWER aunque estén en el mismo sitio)
+let sess = LS.get(K_SESS);
+const S = {items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, uf: null, ufFecha: '', cargado: false, err: ''};
+const PDFS = new Map();   // id → Blob (solo en memoria)
+
+/* ---------------- números y fechas (formato chileno) ---------------- */
+const uf = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('es-CL', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const clp = v => '$' + Math.round(+v || 0).toLocaleString('es-CL');
+const fdate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso || ''); };
+const hoy = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'America/Santiago'});
+const pesos = u => S.uf ? `<small>${clp(u * S.uf)}</small>` : '';
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
+
+/* ---------------- nube (Supabase: tabla docs, colecciones edp y edp_pdf) ---------------- */
+const hdr = auth => { const h = {apikey: CFG.key, 'Content-Type': 'application/json'}; if (auth && sess) h.Authorization = 'Bearer ' + sess.access_token; return h; };
+async function authCall(grant, body) {
+  const r = await fetch(`${CFG.url}/auth/v1/token?grant_type=${grant}`, {method: 'POST', headers: hdr(false), body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Error ' + r.status));
+  sess = {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || (Date.now() / 1000 + (j.expires_in || 3600)), email: j.user && j.user.email};
+  LS.set(K_SESS, sess); return sess;
+}
+async function token() {
+  if (!sess) throw Object.assign(new Error('Sin sesión'), {code: 'auth'});
+  if (sess.expires_at - Date.now() / 1000 < 90) {
+    try { await authCall('refresh_token', {refresh_token: sess.refresh_token}); }
+    catch (e) { if (navigator.onLine) { salir(true); throw Object.assign(new Error('La sesión expiró'), {code: 'auth'}); } throw e; }
+  }
+}
+async function rest(method, path, body, prefer) {
+  await token(); const h = hdr(true); if (prefer) h.Prefer = prefer;
+  const r = await fetch(`${CFG.url}/rest/v1/${path}`, {method, headers: h, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { salir(true); throw Object.assign(new Error('La sesión expiró'), {code: 'auth'}); }
+  if (!r.ok) throw new Error((await r.text().catch(() => '')) || ('Error ' + r.status));
+  return r.status === 204 ? null : r.json();
+}
+async function cargar(silencioso) {
+  if (!silencioso) { S.err = ''; pintaEstado('⟳ Actualizando…'); }
+  try {
+    const rows = await rest('GET', 'docs?select=id,data&col=eq.edp&order=id.asc&limit=5000');
+    S.items = (rows || []).map(r => ({...r.data, id: r.id})); S.cargado = true; S.err = ''; S.hora = new Date();
+  } catch (e) { if (e.code === 'auth') return; S.err = navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión'; }
+  pinta();
+}
+async function cargarUF() {
+  try { const j = await (await fetch('../uf.json', {cache: 'no-store'})).json(); if (j && j.valor > 0) { S.uf = +j.valor; S.ufFecha = j.fecha || ''; } } catch (e) {}
+}
+async function pdfDe(id) {
+  if (PDFS.has(id)) return PDFS.get(id);
+  const r = await rest('GET', `docs?select=data&col=eq.edp_pdf&id=eq.${encodeURIComponent(id)}`);
+  const d = r && r[0] && r[0].data; if (!d || !d.b64) throw new Error('El PDF no está en la nube. Pida que lo vuelvan a dar por facturar desde Power.');
+  const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const b = new Blob([u8], {type: 'application/pdf'}); PDFS.set(id, b); return b;
+}
+// marca o desmarca «facturado» (solo cambia la ficha del EP; Power lo ve en la lista «EP emitidos»)
+async function guardarEstado(x, cambio) {
+  const r = await rest('GET', `docs?select=data&col=eq.edp&id=eq.${encodeURIComponent(x.id)}`);
+  if (!r || !r[0]) throw new Error('Este EP ya no está en EDP (lo retiraron desde Power).');
+  const data = {...r[0].data, ...cambio};
+  const out = await rest('PATCH', `docs?col=eq.edp&id=eq.${encodeURIComponent(x.id)}`, {data, updated_at: new Date().toISOString()}, 'return=representation');
+  if (!out || !out.length) throw new Error('Su usuario no tiene permiso para marcar estados de pago.');
+  Object.assign(x, cambio);
+}
+
+/* ---------------- pantallas ---------------- */
+function login(msg) {
+  $('#app').innerHTML = `<div class="login"><form class="bx" id="lf"><img class="i" src="icon-180.png" alt=""><h2>EDP</h2><div class="s">Estados de pago · ING Estructural</div>
+    <label>Correo<input id="lm" type="email" autocomplete="username" required value="${esc(LS.get('edp_mail') || '')}"></label>
+    <label>Contraseña<input id="lp" type="password" autocomplete="current-password" required></label>
+    <button type="submit" id="lb">Entrar</button><div class="err" id="le">${esc(msg || '')}</div>
+    <img class="l" src="logo-ing.png" alt="ING Estructural"></form></div>`;
+  $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lb'), er = $('#le'); b.disabled = true; er.textContent = 'Ingresando…';
+    try { const m = $('#lm').value.trim(); await authCall('password', {email: m, password: $('#lp').value}); LS.set('edp_mail', m); inicio(); }
+    catch (err) { er.textContent = /invalid/i.test(err.message) ? 'Correo o contraseña incorrectos.' : !navigator.onLine ? 'Sin conexión.' : 'No se pudo ingresar: ' + err.message; b.disabled = false; } };
+}
+function salir(expiro) { sess = null; LS.set(K_SESS, null); PDFS.clear(); S.items = []; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
+
+function inicio() {
+  $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
+      <div class="us">${esc(sess.email || '')}<br><button id="bSalir">Salir</button></div><div class="logo"><img src="logo-ing.png" alt="ING Estructural"></div></div>
+    <div class="main"><div class="lista" id="lista"></div><div class="visor" id="visor"></div></div>`;
+  $('#bSalir').onclick = () => { if (confirm('¿Cerrar la sesión en este equipo?')) salir(); };
+  pinta(); cargarUF().then(pinta); cargar();
+}
+const dosPaneles = () => matchMedia('(min-width:900px) and (orientation:landscape)').matches;
+const esPend = x => x.estado !== 'facturado';
+const monto = x => +x.baseUF || 0;   // lo que se factura: neto (factura) o bruto (boleta)
+function filtrar() {
+  const q = S.q.trim().toLowerCase();
+  return S.items.filter(x => S.tab === 'todos' || (S.tab === 'pend') === esPend(x))
+    .filter(x => !q || [x.cliente, x.proyecto, x.codigo, x.num, x.oc, x.hes, x.has, x.we, x.fact && x.fact.numero].join(' ').toLowerCase().includes(q));
+}
+function pintaEstado(t) { const e = $('#est'); if (e) e.textContent = t; }
+function pinta() {
+  const L = $('#lista'); if (!L) return;
+  const nP = S.items.filter(esPend).length, items = filtrar(), grupos = new Map();
+  items.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.num).localeCompare(String(a.num)))
+    .forEach(x => { const k = x.cliente || 'SIN CLIENTE'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); });
+  const clis = [...grupos.keys()].sort((a, b) => a.localeCompare(b, 'es'));
+  const abierto = k => S.q || clis.length === 1 || S.abiertos.has(k);
+  const est = S.err ? '⚠ ' + S.err : !S.cargado ? 'Cargando…' : `Actualizado ${S.hora.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}${S.uf ? ` · UF del día ${clp(S.uf)}${S.ufFecha ? ' (' + fdate(S.ufFecha) + ')' : ''}; los pesos son referenciales` : ''}`;
+  L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS</button></div>
+    <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
+    <div class="est" id="est">${esc(est)}</div>
+    ${!S.cargado ? '' : !clis.length ? `<div class="vacio">${S.q ? 'Sin resultados.' : S.tab === 'pend' ? 'No hay estados de pago por facturar.' : 'No hay estados de pago en esta vista.'}</div>` :
+      clis.map(k => { const xs = grupos.get(k), t = xs.reduce((a, x) => a + monto(x), 0), ab = abierto(k);
+        return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(t)}</span><span class="cnt">${xs.length}</span></button>
+          ${ab ? xs.map(tarjeta).join('') : ''}</div>`; }).join('')}`;
+  L.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; pinta(); });
+  const q = $('#q'); q.oninput = () => { S.q = q.value; const p = q.selectionStart; pinta(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
+  $('#bAct').onclick = () => cargar();
+  L.querySelectorAll('[data-cli]').forEach(b => b.onclick = () => { const k = b.dataset.cli; S.abiertos.has(k) ? S.abiertos.delete(k) : S.abiertos.add(k); LS.set('edp_abiertos', [...S.abiertos]); pinta(); });
+  L.querySelectorAll('[data-a]').forEach(b => b.onclick = () => accion(b.dataset.a, S.items.find(x => x.id === b.dataset.id)));
+  if (dosPaneles() && !S.sel) visorVacio();
+}
+function tarjeta(x) {
+  const f = x.tipo === 'F', pend = esPend(x), fa = x.fact || {};
+  const nums = [x.oc ? `<span class="oc">OC ${esc(x.oc)}</span>` : '', x.hes ? 'HES ' + esc(x.hes) : '', x.has ? 'HAS ' + esc(x.has) : '', x.we ? 'WE ' + esc(x.we) : ''].filter(Boolean).join(' · ');
+  const det = f ? `Factura · neto ${uf(x.baseUF)} + IVA ${uf(x.ivaUF)} = total ${uf(x.totalUF)} UF` : `Boleta de honorarios · bruto ${uf(x.baseUF)} UF · líquido ${uf(x.liqUF)} UF`;
+  return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
+    <div class="l1"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span>
+      <span class="uf">${uf(x.baseUF)} UF${pesos(x.baseUF)}</span></div>
+    <div class="p">${esc(x.proyecto)}</div>
+    <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
+    ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}</div>`}
+    <div class="bts"><button class="b pr" data-a="ver" data-id="${esc(x.id)}">👁 Ver PDF</button><button class="b" data-a="bajar" data-id="${esc(x.id)}">⬇ Bajar / compartir</button>
+      ${pend ? `<button class="b" data-a="fact" data-id="${esc(x.id)}">✓ Facturado</button>` : `<button class="b" data-a="desf" data-id="${esc(x.id)}">↩ Por facturar</button>`}</div></div>`;
+}
+
+/* ---------------- acciones ---------------- */
+async function accion(a, x) {
+  if (!x) return;
+  if (a === 'ver') return ver(x);
+  if (a === 'bajar') return bajar(x);
+  if (a === 'fact') return dlgFacturado(x);
+  if (a === 'desf') { if (!confirm(`¿Devolver el EP N° ${x.num} a «Por facturar»?`)) return;
+    try { await guardarEstado(x, {estado: 'por_facturar', fact: null}); toast(`EP N° ${x.num} vuelve a Por facturar`); pinta(); } catch (e) { toast(e.message); } }
+}
+async function bajar(x) {
+  try { const b = await pdfDe(x.id), nom = x.nombre || `Estado_de_pago_${x.num}.pdf`, file = new File([b], nom, {type: 'application/pdf'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: 'Estado de pago N° ' + x.num}); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }
+    const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  } catch (e) { toast(e.message); }
+}
+function dlgFacturado(x) {
+  const f = x.tipo === 'F', d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<form class="bx"><h3>EP N° ${esc(x.num)} facturado</h3><p>${esc(x.cliente)} · ${esc(x.proyecto)}<br>${f ? 'Factura' : 'Boleta de honorarios'} por ${uf(x.baseUF)} UF ${f ? 'neto' : 'bruto'}</p>
+    <label>N° de ${f ? 'factura' : 'boleta'}<input id="fn" inputmode="numeric" required></label>
+    <label>Fecha de emisión<input id="ff" type="date" value="${hoy()}" required></label>
+    <div class="err" id="fe"></div>
+    <div class="bts"><button type="button" class="b" id="fc">Cancelar</button><button type="submit" class="b pr" id="fo">✓ Guardar</button></div></form>`;
+  document.body.appendChild(d); setTimeout(() => d.querySelector('#fn').focus(), 50);
+  d.querySelector('#fc').onclick = () => d.remove();
+  d.querySelector('form').onsubmit = async e => { e.preventDefault(); const bo = d.querySelector('#fo'); bo.disabled = true;
+    try { await guardarEstado(x, {estado: 'facturado', fact: {numero: d.querySelector('#fn').value.trim(), fecha: d.querySelector('#ff').value, el: new Date().toISOString(), por: sess.email || ''}});
+      d.remove(); toast(`EP N° ${x.num} marcado como facturado`); pinta(); }
+    catch (err) { d.querySelector('#fe').textContent = err.message; bo.disabled = false; } };
+}
+
+/* ---------------- visor de PDF (pdf.js de POWER: se ven todas las hojas también en iPad) ---------------- */
+let PDFJS = null;
+async function pdfjs() {
+  if (PDFJS) return PDFJS;
+  await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = '../pdfjs.min.js'; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el lector de PDF')); document.head.appendChild(s); });
+  PDFJS = window.pdfjsLib; PDFJS.GlobalWorkerOptions.workerSrc = '../pdfjs.worker.min.js'; return PDFJS;
+}
+function visorVacio() { const v = $('#visor'); if (v) v.innerHTML = `<div class="vmsg">Toque «👁 Ver PDF» en un estado de pago para verlo aquí.</div>`; }
+async function ver(x) {
+  S.sel = x.id; let v;
+  if (dosPaneles()) { v = $('#visor'); pinta(); }
+  else { const o = document.createElement('div'); o.className = 'ov'; o.id = 'ov'; document.body.appendChild(o); v = o; }
+  const pend = esPend(x);
+  v.innerHTML = `<div class="vbar"><span class="t">EP N° ${esc(x.num)} · ${esc(x.cliente)}</span><button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>'}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
+  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const a = b.dataset.v; if (a === 'cerrar') { v.remove(); S.sel = null; pinta(); } else if (a === 'bajar') bajar(x); else dlgFacturado(x); });
+  const box = v.querySelector('.pags');
+  try {
+    const [lib, b] = await Promise.all([pdfjs(), pdfDe(x.id)]);
+    const doc = await lib.getDocument({data: new Uint8Array(await b.arrayBuffer())}).promise;
+    if (S.sel !== x.id) return; box.innerHTML = '';
+    const ancho = Math.min(box.clientWidth - 28, 1100), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i), vp0 = pg.getViewport({scale: 1}), esc_ = ancho / vp0.width, vp = pg.getViewport({scale: esc_ * dpr});
+      const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = (vp.width / dpr) + 'px'; box.appendChild(c);
+      await pg.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+    }
+  } catch (e) { box.innerHTML = `<div class="vmsg">${esc(e.message)}</div>`; }
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') { const o = $('#ov'); if (o) { o.remove(); S.sel = null; pinta(); } } });
+let rot; addEventListener('resize', () => { clearTimeout(rot); rot = setTimeout(() => { const o = $('#ov'); if (o && dosPaneles()) { o.remove(); } pinta(); if (S.sel && dosPaneles()) { const x = S.items.find(q => q.id === S.sel); if (x) ver(x); } }, 250); });
+
+/* ---------------- arranque ---------------- */
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sess) cargar(true); });
+setInterval(() => { if (document.visibilityState === 'visible' && sess) cargar(true); }, 60000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+sess ? inicio() : login();
+})();
+</script>
+</body>
+</html>
