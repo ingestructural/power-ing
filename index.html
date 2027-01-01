@@ -4261,7 +4261,7 @@ function wireEP(rec, corr) {
     if (!confirm(`¿Anular el estado de pago N° ${last.num} del ${fdate(last.fecha)}?\nSe quita del proyecto y el próximo que emita vuelve a usar el N° ${last.num}.\nSi ya lo envió al cliente, avísele que queda sin efecto.`)) return;
     try { await epAnular(p); if (edpDe(p.id, last.n)) await edpQuitar(edpId(p, last.n)).catch(() => {}); toast(`Estado de pago N° ${last.num} anulado`); redibuja(false); } catch (e) { toast('No se pudo anular (' + (e.code || e.message) + ')'); } };
 }
-// --- EDP (app de facturación, carpeta /edp/): EP «dados por facturar». Colección edp = ficha (cliente, proyecto, montos, estado);
+// --- EDP (app de facturación, carpeta /edp/): EP «enviados para facturar». Colección edp = ficha (cliente, proyecto, montos, estado);
 // colección edp_pdf = el PDF tal como salió de Power (con firma si se puso), guardado directo en la nube. Id = id del proyecto + N° de EP del proyecto.
 const edpId = (p, n) => String(p.id) + '-' + n;
 const edpDe = (pid, n) => S.edp.find(x => x.id === String(pid) + '-' + n);
@@ -4465,7 +4465,7 @@ function epSalida(E) {
       <button class="btn" id="dPdf">⬇ Descargar PDF</button>
       ${carpOK ? '<button class="btn ghost" id="dCarp">📁 Guardar PDF en carpeta del cliente</button>' : ''}
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
-      ${!LOCAL && db && db.putDirect && !VISOR() ? '<button class="btn edp-btn" id="dEdp" title="Guarda este PDF en la nube y lo deja en la app EDP para emitir la factura o boleta">📤 Dar por facturar (EDP)</button>' : ''}
+      ${!LOCAL && db && db.putDirect && !VISOR() ? '<button class="btn edp-btn" id="dEdp" title="Guarda este PDF en la nube y lo deja en la app EDP para emitir la factura o boleta">📤 Enviar para facturar (EDP)</button>' : ''}
       <button class="btn ghost" id="dClose">Cerrar</button></div>
     <div style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
       <span>${E.isF ? 'Total (neto + IVA)' : 'Líquido'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
@@ -4498,7 +4498,7 @@ function epSalida(E) {
   if (be) be.onclick = conPDF(async b => { const ant = edpDe(p.id, E.n);
     if (ant && ant.estado === 'facturado' && !confirm(`El EP N° ${E.num} ya figura FACTURADO en EDP.\n¿Enviarlo de nuevo? Volverá a «Por facturar» con este PDF.`)) return false;
     be.disabled = true; msg('Enviando a EDP…');
-    try { await edpDar(E, b); edpHecho = true; msg(`EP N° ${E.num} dado por facturar: ya está en EDP, en la carpeta de ${UP(p.mandante || 'su cliente')}.`); toast(`EP N° ${E.num} enviado a EDP`); return true; }
+    try { await edpDar(E, b); edpHecho = true; msg(`EP N° ${E.num} enviado para facturar: ya está en EDP, en la carpeta de ${UP(p.mandante || 'su cliente')}.`); toast(`EP N° ${E.num} enviado a EDP`); return true; }
     catch (e) { msg('No se pudo enviar a EDP: ' + (e.code || e.message)); return false; } finally { be.disabled = false; } });
   host.querySelector('#dPdf').onclick = conPDF(async b => { const ok = await descargarBlob(b, nom); if (ok) msg('PDF descargado: ' + nom); return ok; });
   // Correo: archivo .eml (mensaje nuevo sin enviar, con el PDF adjunto). Al abrirlo, Outlook muestra la ventana de mensaje nuevo; solo falta el destinatario y Enviar.
