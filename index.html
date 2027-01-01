@@ -122,10 +122,12 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
         if (op.op === 'set') {
           const batch = []; for (const o of queue) { if (o.op !== 'set' || batch.length >= 200) break; batch.push(o); }
           await rest('POST', 'docs?on_conflict=owner,col,id', batch.map(o => ({owner: sess.user.id, col: o.col, id: o.id, data: o.data, updated_at: new Date().toISOString()})), 'resolution=merge-duplicates,return=minimal');
-          queue.splice(0, batch.length);
+          // quita de la cola exactamente lo enviado: si durante el envío se guardó otra versión del mismo documento, esa sigue en la cola
+          // (antes se quitaban las primeras N posiciones y una versión nueva podía perderse sin enviarse)
+          queue = queue.filter(o => !batch.includes(o));
         } else {
           await rest('DELETE', `docs?col=eq.${encodeURIComponent(op.col)}&id=eq.${encodeURIComponent(op.id)}`);
-          queue.shift();
+          queue = queue.filter(o => o !== op);
         }
         LS.set(K_Q, queue);
       }
@@ -1785,7 +1787,7 @@ async function start() {
   // cotizaciones del Cotizador (ingestructural.github.io/COTIZADOR): solo lectura en POWER, fuera de COLS para no tocar respaldos
   db.collection('cotizaciones').onSnapshot(snap => { S.cotizaciones = snap.docs.map(d => ({...d.data(), id: d.id})); render(); }, () => {});
   // EDP: estados de pago dados por facturar (los lee la app EDP en /edp/); fuera de COLS para no tocar respaldos
-  db.collection('edp').onSnapshot(snap => { S.edp = snap.docs.map(d => ({...d.data(), id: d.id})); S.loaded.edp = true; edpPintaCeldas(); edpSincronizarLuego(); }, () => {});
+  db.collection('edp').onSnapshot(snap => { S.edp = snap.docs.map(d => ({...d.data(), id: d.id})); S.loaded.edp = true; render(); edpPintaCeldas(); edpSincronizarLuego(); }, () => {});
   db.collection('cotizador_config').onSnapshot(snap => { const d = snap.docs.find(x => x.id === 'firma'); S.firmaCot = d ? d.data() : null; }, () => {});
   db.collection('config').onSnapshot(snap => {
     snap.docs.forEach(d => { if (d.id === 'params') S.params = {...DEF_PARAMS, ...d.data()}; else S.imp[d.id] = d.data(); });
@@ -4284,7 +4286,9 @@ function edpCelda(id) {
 // aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en la etapa Facturar:
 // al registrar la factura/boleta en Power el proyecto pasa a «Por cobrar» y el aviso desaparece (la etapa ya lo dice).
 function edpEnvioTag(p) {
-  const eps = p.eps || [], e = eps[eps.length - 1]; if (!e || p.estado !== 'Facturar') return '';
+  if (p.estado !== 'Facturar') return '';
+  const eps = p.eps || [], e = eps[eps.length - 1];
+  if (!e) return `<span class="edp-lin"><span class="edp-tag edp-no" title="Aún no se emite el estado de pago de este proyecto: ábralo, emita el estado de pago y use «📤 Enviar para facturar»">SIN ESTADO DE PAGO</span></span>`;
   // factura/boleta ya registrada en Power para este EP (cobro parcial): sin aviso
   if ([...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) return '';
   const x = edpDe(p.id, e.n), n = esc(e.num), lin = (cls, t, tit) => `<span class="edp-lin"><span class="edp-tag${cls}" title="${esc(tit)}">EP ${n} · ${t}</span></span>`;
@@ -4296,11 +4300,14 @@ function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td
 async function edpDar(E, blob) {
   const p = proyById(E.p.id) || E.p, id = edpId(p, E.n), ant = S.edp.find(x => x.id === id), r = E.isF ? 0 : E.r;
   await db.putDirect('edp_pdf', id, {b64: await blobB64(blob), nombre: epNombrePDF(E), num: E.num});
-  await put('edp', id, {pid: p.id, n: E.n, num: E.num, fecha: E.fecha, codigo: p.codigo || '', cliente: UP(p.mandante || 'SIN CLIENTE'), proyecto: projNameVis(p),
+  const ficha = {pid: p.id, n: E.n, num: E.num, fecha: E.fecha, codigo: p.codigo || '', cliente: UP(p.mandante || 'SIN CLIENTE'), proyecto: projNameVis(p),
     oc: p.oc || '', hes: p.hes || '', has: p.has || '', we: p.we || '', tipo: E.isF ? 'F' : 'B', avance: Math.round(E.avAc * 10) / 10,
     baseUF: Math.round(E.C * 10000) / 10000, ivaUF: Math.round(E.ivaUF * 10000) / 10000, totalUF: Math.round(E.tot * 10000) / 10000,
     retPct: r, retUF: Math.round(E.C * r * 10000) / 10000, liqUF: Math.round((E.C - E.C * r) * 10000) / 10000, obs: E.obs || '', nombre: epNombrePDF(E),
-    estado: 'por_facturar', dadoEl: (ant && ant.dadoEl) || hoyCL(), ...(ant ? {corregido: hoyCL()} : {}), actualizado: new Date().toISOString()});
+    estado: 'por_facturar', dadoEl: (ant && ant.dadoEl) || hoyCL(), ...(ant ? {corregido: hoyCL()} : {}), actualizado: new Date().toISOString()};
+  // la ficha se escribe directo en la nube (confirma que EDP ya la ve) y luego en la copia local de Power
+  await db.putDirect('edp', id, ficha);
+  await put('edp', id, ficha);
 }
 // EDP al día con Power: un EP «por facturar» pasa a «facturado» cuando en Power se registra la factura o boleta del proyecto
 // (fecha igual o posterior al EP). Solo escribe cuando hay algo que cambiar; en EDP se puede devolver con «↩ Por facturar».
