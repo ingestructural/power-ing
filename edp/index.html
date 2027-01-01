@@ -210,7 +210,7 @@ function pinta() {
   const clis = [...grupos.keys()].sort((a, b) => a.localeCompare(b, 'es'));
   const abierto = k => S.q || clis.length === 1 || S.abiertos.has(k);
   const est = S.err ? '⚠ ' + S.err : !S.cargado ? 'Cargando…' : `Actualizado ${S.hora.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}${S.uf ? ` · UF del día ${clp(S.uf)}${S.ufFecha ? ' (' + fdate(S.ufFecha) + ')' : ''}; los pesos son referenciales` : ''}`;
-  L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS</button></div>
+  L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS (${S.items.length - nP})</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS (${S.items.length})</button></div>
     <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
     <div class="est" id="est">${esc(est)}</div>
     ${S.cargado && items.length ? (() => { const t = items.reduce((a, x) => a + monto(x), 0); const P = new Map(); items.forEach(x => { if (x.ocNL != null && !P.has(x.pid || x.id)) P.set(x.pid || x.id, +x.ocNL); });
