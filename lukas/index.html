@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lukas · gastos de la casa</title>
+<meta name="theme-color" content="#0a2540">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lukas">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script>window.PW_CFG = {"url": "https://tayuwtdfeworgvnzmwkz.supabase.co", "key": "sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h"};</script>
+<style>
+/* Lukas — gastos e ingresos de la casa. Mismo esquema que EDP: GitHub Pages + Supabase (tabla docs, colecciones lukas_*),
+   ingreso con correo y contraseña, bloqueo con Face ID. Los datos NO están en este archivo: viven en Supabase, protegidos por usuario. */
+
+:root{color-scheme:dark;--bg:#0a2540;--bg2:#0f3157;--card:#ffffff;--ink:#0a2540;--mut:#4f6277;--sky:#8fd3ff;--pink:#ff5c8a;--pinkd:#c2185b;--ok:#0b6bcb;--line:#dbe3ec}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:#fff;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,select{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+header{padding:18px 16px 8px;max-width:640px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.top h1{margin:0;font-weight:300;font-size:34px;line-height:1.05}
+.mes{display:flex;align-items:center;gap:4px}
+.mes button{width:44px;height:44px;border-radius:22px;border:1px solid #2d5580;background:transparent;color:#fff;font-size:20px}
+.mes span{font-weight:600;min-width:118px;text-align:center}
+.sub{color:var(--sky);font-size:14px;margin-top:4px}
+main{max-width:640px;margin:0 auto;padding:8px 14px 110px}
+.hero{padding:6px 2px 14px}
+.hero .big{font-size:44px;font-weight:300;line-height:1.05}
+.hero .lbl{color:var(--sky);font-size:14px}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.trio div{background:var(--bg2);border-radius:12px;padding:10px}
+.trio small{display:block;color:var(--sky);font-size:13px}
+.trio b{font-weight:600;font-size:17px}
+.card{background:var(--card);color:var(--ink);border-radius:16px;padding:14px;margin-top:12px}
+.card h2{margin:0 0 2px;font-size:18px;font-weight:700}
+.card .note{color:var(--mut);font-size:13px;margin:0 0 8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 2px;color:var(--ink);min-height:56px}
+.row:first-of-type{border-top:0}
+.row .n{font-weight:600;display:block}
+.row .m{font-size:13px;color:var(--mut)}
+.row .r{text-align:right;flex:none}
+.row .v{font-weight:600;display:block;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px}
+.p-ok{background:#dcecfb;color:#0a4f96}.p-no{background:#ffe1ea;color:var(--pinkd)}.p-est{background:#eef2f6;color:#3b4d60}
+.bar{height:8px;background:#e6edf4;border-radius:4px;overflow:hidden;margin:4px 0 10px}
+.bar i{display:block;height:8px;background:var(--ok)}
+.grp{display:flex;justify-content:space-between;font-size:14px}
+.add{width:100%;margin-top:8px;min-height:46px;border-radius:12px;border:1.5px dashed #9fb2c6;background:#f6f9fc;color:var(--ink);font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;background:#071a2e;border-top:1px solid #1d3d63;padding:6px 6px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+nav button{background:none;border:0;color:#9db7d1;min-height:50px;font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+nav button[aria-current=page]{color:#fff}
+nav button[aria-current=page]::before{content:"";width:26px;height:4px;border-radius:2px;background:var(--pink)}
+nav button::before{content:"";width:26px;height:4px}
+.msg{background:var(--bg2);border-radius:12px;padding:12px;color:#dbeaff;font-size:14px;margin-top:12px}
+dialog{border:0;border-radius:18px 18px 0 0;padding:0;width:100%;max-width:640px;margin:auto auto 0;color:var(--ink);background:#fff;max-height:92vh}
+dialog::backdrop{background:rgba(4,14,26,.6)}
+.dlg{padding:16px 16px calc(18px + env(safe-area-inset-bottom));display:grid;gap:10px}
+.dlg h3{margin:0;font-size:20px}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut);font-weight:600}
+input,select{font-size:16px;padding:10px;border:1px solid #c3d0dd;border-radius:10px;color:var(--ink);background:#fff;width:100%;min-height:44px}
+.full{grid-column:1/-1}
+.box{border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:10px;background:#f8fafc}
+.box h4{margin:0;font-size:15px}
+.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px}
+.chk input{width:22px;height:22px;min-height:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;min-height:48px;border-radius:12px;border:0;background:var(--ink);color:#fff;font-weight:700}
+.btn.g{background:#eef2f6;color:var(--ink)}
+.btn.d{background:#fff;color:var(--pinkd);border:1.5px solid var(--pinkd)}
+.hist{font-size:13px;color:var(--mut)}
+.err{color:var(--pinkd);font-size:14px;min-height:1em}
+@media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .18s ease-out}@keyframes up{from{transform:translateY(30px)}}}
+
+.sub{display:flex;align-items:center;gap:8px}.sub #estado{flex:1}
+.sub button{background:transparent;border:1px solid #2d5580;color:#fff;border-radius:8px;min-height:32px;min-width:36px;padding:2px 8px;font-size:13px}
+.login{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:20px}
+.login[hidden]{display:none}
+.login .bx,.lk .bx{background:#fff;color:var(--ink);border-radius:16px;padding:24px;width:100%;max-width:380px;text-align:center}
+.login img.i,.lk img.i{width:76px;height:76px;border-radius:17px}
+.login h2,.lk h2{margin:8px 0 2px;font-size:26px;font-weight:600}.login .s{font-size:14px;color:var(--mut);margin-bottom:12px}
+.login label,.lk label{display:block;text-align:left;margin:10px 0 3px}
+.login button{width:100%;margin-top:16px;min-height:48px;border-radius:12px;border:0;background:var(--ink);color:#fff;font-weight:700}
+.lk{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
+.lk p{font-size:14px;color:var(--mut);margin:0 0 14px}
+.lk .b{width:100%;margin-top:8px;min-height:46px;border-radius:12px;border:1px solid #c3d0dd;background:#eef2f6;color:var(--ink);font-weight:700;display:block}
+.lk .b.pr{background:var(--ink);color:#fff;border-color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:var(--ink);padding:10px 16px;border-radius:12px;font-weight:600;z-index:60;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+</style>
+</head>
+<body>
+<header>
+<div class="top"><h1>Lukas</h1>
+<div class="mes"><button id="prev" aria-label="Mes anterior">‹</button><span id="mesTxt">—</span><button id="next" aria-label="Mes siguiente">›</button></div></div>
+<div class="sub"><span id="estado">Conectando…</span><button id="bLock" aria-label="Bloqueo con Face ID">🔓</button><button id="bSalir">Salir</button></div>
+</header>
+<main id="main"><div class="msg">Cargando los gastos…</div></main>
+<nav id="nav">
+<button data-t="resumen" aria-current="page">Resumen</button>
+<button data-t="fam">Familiares</button>
+<button data-t="personal">Personales</button>
+<button data-t="oficina">Oficina</button>
+<button data-t="ingresos">Ingresos</button>
+</nav>
+<dialog id="dlg"><form class="dlg" id="frm" method="dialog"></form></dialog>
+<div class="login" id="lg" hidden></div>
+<script>
+(() => {
+'use strict';
+
+const SECC = {
+  'fam-fijo': ['Familiares', 'Fijos', 'Se pagan por transferencia, tarjeta de crédito o débito.'],
+  'fam-var': ['Familiares', 'Variables', 'Estimación mensual. La idea es pagarlos siempre con tarjeta de crédito.'],
+  'personal': ['Personales', 'Estimación por persona', 'Un monto total al mes para cada uno, sin detallar cada gasto.'],
+  'oficina': ['Oficina', 'Oficina ING Estructural', 'Gastos de la oficina, incluida la bencina del auto de la oficina.']
+};
+const TAB = { resumen: [], ingresos: [], fam: ['fam-fijo', 'fam-var'], personal: ['personal'], oficina: ['oficina'] };
+const MEDIOS = ['Tarjeta de crédito', 'Transferencia', 'Débito', 'PAC', 'Efectivo', 'Por definir'];
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clp = n => '$' + Math.round(+n || 0).toLocaleString('es-CL');
+const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const mesDe = f => f.slice(0, 7);
+const mesNom = m => { const [y, k] = m.split('-'); return MESES[+k - 1][0].toUpperCase() + MESES[+k - 1].slice(1) + ' ' + y; };
+const sumaMes = (m, d) => { let [y, k] = m.split('-').map(Number); k += d; while (k > 12) { k -= 12; y++; } while (k < 1) { k += 12; y--; } return y + '-' + String(k).padStart(2, '0'); };
+
+let ingresos = [], unIng = null, RET = 0.16;
+let tab = 'resumen', mes = mesDe(hoy()), gastos = new Map(), pagos = new Map(), personas = [], puedeEscribir = true, unPagos = null, listo = false;
+
+const vigente = (g, m) => { let v = null; for (const x of (g.montos || [])) if (x.desde <= m && (!v || x.desde >= v.desde)) v = x; return v; };
+const delMes = m => [...gastos.values()].filter(g => g.activo !== false && vigente(g, m));
+const liq = x => x.tipo === 'Boleta' ? Math.round((+x.monto || 0) * (1 - RET)) : (+x.monto || 0);
+const esEst = s => s === 'fam-var' || s === 'personal';
+
+function render() {
+  $('#mesTxt').textContent = mesNom(mes);
+  document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.t === tab ? 'page' : 'false'));
+  if (!listo) return;
+  const lista = delMes(mes);
+  const monto = g => (vigente(g, mes) || {}).monto || 0;
+  const pag = g => pagos.get(g.id);
+  if (tab === 'resumen') {
+    const tot = lista.reduce((s, g) => s + monto(g), 0);
+    const reg = lista.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
+    const fijosPend = lista.filter(g => !esEst(g.seccion) && !pag(g)).sort((a, b) => (a.dia || 99) - (b.dia || 99));
+    const tc = lista.filter(g => g.medio === 'Tarjeta de crédito').reduce((s, g) => s + monto(g), 0);
+    const grupos = [['Familiares fijos', ['fam-fijo']], ['Familiares variables', ['fam-var']], ['Personales', ['personal']], ['Oficina', ['oficina']]].map(([n, ss]) => {
+      const x = lista.filter(g => ss.includes(g.seccion)); const t = x.reduce((s, g) => s + monto(g), 0); const p = x.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
+      return `<div class="grp"><span>${n}</span><span>${clp(p)} de ${clp(t)}</span></div><div class="bar"><i style="width:${t ? Math.min(100, Math.round(p / t * 100)) : 0}%"></i></div>`; }).join('');
+    const ing = ingresos.reduce((s, x) => s + liq(x), 0);
+    $('#main').innerHTML = `<section class="hero"><div class="lbl">Saldo de ${esc(mesNom(mes).toLowerCase())}: ingresos menos presupuesto</div><div class="big">${ing - tot < 0 ? '−' : ''}${clp(Math.abs(ing - tot))}</div>
+      <div class="trio"><div><small>Ingresos líquidos</small><b>${clp(ing)}</b></div><div><small>Presupuesto</small><b>${clp(tot)}</b></div><div><small>Ingresos del mes</small><b>${ingresos.length}</b></div></div>
+      <div class="trio"><div><small>Pagado o gastado</small><b>${clp(reg)}</b></div><div><small>Falta</small><b>${clp(Math.max(0, tot - reg))}</b></div><div><small>Con tarjeta</small><b>${tot ? Math.round(tc / tot * 100) : 0}%</b></div></div></section>
+      ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados “ejemplo”). Reemplácelos por los reales tocando cada gasto.</div>' : ''}<div class="card"><h2>Por grupo</h2><p class="note">Lo registrado en el mes contra el presupuesto.</p>${grupos}</div>
+      <div class="card"><h2>Fijos por pagar</h2><p class="note">${fijosPend.length ? 'Toque uno para marcarlo pagado.' : 'Todos los fijos del mes están pagados.'}</p>${fijosPend.map(filaHtml).join('')}</div>`;
+  } else if (tab === 'ingresos') {
+    const L = ingresos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+    const f = L.filter(x => x.tipo === 'Factura'), b = L.filter(x => x.tipo === 'Boleta');
+    const sf = f.reduce((s, x) => s + liq(x), 0), sb = b.reduce((s, x) => s + (+x.monto || 0), 0);
+    $('#main').innerHTML = `<section class="hero"><div class="lbl">Ingresos líquidos de ${esc(mesNom(mes).toLowerCase())}</div><div class="big">${clp(sf + Math.round(sb * (1 - RET)))}</div>
+      <div class="trio"><div><small>Facturas (neto)</small><b>${clp(sf)}</b></div><div><small>Boletas (bruto)</small><b>${clp(sb)}</b></div><div><small>Retención ${Math.round(RET * 100)} %</small><b>−${clp(Math.round(sb * RET))}</b></div></div></section>
+      <div class="card"><h2>Pagados en el mes</h2><p class="note">Facturas de ING Estructural por su monto neto (el IVA se va en el F29) y boletas con la retención de 2027 descontada. Después se leerán desde POWER.</p>
+      ${L.map(x => `<button class="row" data-i="${esc(x.id)}"><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}</span><span class="m">${esc([x.cliente, x.proyecto, x.fecha ? 'pagada ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(liq(x))}</span>${x.ejemplo ? '<span class="pill p-est">ejemplo</span>' : ''}</span></button>`).join('') || '<p class="note">No hay ingresos registrados este mes.</p>'}
+      ${puedeEscribir ? '<button class="add" data-addi="1">+ Agregar ingreso</button>' : ''}</div>`;
+    $('#main').querySelectorAll('[data-i]').forEach(x => x.onclick = () => abrirIng(x.dataset.i));
+    $('#main').querySelectorAll('[data-addi]').forEach(x => x.onclick = () => abrirIng(null));
+  } else {
+    $('#main').innerHTML = TAB[tab].map(s => { const x = lista.filter(g => g.seccion === s).sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.nombre.localeCompare(b.nombre));
+      const inact = [...gastos.values()].filter(g => g.seccion === s && g.activo === false);
+      const t = x.reduce((a, g) => a + monto(g), 0);
+      return `<div class="card"><h2>${SECC[s][1]} · ${clp(t)}</h2><p class="note">${SECC[s][2]}</p>${x.map(filaHtml).join('') || '<p class="note">Aún no hay gastos aquí.</p>'}
+        ${inact.length ? `<p class="note">Desactivados: ${inact.map(g => `<button type="button" class="pill p-est" data-g="${esc(g.id)}" style="border:0">${esc(g.nombre)}</button>`).join(' ')}</p>` : ''}
+        ${puedeEscribir ? `<button class="add" data-add="${s}">+ Agregar gasto</button>` : ''}</div>`; }).join('');
+  }
+  $('#main').querySelectorAll('[data-g]').forEach(b => b.onclick = () => abrir(b.dataset.g));
+  $('#main').querySelectorAll('[data-add]').forEach(b => b.onclick = () => abrir(null, b.dataset.add));
+}
+function filaHtml(g) {
+  const v = vigente(g, mes), m = v ? v.monto : 0, p = pagos.get(g.id);
+  let est;
+  if (esEst(g.seccion)) est = p ? `<span class="pill p-ok">Real ${clp(p.monto)}</span>` : '<span class="pill p-est">Estimado</span>';
+  else est = p ? `<span class="pill p-ok">Pagado ${esc((p.fecha || '').slice(8, 10) + '-' + (p.fecha || '').slice(5, 7))}</span>` : '<span class="pill p-no">Por pagar</span>';
+  const det = [g.medio, g.dia ? 'día ' + g.dia : '', g.quien || ''].filter(Boolean).join(' · ');
+  return `<button class="row" data-g="${esc(g.id)}"><span><span class="n">${esc(g.nombre)}</span><span class="m">${esc(det)}</span></span><span class="r"><span class="v">${m ? clp(m) : 'Sin monto'}</span>${v && v.ejemplo ? '<span class="pill p-est">ejemplo</span> ' : ''}${est}</span></button>`;
+}
+
+function abrir(id, seccion) {
+  const g = id ? gastos.get(id) : { nombre: '', seccion, medio: seccion === 'fam-var' || seccion === 'personal' ? 'Tarjeta de crédito' : 'Por definir', dia: null, montos: [], activo: true };
+  const v = vigente(g, mes) || (g.montos || []).slice(-1)[0];
+  const p = id ? pagos.get(id) : null;
+  const est = esEst(g.seccion);
+  const opt = (arr, sel) => arr.map(o => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  const ro = puedeEscribir ? '' : ' disabled';
+  $('#frm').innerHTML = `<h3>${id ? esc(g.nombre) : 'Nuevo gasto'}</h3>
+    <div class="f">
+      <label class="full">Nombre<input id="fNom" value="${esc(g.nombre)}" required${ro}></label>
+      <label class="full">Grupo<select id="fSec"${ro}>${Object.entries(SECC).map(([k, s]) => `<option value="${k}"${k === g.seccion ? ' selected' : ''}>${s[0]} · ${s[1]}</option>`).join('')}</select></label>
+      <label>${est ? 'Estimado mensual' : 'Monto vigente'}<input id="fMon" inputmode="numeric" value="${v ? v.monto : ''}" placeholder="0"${ro}></label>
+      <label>Vigente desde<input id="fDes" type="month" value="${esc(mes)}"${ro}></label>
+      <label>Medio de pago<select id="fMed"${ro}>${opt(MEDIOS, g.medio)}</select></label>
+      <label>Día de pago<input id="fDia" inputmode="numeric" value="${g.dia ?? ''}" placeholder="—"${ro}></label>
+      <label class="full">Responsable<select id="fQui"${ro}><option value="">—</option>${opt(personas, g.quien)}</select></label>
+      <label class="chk full"><input type="checkbox" id="fAct"${g.activo !== false ? ' checked' : ''}${ro}> Activo (se incluye cada mes)</label>
+    </div>
+    ${(g.montos || []).length ? `<div class="hist">Historial: ${(g.montos || []).slice().sort((a, b) => a.desde.localeCompare(b.desde)).map(x => esc(mesNom(x.desde)) + ' ' + clp(x.monto)).join(' · ')}</div>` : ''}
+    ${id ? `<div class="box"><h4>${est ? 'Gasto real de ' : 'Pago de '}${esc(mesNom(mes).toLowerCase())}</h4>
+      <label class="chk"><input type="checkbox" id="pOk"${p ? ' checked' : ''}${ro}> ${est ? 'Registrar monto real' : 'Pagado'}</label>
+      <div class="f"><label>Monto${est ? ' real' : ' pagado'}<input id="pMon" inputmode="numeric" value="${p ? p.monto : (v ? v.monto : '')}"${ro}></label>
+      <label>Fecha<input id="pFec" type="date" value="${esc(p ? p.fecha : hoy())}"${ro}></label>
+      <label>Cómo se pagó<select id="pMed"${ro}>${opt(MEDIOS, p ? p.medio : g.medio)}</select></label>
+      <label>Quién pagó<select id="pQui"${ro}><option value="">—</option>${opt(personas, p ? p.quien : '')}</select></label></div></div>` : ''}
+    <div class="err" id="fErr"></div>
+    <div class="acts">${puedeEscribir ? '<button class="btn" id="bSave" value="save">Guardar</button>' : ''}<button class="btn g" id="bClose" value="close">Cerrar</button></div>
+    ${id && puedeEscribir ? '<div class="acts"><button class="btn d" type="button" id="bDel">Eliminar gasto</button></div>' : ''}`;
+  $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
+  if ($('#bDel')) $('#bDel').onclick = () => { const b = $('#bDel'); if (b.dataset.c) borrar(id); else { b.dataset.c = '1'; b.textContent = 'Toque otra vez para eliminar (también borra sus pagos registrados en la app)'; } };
+  if ($('#bSave')) $('#bSave').onclick = e => { e.preventDefault(); guardar(id, g, p); };
+  $('#dlg').showModal();
+}
+const num = s => { const n = +String(s).replace(/[^\d]/g, ''); return Number.isFinite(n) ? n : 0; };
+async function guardar(id, g, p) {
+  const nom = $('#fNom').value.trim(); if (!nom) { $('#fErr').textContent = 'Falta el nombre.'; return; }
+  const monto = num($('#fMon').value), desde = $('#fDes').value || mes;
+  let montos = (g.montos || []).map(x => ({ ...x }));
+  const act = vigente({ montos }, desde);
+  if (!act || act.monto !== monto) { montos = montos.filter(x => x.desde !== desde); montos.push({ desde, monto }); }
+  const dia = num($('#fDia').value) || null;
+  const body = { nombre: nom, seccion: $('#fSec').value, medio: $('#fMed').value, dia: dia && dia <= 31 ? dia : null, quien: $('#fQui').value, activo: $('#fAct').checked, montos, orden: g.orden || Date.now() };
+  $('#bSave').disabled = true; $('#fErr').textContent = '';
+  try {
+    await put('gastos', id || nuevoId(), body);
+    if (id) {
+      const pid = id + '_' + mes;
+      if ($('#pOk').checked) {
+        const pb = { gastoId: id, mes, monto: num($('#pMon').value), fecha: $('#pFec').value || hoy(), medio: $('#pMed').value, quien: $('#pQui').value };
+        if (!p || ['monto', 'fecha', 'medio', 'quien'].some(k => p[k] !== pb[k])) await put('pagos', pid, pb);
+      } else if (p) await del('pagos', pid);
+    }
+    $('#dlg').close();
+  } catch (e) { $('#fErr').textContent = navigator.onLine ? 'No se pudo guardar: ' + e.message : 'Sin conexión: no se guardó.'; $('#bSave').disabled = false; }
+}
+async function borrar(id) {
+  try { for (const [pid, d] of [...D.pagos]) if (d.gastoId === id) await del('pagos', pid); await del('gastos', id); $('#dlg').close(); }
+  catch (e) { $('#fErr').textContent = 'No se pudo eliminar.'; }
+}
+
+function abrirIng(id) {
+  const x = id ? ingresos.find(i => i.id === id) : { tipo: 'Factura', numero: '', cliente: '', proyecto: '', monto: '', fecha: hoy() };
+  const ro = puedeEscribir ? '' : ' disabled';
+  $('#frm').innerHTML = `<h3>${id ? esc(x.tipo + ' N° ' + x.numero) : 'Nuevo ingreso'}</h3>
+    <div class="f">
+      <label>Tipo<select id="iTip"${ro}>${['Factura', 'Boleta'].map(t => `<option${t === x.tipo ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label>N°<input id="iNum" inputmode="numeric" value="${esc(x.numero)}"${ro}></label>
+      <label class="full">Cliente<input id="iCli" value="${esc(x.cliente)}"${ro}></label>
+      <label>Código de proyecto<input id="iPro" value="${esc(x.proyecto)}"${ro}></label>
+      <label>Fecha de pago<input id="iFec" type="date" value="${esc(x.fecha)}"${ro}></label>
+      <label class="full">Monto (factura: neto · boleta: bruto)<input id="iMon" inputmode="numeric" value="${esc(x.monto)}"${ro}></label>
+    </div>
+    <div class="err" id="fErr"></div>
+    <div class="acts">${puedeEscribir ? '<button class="btn" id="bSave">Guardar</button>' : ''}<button class="btn g" id="bClose">Cerrar</button></div>
+    ${id && puedeEscribir ? '<div class="acts"><button class="btn d" type="button" id="bDel">Eliminar ingreso</button></div>' : ''}`;
+  $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
+  if ($('#bDel')) $('#bDel').onclick = async () => { const b = $('#bDel'); if (!b.dataset.c) { b.dataset.c = '1'; b.textContent = 'Toque otra vez para eliminar'; return; } try { await del('ingresos', id); $('#dlg').close(); } catch (e) { $('#fErr').textContent = 'No se pudo eliminar.'; } };
+  if ($('#bSave')) $('#bSave').onclick = async e => { e.preventDefault();
+    const fecha = $('#iFec').value || hoy(), monto = num($('#iMon').value);
+    if (!monto) { $('#fErr').textContent = 'Falta el monto.'; return; }
+    const body = { tipo: $('#iTip').value, numero: $('#iNum').value.trim(), cliente: $('#iCli').value.trim(), proyecto: $('#iPro').value.trim(), monto, fecha, mes: mesDe(fecha) };
+    $('#bSave').disabled = true;
+    try { await put('ingresos', id || nuevoId(), body); $('#dlg').close(); }
+    catch (er) { $('#fErr').textContent = 'No se pudo guardar.'; $('#bSave').disabled = false; } };
+  $('#dlg').showModal();
+}
+$('#prev').onclick = () => { mes = sumaMes(mes, -1); derivar(); render(); };
+$('#next').onclick = () => { mes = sumaMes(mes, 1); derivar(); render(); };
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); scrollTo(0, 0); });
+
+const CFG = window.PW_CFG;
+const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+const K_SESS = 'lukas_sess', K_DATA = 'lukas_datos';
+let sess = LS.get(K_SESS);
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
+
+/* ---------- nube: Supabase, tabla docs (owner, col, id, data). Cada usuario ve solo sus filas. ---------- */
+const COLS = {gastos: 'lukas_gastos', pagos: 'lukas_pagos', ingresos: 'lukas_ingresos', config: 'lukas_config'};
+const D = {gastos: new Map(), pagos: new Map(), ingresos: new Map(), config: new Map()};
+const hdr = auth => { const h = {apikey: CFG.key, 'Content-Type': 'application/json'}; if (auth && sess) h.Authorization = 'Bearer ' + sess.access_token; return h; };
+async function authCall(grant, body) {
+  const r = await fetch(`${CFG.url}/auth/v1/token?grant_type=${grant}`, {method: 'POST', headers: hdr(false), body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Error ' + r.status));
+  sess = {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || (Date.now() / 1000 + (j.expires_in || 3600)), email: j.user && j.user.email, uid: j.user && j.user.id};
+  LS.set(K_SESS, sess); return sess;
+}
+async function token() {
+  if (!sess) throw Object.assign(new Error('Sin sesión'), {code: 'auth'});
+  if (sess.expires_at - Date.now() / 1000 < 90) {
+    try { await authCall('refresh_token', {refresh_token: sess.refresh_token}); }
+    catch (e) { if (navigator.onLine) { salir(true); throw Object.assign(new Error('La sesión expiró'), {code: 'auth'}); } throw e; }
+  }
+}
+async function rest(method, path, body, prefer) {
+  await token(); const h = hdr(true); if (prefer) h.Prefer = prefer;
+  const r = await fetch(`${CFG.url}/rest/v1/${path}`, {method, headers: h, body: body ? JSON.stringify(body) : undefined});
+  if (r.status === 401) { salir(true); throw Object.assign(new Error('La sesión expiró'), {code: 'auth'}); }
+  if (!r.ok) throw new Error((await r.text().catch(() => '')) || ('Error ' + r.status));
+  return r.status === 204 || r.status === 201 ? null : r.json().catch(() => null);
+}
+const nuevoId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+const fila = (c, id, data) => ({owner: sess.uid, col: COLS[c], id, data, updated_at: new Date().toISOString()});
+async function put(c, id, data) {
+  await rest('POST', 'docs?on_conflict=owner,col,id', [fila(c, id, data)], 'resolution=merge-duplicates,return=minimal');
+  D[c].set(id, data); guardarCopia(); derivar(); render();
+}
+async function putVarios(lista) {   // [[col, id, data], …]
+  for (let i = 0; i < lista.length; i += 100) await rest('POST', 'docs?on_conflict=owner,col,id', lista.slice(i, i + 100).map(x => fila(...x)), 'resolution=merge-duplicates,return=minimal');
+  lista.forEach(([c, id, data]) => D[c].set(id, data)); guardarCopia(); derivar(); render();
+}
+async function del(c, id) {
+  await rest('DELETE', `docs?col=eq.${COLS[c]}&id=eq.${encodeURIComponent(id)}`);
+  D[c].delete(id); guardarCopia(); derivar(); render();
+}
+function guardarCopia() { const o = {}; for (const c in D) o[c] = [...D[c]]; LS.set(K_DATA, o); }
+function leerCopia() { const o = LS.get(K_DATA); if (!o) return false; for (const c in D) D[c] = new Map(o[c] || []); return true; }
+function derivar() {
+  gastos = new Map([...D.gastos].map(([id, d]) => [id, {id, ...d}]));
+  pagos = new Map([...D.pagos].filter(([, d]) => d.mes === mes).map(([, d]) => [d.gastoId, d]));
+  ingresos = [...D.ingresos].filter(([, d]) => d.mes === mes).map(([id, d]) => ({id, ...d}));
+  const cf = D.config.get('app') || {};
+  personas = Array.isArray(cf.personas) ? cf.personas : [];
+  RET = +cf.retencion || 0.16;
+}
+async function cargar(silencioso) {
+  if (!silencioso) estado('Actualizando…');
+  try {
+    if (!sess.uid) { const r = await fetch(`${CFG.url}/auth/v1/user`, {headers: hdr(true)}); const j = await r.json(); sess.uid = j.id; LS.set(K_SESS, sess); }
+    const rows = await rest('GET', `docs?select=col,id,data&col=in.(${Object.values(COLS).join(',')})&order=id.asc&limit=10000`);
+    const inv = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [v, k]));
+    for (const c in D) D[c] = new Map();
+    (rows || []).forEach(r => { const c = inv[r.col]; if (c) D[c].set(r.id, r.data); });
+    guardarCopia(); listo = true; derivar(); render();
+    estado('Al día · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}));
+    await importarSiHay();
+  } catch (e) { if (e.code === 'auth') return; estado(navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión: se muestra la última copia'); }
+}
+const estado = t => { const e = document.getElementById('estado'); if (e) e.textContent = t; };
+
+/* ---------- carga inicial por enlace (#cargar=…): los datos viajan en el enlace, nunca en el repositorio ---------- */
+if (/^#cargar=/.test(location.hash)) { try { sessionStorage.setItem('lukas_cargar', location.hash.slice(8)); } catch (e) {} history.replaceState(null, '', location.pathname); }
+async function importarSiHay() {
+  let t; try { t = sessionStorage.getItem('lukas_cargar'); } catch (e) {} if (!t) return;
+  try { sessionStorage.removeItem('lukas_cargar'); } catch (e) {}
+  try {
+    const bin = atob(t.replace(/-/g, '+').replace(/_/g, '/')), u8 = Uint8Array.from(bin, c => c.charCodeAt(0));
+    const o = await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    const n = (o.gastos || []).length;
+    if (!confirm(`¿Cargar en Lukas ${n} gastos, ${(o.pagos || []).length} pagos y ${(o.ingresos || []).length} ingresos? ${D.gastos.size ? 'Los que tengan el mismo código se reemplazan.' : ''}`)) return;
+    const L = [];
+    ['gastos', 'pagos', 'ingresos', 'config'].forEach(c => (o[c] || []).forEach(([id, d]) => L.push([c, id, d])));
+    await putVarios(L); toast('Datos cargados');
+  } catch (e) { alert('No se pudo cargar: ' + e.message); }
+}
+
+/* ---------- ingreso y salida ---------- */
+function login(msg) {
+  $('#lg').innerHTML = `<form class="bx" id="lf"><img class="i" src="icon-180.png" alt=""><h2>Lukas</h2><div class="s">Gastos de la casa</div>
+    <label>Correo<input id="lm" type="email" autocomplete="username" required value="${esc(LS.get('lukas_mail') || '')}"></label>
+    <label>Contraseña<input id="lp" type="password" autocomplete="current-password" required></label>
+    <button type="submit" id="lb">Entrar</button><div class="err" id="le">${esc(msg || '')}</div></form>`;
+  $('#lg').hidden = false;
+  $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lb'), er = $('#le'); b.disabled = true; er.textContent = 'Ingresando…';
+    try { const m = $('#lm').value.trim(); await authCall('password', {email: m, password: $('#lp').value}); LS.set('lukas_mail', m); recienActivado = true; inicio(); }
+    catch (err) { er.textContent = /invalid/i.test(err.message) ? 'Correo o contraseña incorrectos.' : !navigator.onLine ? 'Sin conexión.' : 'No se pudo ingresar: ' + err.message; b.disabled = false; } };
+}
+function salir(expiro) {
+  sess = null; LS.set(K_SESS, null); LS.set(K_DATA, null); for (const c in D) D[c] = new Map(); listo = false;
+  const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; }
+  login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : '');
+}
+function inicio() {
+  $('#lg').hidden = true; $('#lg').innerHTML = '';
+  $('#bSalir').onclick = () => { if (confirm('¿Cerrar la sesión en este teléfono?')) salir(); };
+  $('#bLock').onclick = lockPanel; lockMarca(); if (LK.get() && !recienActivado) lockPantalla(); recienActivado = false;
+  if (leerCopia()) { listo = true; derivar(); }
+  render(); cargar();
+}
+
+/* ---------- bloqueo con Face ID / Touch ID (WebAuthn, igual que EDP, con su propia clave lukas_lock) ---------- */
+const LK = {get: () => LS.get('lukas_lock'), set: v => LS.set('lukas_lock', v || null)};
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const esApple = () => /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+const bioName = () => esApple() ? 'Face ID / Touch ID' : /Windows/.test(navigator.userAgent) ? 'Windows Hello' : 'huella / reconocimiento facial';
+let bloqueado = false, ocultoEn = 0, recienActivado = false;
+async function bioDisponible() { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; } }
+async function lockActivar(min) {
+  const cred = await navigator.credentials.create({publicKey: {challenge: rnd(32), rp: {name: 'Lukas'},
+    user: {id: rnd(16), name: (sess && sess.email) || 'lukas', displayName: 'Lukas'},
+    pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}],
+    authenticatorSelection: {authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged'}, timeout: 60000}});
+  LK.set({id: b64u(cred.rawId), min});
+}
+async function lockVerificar() { const L = LK.get(); if (!L) return true;
+  return !!(await navigator.credentials.get({publicKey: {challenge: rnd(32), allowCredentials: [{type: 'public-key', id: unb64u(L.id)}], userVerification: 'required', timeout: 60000}})); }
+function lockMarca() { const b = $('#bLock'); if (!b) return; const on = !!LK.get(); b.textContent = on ? '🔒' : '🔓'; b.title = on ? 'Bloqueo con ' + bioName() + ': activado' : 'Activar bloqueo con ' + bioName(); }
+function lockPantalla() {
+  if (bloqueado) return; bloqueado = true;
+  const d = document.createElement('div'); d.className = 'lk'; d.id = 'lk';
+  d.innerHTML = `<div class="bx"><img class="i" src="icon-180.png" alt=""><h2>Lukas</h2><p>Bloqueado. Use ${bioName()} para ver los gastos.</p>
+    <button class="b pr" id="lkGo">🔓 Desbloquear con ${bioName()}</button><button class="b" id="lkPw">Usar contraseña</button>
+    <form id="lkF" hidden><label>Contraseña<input id="lkIn" type="password" autocomplete="current-password"></label><button class="b pr" type="submit">Entrar</button></form>
+    <div class="err" id="lkErr"></div></div>`;
+  document.body.appendChild(d);
+  const err = t => { d.querySelector('#lkErr').textContent = t; }, abrir = () => { d.remove(); bloqueado = false; };
+  d.querySelector('#lkGo').onclick = async () => { err(''); try { if (await lockVerificar()) abrir(); } catch (e) { err(e.name === 'NotAllowedError' ? 'Verificación cancelada. Toque «Desbloquear» para intentar de nuevo.' : 'No se pudo verificar: ' + e.message); } };
+  d.querySelector('#lkPw').onclick = () => { d.querySelector('#lkF').hidden = false; d.querySelector('#lkIn').focus(); };
+  d.querySelector('#lkF').onsubmit = async e => { e.preventDefault(); err('Verificando…');
+    try { await authCall('password', {email: sess.email, password: d.querySelector('#lkIn').value}); abrir(); }
+    catch (er) { err(!navigator.onLine ? 'Sin conexión: use ' + bioName() + '.' : 'Contraseña incorrecta.'); } };
+  if (!esApple()) setTimeout(() => d.querySelector('#lkGo').click(), 300);
+}
+function lockPanel() {
+  const L = LK.get(), d = document.createElement('div'); d.className = 'lk'; d.style.background = 'rgba(4,14,26,.6)';
+  d.innerHTML = `<div class="bx"><h2 style="font-size:1.1rem">🔒 Bloqueo con ${bioName()}</h2><p>${L ? 'Activado en este teléfono.' : 'Pide ' + bioName() + ' al abrir Lukas en este teléfono. Se activa por separado en cada equipo.'}</p>
+    <label>Pedir de nuevo al volver a Lukas después de<select id="lkMin"><option value="0">cada vez que se abre</option><option value="1">1 minuto</option><option value="5">5 minutos</option><option value="15">15 minutos</option><option value="60">1 hora</option></select></label>
+    ${L ? '<button class="b pr" id="lkSv">Guardar</button><button class="b" id="lkOff">Desactivar</button>' : `<button class="b pr" id="lkOn">Activar ${bioName()}</button>`}<button class="b" id="lkX">Cerrar</button><div class="err" id="lkE"></div></div>`;
+  document.body.appendChild(d);
+  const sel = d.querySelector('#lkMin'); sel.value = String(L ? L.min : 5);
+  const cerrar = () => d.remove(); d.querySelector('#lkX').onclick = cerrar; d.onclick = e => { if (e.target === d) cerrar(); };
+  const on = d.querySelector('#lkOn'), off = d.querySelector('#lkOff'), sv = d.querySelector('#lkSv');
+  if (on) on.onclick = async () => { const er = d.querySelector('#lkE');
+    if (!(await bioDisponible())) { er.textContent = 'Este equipo no tiene ' + bioName() + ' disponible para la app. Revise que esté activado en Ajustes.'; return; }
+    try { await lockActivar(+sel.value); cerrar(); lockMarca(); toast('Bloqueo con ' + bioName() + ' activado'); } catch (e) { er.textContent = e.name === 'NotAllowedError' ? 'Activación cancelada.' : 'No se pudo activar: ' + e.message; } };
+  if (off) off.onclick = () => { LK.set(null); cerrar(); lockMarca(); toast('Bloqueo desactivado'); };
+  if (sv) sv.onclick = () => { const L2 = LK.get(); if (L2) { L2.min = +sel.value; LK.set(L2); } cerrar(); toast('Guardado'); };
+}
+document.addEventListener('visibilitychange', () => { const L = LK.get(); if (!L || !sess) return;
+  if (document.visibilityState === 'hidden') ocultoEn = Date.now();
+  else if (!bloqueado && ocultoEn && Date.now() - ocultoEn >= L.min * 60000) lockPantalla(); });
+
+/* ---------- arranque ---------- */
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sess) cargar(true); });
+setInterval(() => { if (document.visibilityState === 'visible' && sess && !$('#dlg').open) cargar(true); }, 60000);
+if ('serviceWorker' in navigator) {
+  const habia = !!navigator.serviceWorker.controller; let recargo = false;
+  navigator.serviceWorker.register('sw.js').then(reg => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); }); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !recargo && !bloqueado && !$('#dlg').open) { recargo = true; location.reload(); } });
+}
+sess ? inicio() : login();
+
+})();
+</script>
+</body>
+</html>
