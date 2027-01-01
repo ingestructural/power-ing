@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Lukas">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="ic2-180.png">
+<link rel="icon" href="ic2-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script>window.PW_CFG = {"url": "https://tayuwtdfeworgvnzmwkz.supabase.co", "key": "sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h"};</script>
 <style>
@@ -371,7 +371,7 @@ async function importarSiHay() {
 
 /* ---------- ingreso y salida ---------- */
 function login(msg) {
-  $('#lg').innerHTML = `<form class="bx" id="lf"><img class="i" src="icon-180.png" alt=""><h2>Lukas</h2><div class="s">Gastos de la casa</div>
+  $('#lg').innerHTML = `<form class="bx" id="lf"><img class="i" src="ic2-180.png" alt=""><h2>Lukas</h2><div class="s">Gastos de la casa</div>
     <label>Correo<input id="lm" type="email" autocomplete="username" required value="${esc(LS.get('lukas_mail') || '')}"></label>
     <label>Contraseña<input id="lp" type="password" autocomplete="current-password" required></label>
     <button type="submit" id="lb">Entrar</button><div class="err" id="le">${esc(msg || '')}</div></form>`;
@@ -415,7 +415,7 @@ function lockMarca() { const b = $('#bLock'); if (!b) return; const on = !!LK.ge
 function lockPantalla() {
   if (bloqueado) return; bloqueado = true;
   const d = document.createElement('div'); d.className = 'lk'; d.id = 'lk';
-  d.innerHTML = `<div class="bx"><img class="i" src="icon-180.png" alt=""><h2>Lukas</h2><p>Bloqueado. Use ${bioName()} para ver los gastos.</p>
+  d.innerHTML = `<div class="bx"><img class="i" src="ic2-180.png" alt=""><h2>Lukas</h2><p>Bloqueado. Use ${bioName()} para ver los gastos.</p>
     <button class="b pr" id="lkGo">🔓 Desbloquear con ${bioName()}</button><button class="b" id="lkPw">Usar contraseña</button>
     <form id="lkF" hidden><label>Contraseña<input id="lkIn" type="password" autocomplete="current-password"></label><button class="b pr" type="submit">Entrar</button></form>
     <div class="err" id="lkErr"></div></div>`;
