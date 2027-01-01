@@ -1901,12 +1901,12 @@ const ETAPAS = [
   {k: 'factu',  t: 'Facturar',         d: 'Facturar o emitir boleta', c: '#E5484D', e: ['Facturar']},
   {k: 'solic',  t: 'Solicitar', ts: 'HES/WE/HAS · ODC', d: 'Pedir al cliente las referencias (HES/WE/HAS) o la orden de compra', c: '#4FB3E8', e: ['Solicitar HES/WE/HAS','Solicitar ODC']},
   {k: 'ejec',   t: 'En ejecución',     d: 'Trabajo en curso', c: '#D4D41F', e: ['En ejecución']},
-  {k: 'cobro',  t: 'Por cobrar',       d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
+  {k: 'cobro',  t: 'En proceso de pago', d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
   {k: 'oferta', t: 'En oferta',        d: 'Cotizaciones enviadas, sin adjudicar', c: '#15803D', e: ['En oferta']},
   {k: 'pagados', t: 'Pagados',         d: 'Proyectos pagados', c: '#94A3B8', e: ['Pagado']},
   {k: 'cerr',   t: 'No adjudicado', d: 'No adjudicado · cancelado · suspendido/terminado', c: '#111111', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
 const etapaDe = e => (ETAPAS.find(x => x.e.includes(e)) || {}).k || '';
-// «Total a ingresar» (recuadro superior, clic): proyectos adjudicados en curso = Facturar + Solicitar + En ejecución + Por cobrar
+// «Total a ingresar» (recuadro superior, clic): proyectos adjudicados en curso = Facturar + Solicitar + En ejecución + En proceso de pago
 const ING_ET = ['factu','solic','ejec','cobro'];
 const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
 // Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
@@ -1946,7 +1946,7 @@ function etapasHtml(base, act, nArch) {
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar · neto/líquido</small><b>${uf(adj.pfN)} UF</b><em>proyectos en «Facturar»</em><span class="ps">${clp(adj.pfA || 0)} · total OC ${uf(adj.ufN)} UF</span></div>
-    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
+    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y En proceso de pago. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>facturas y boletas emitidas</em></div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
@@ -2038,7 +2038,7 @@ async function pagarDocsProy(pid, fecha) { let n = 0;
   return n; }
 /* Fecha de pagado (ING 2027-01-01): día en que el mandante pagó el proyecto (hoy por defecto, editable). Se guarda en el
    proyecto como `fechaPagado` (AAAA-MM-DD) para que otras aplicaciones (Lucas, flujo de ingresos) la lean desde la misma base.
-   Botón «✓ Pagado» junto a la etiqueta en Por cobrar; también al elegir «Pagado» en la lista de estados. */
+   Botón «✓ Pagado» junto a la etiqueta en En proceso de pago; también al elegir «Pagado» en la lista de estados. */
 /* Resumen del pago para otras aplicaciones (Lukas): p.pago = {fecha, codigo, docs:[{tipo,numero,fecha,montoUF,totalCLP,recibidoCLP}], recibidoCLP}.
    docs = facturas/boletas no anuladas que quedan pagadas con esta fecha (las pendientes + las ya pagadas ese mismo día).
    recibidoCLP: factura = total con IVA; boleta = líquido si retiene el receptor (cliente), bruto si retiene el emisor. */
@@ -4388,7 +4388,7 @@ function edpCelda(id) {
   return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
 }
 // aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en la etapa Facturar:
-// al registrar la factura/boleta en Power el proyecto pasa a «Por cobrar» y el aviso desaparece (la etapa ya lo dice).
+// al registrar la factura/boleta en Power el proyecto pasa a «En proceso de pago» y el aviso desaparece (la etapa ya lo dice).
 function edpEnvioTag(p) {
   if (p.estado !== 'Facturar') return '';
   const eps = p.eps || [], e = eps[eps.length - 1];
@@ -4397,7 +4397,7 @@ function edpEnvioTag(p) {
   if ([...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) return '';
   const x = edpDe(p.id, e.n), n = esc(e.num), lin = (cls, t, tit) => `<span class="edp-lin"><span class="edp-tag${cls}" title="${esc(tit)}">EP ${n} · ${t}</span></span>`;
   if (!x) return lin(' edp-no', 'SIN ENVIAR', 'Este estado de pago no se ha enviado para facturar (botón «📤 Enviar para facturar» al emitirlo)');
-  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Falta registrar la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' en Power para que el proyecto pase a Por cobrar.'); }
+  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Falta registrar la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' en Power para que el proyecto pase a En proceso de pago.'); }
   return lin('', 'ENVIADO ' + esc(fdate(x.dadoEl).slice(0, 5)), 'Enviado para facturar el ' + fdate(x.dadoEl));
 }
 function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
