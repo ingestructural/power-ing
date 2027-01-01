@@ -27,11 +27,12 @@ button{font:inherit;cursor:pointer}
 .hd .us{font-size:.72rem;text-align:right;opacity:.9}.hd .us button{min-width:30px;margin-top:2px;background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:5px;padding:2px 8px;font-size:.72rem}
 #app{height:100%;display:flex;flex-direction:column}.hd{flex:none}
 @media (max-width:620px){.hd{gap:8px;padding-left:10px;padding-right:10px}.hd .s,.hd .us .em{display:none}.hd .logo{height:32px;padding:3px 4px}.hd .logo img{height:24px}.hd .ic{width:36px;height:36px}}
-.main{display:grid;grid-template-columns:1fr;flex:1;min-height:0}
+.main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-height:0}
 .lista{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px calc(16px + env(safe-area-inset-bottom))}
-.visor{display:none;background:#50555c;flex-direction:column;min-width:0}
+.visor{display:none;background:#50555c;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.lista{min-height:0}
 @media (min-width:900px) and (orientation:landscape){
-  .main{grid-template-columns:440px 1fr}.lista{border-right:1px solid var(--linea)}
+  .main{grid-template-columns:440px minmax(0,1fr)}.lista{border-right:1px solid var(--linea)}
   .visor{display:flex}
 }
 .tabs{display:flex;gap:6px;margin-bottom:10px}
@@ -69,7 +70,7 @@ button{font:inherit;cursor:pointer}
 .vbar button{border-radius:6px;padding:8px 12px;font-weight:700;font-size:.82rem;border:1px solid #6b7178;background:#fff;color:#111}
 .vbar .cerrar{background:#dc2626;border-color:#b91c1c;color:#fff}
 .vbar .pr{background:var(--bd);border-color:var(--bd);color:#fff}
-.pags{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.pags{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}
 .pags canvas{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);max-width:100%;height:auto}
 .vmsg{color:#e5e7eb;text-align:center;margin-top:40px;font-size:.95rem;padding:0 20px}
 .ov{position:fixed;inset:0;z-index:20;background:#50555c;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
@@ -107,7 +108,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&am
 const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
 const K_SESS = 'edp_sess';   // sesión propia de EDP (no comparte la de POWER aunque estén en el mismo sitio)
 let sess = LS.get(K_SESS);
-const S = {items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, uf: null, ufFecha: '', cargado: false, err: ''};
+const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, uf: null, ufFecha: '', cargado: false, err: ''};
 const PDFS = new Map();   // id → Blob (solo en memoria)
 
 /* ---------------- números y fechas (formato chileno) ---------------- */
@@ -278,16 +279,16 @@ async function ver(x) {
   if (dosPaneles()) { v = $('#visor'); pinta(); }
   else { const o = document.createElement('div'); o.className = 'ov'; o.id = 'ov'; document.body.appendChild(o); v = o; }
   const pend = esPend(x);
-  v.innerHTML = `<div class="vbar"><span class="t">EP N° ${esc(x.num)} · ${esc(x.cliente)}</span><button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>'}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
-  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const a = b.dataset.v; if (a === 'cerrar') { v.remove(); S.sel = null; pinta(); } else if (a === 'bajar') bajar(x); else dlgFacturado(x); });
+  v.innerHTML = `<div class="vbar"><span class="t">EP N° ${esc(x.num)} · ${esc(x.cliente)}</span><button data-v="ajuste" title="Cambia entre ver la hoja completa y verla al ancho de la pantalla">${S.hojaCompleta ? '↔ Al ancho' : '⤢ Hoja completa'}</button><button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>'}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
+  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const a = b.dataset.v; if (a === 'cerrar') { v.remove(); S.sel = null; pinta(); } else if (a === 'ajuste') { S.hojaCompleta = !S.hojaCompleta; LS.set('edp_hoja', S.hojaCompleta); if (!dosPaneles()) v.remove(); ver(x); } else if (a === 'bajar') bajar(x); else dlgFacturado(x); });
   const box = v.querySelector('.pags');
   try {
     const [lib, b] = await Promise.all([pdfjs(), pdfDe(x.id)]);
     const doc = await lib.getDocument({data: new Uint8Array(await b.arrayBuffer())}).promise;
     if (S.sel !== x.id) return; box.innerHTML = '';
-    const ancho = Math.min(box.clientWidth - 28, 1100), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const anchoMax = Math.min(box.clientWidth - 28, 1100), altoMax = box.clientHeight - 28, dpr = Math.min(window.devicePixelRatio || 1, 2);
     for (let i = 1; i <= doc.numPages; i++) {
-      const pg = await doc.getPage(i), vp0 = pg.getViewport({scale: 1}), esc_ = ancho / vp0.width, vp = pg.getViewport({scale: esc_ * dpr});
+      const pg = await doc.getPage(i), vp0 = pg.getViewport({scale: 1}), esc_ = S.hojaCompleta ? Math.min(anchoMax / vp0.width, altoMax / vp0.height) : anchoMax / vp0.width, vp = pg.getViewport({scale: esc_ * dpr});
       const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = (vp.width / dpr) + 'px'; box.appendChild(c);
       await pg.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
     }
