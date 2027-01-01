@@ -158,6 +158,9 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
     async cotArchivo(codes) { const q = codes.map(c => '"' + String(c).replace(/"/g, '') + '"').join(','); const r = await rest('GET', `docs?select=id,meta:data->meta&col=eq.cotizaciones_pdf&or=(data->meta->>numero.in.(${encodeURIComponent(q)}),data->meta->>codigo.in.(${encodeURIComponent(q)}))&order=id.desc&limit=20`); return (r || []).map(x => ({id: x.id, ...(x.meta || {})})); },
     // todas las fichas de cotizaciones_pdf (sin el PDF) para la pestaña Cotizaciones
     async cotArchivoTodo() { const r = await rest('GET', `docs?select=id,meta:data->meta&col=eq.cotizaciones_pdf&order=id.desc&limit=5000`); return (r || []).map(x => ({id: x.id, ...(x.meta || {})})); },
+    // documento puntual escrito directo en la nube, sin pasar por la copia local (p. ej. el PDF de un EP para EDP, colección edp_pdf)
+    async putDirect(col, id, data) { await rest('POST', 'docs?on_conflict=owner,col,id', [{owner: sess.user.id, col, id, data, updated_at: new Date().toISOString()}], 'resolution=merge-duplicates,return=minimal'); },
+    async delDirect(col, id) { await rest('DELETE', `docs?col=eq.${encodeURIComponent(col)}&id=eq.${encodeURIComponent(id)}`); },
     async bulkSet(rows) { rows.forEach(r => { queue = queue.filter(o => !(o.col === r.col && o.id === r.id)); queue.push({op: 'set', col: r.col, id: r.id, data: r.data}); const m = (cache[r.col] = cache[r.col] || {}); m[r.id] = r.data; });
       LS.set(K_Q, queue); LS.set(K_CACHE, cache); Object.keys(listeners).forEach(emit); await sync(); if (queue.length) throw new Error('Quedaron ' + queue.length + ' cambios por enviar (sin conexión)'); }
   };
@@ -732,6 +735,10 @@ td.c-pp{background:color-mix(in srgb,#dc2626 6%,transparent)!important} td.c-pp.
 :root[data-theme="dark"] td.c-fac.on{color:#7fb2f0} :root[data-theme="dark"] td.c-pf.on{color:#fb923c} :root[data-theme="dark"] td.c-pag.on{color:#4ade80} :root[data-theme="dark"] td.c-pp.on{color:#f87171} :root[data-theme="dark"] td.c-pct{color:#c4a5ff}
 
 .pill.e-odc{background:#fae8ff;color:#a21caf;border:1px solid #d946ef}
+/* EDP: estados de pago por facturar (burdeo y gris acero) */
+.edp-btn{background:#7A1F3D !important;border-color:#5c1730 !important;color:#fff !important}
+.edp-tag{display:inline-block;font-size:.68rem;font-weight:700;padding:2px 6px;border-radius:3px;background:#8A949E;color:#fff;letter-spacing:.02em}
+.edp-tag.edp-f{background:#fff;color:#7A1F3D;border:1px solid #7A1F3D}
 #visorBtn.vis-on{background:#dc2626 !important;color:#fff !important;border-color:#b91c1c !important;font-weight:700}
 #visorBtn.vis-off{background:#16a34a !important;color:#fff !important;border-color:#15803d !important}
 #visorBar{background:#dc2626;color:#fff;font-weight:700;text-align:center;padding:4px 8px;font-size:12px;letter-spacing:.04em;border-radius:4px;margin-bottom:6px}
@@ -1147,7 +1154,7 @@ const DEF_PARAMS = { iva: 0.19, ufRef: 41040.82, uta: 834504, gp: 0.30, gpTope: 
   igc: [[0,0,0],[13.5,0.04,0.54],[30,0.08,1.74],[50,0.135,4.49],[70,0.23,11.14],[90,0.304,17.8],[120,0.35,23.32],[310,0.40,38.82]] };
 
 /* ------------------------------------------------------------------ estado */
-const S = { clientes: [], proyectos: [], facturas: [], boletas: [], cotizaciones: [], params: {...DEF_PARAMS}, imp: {},
+const S = { clientes: [], proyectos: [], facturas: [], boletas: [], cotizaciones: [], edp: [], params: {...DEF_PARAMS}, imp: {},
   tab: 'proyectos', q: '', fEstado: '', fDoc: '', resYear: new Date().getFullYear(), resCli: 'Todos', impYear: new Date().getFullYear(), loaded: {} };
 try { const t = localStorage.getItem('ing_tab'); if (t) S.tab = t; } catch (e) {}
 // Sección «Tributario» (dic-2026): facturas, boletas, resumen mensual e impuestos van juntos, con su propia barra de pestañas
@@ -1772,6 +1779,8 @@ async function start() {
   }, e => toast('No se pudo leer ' + c + ': ' + e.code)));
   // cotizaciones del Cotizador (ingestructural.github.io/COTIZADOR): solo lectura en POWER, fuera de COLS para no tocar respaldos
   db.collection('cotizaciones').onSnapshot(snap => { S.cotizaciones = snap.docs.map(d => ({...d.data(), id: d.id})); render(); }, () => {});
+  // EDP: estados de pago dados por facturar (los lee la app EDP en /edp/); fuera de COLS para no tocar respaldos
+  db.collection('edp').onSnapshot(snap => { S.edp = snap.docs.map(d => ({...d.data(), id: d.id})); edpPintaCeldas(); }, () => {});
   db.collection('cotizador_config').onSnapshot(snap => { const d = snap.docs.find(x => x.id === 'firma'); S.firmaCot = d ? d.data() : null; }, () => {});
   db.collection('config').onSnapshot(snap => {
     snap.docs.forEach(d => { if (d.id === 'params') S.params = {...DEF_PARAMS, ...d.data()}; else S.imp[d.id] = d.data(); });
@@ -4200,8 +4209,9 @@ function epFichaHtml(r, corr) {
   const av = cr ? (last.av || {}) : (cur.epAv || r.epAv || {}), E = epCalc(cur, av, '', cr), A = epAlcances(cur);
   const nv = x => String(x).replace('.', ',');
   const avTot = e => A.items.reduce((a, it) => a + it.w * (+(e.av || {})[it.k] || 0), 0);
-  const lista = eps.length ? `<table class="ept epl"><thead><tr><th>EP emitidos</th><th>Fecha</th><th class="n">Avance acumulado</th><th class="n">${E.isF ? 'Total (neto + IVA)' : 'Bruto'}</th><th></th></tr></thead><tbody>
+  const lista = eps.length ? `<table class="ept epl"><thead><tr><th>EP emitidos</th><th>Fecha</th><th class="n">Avance acumulado</th><th class="n">${E.isF ? 'Total (neto + IVA)' : 'Bruto'}</th><th>Facturación (EDP)</th><th></th></tr></thead><tbody>
     ${eps.map((e, i) => `<tr${cr && i === eps.length - 1 ? ' class="epl-on"' : ''}><td>N° ${esc(e.num)}</td><td>${esc(fdate(e.fecha))}</td><td class="n">${pc1(avTot(e))}</td><td class="n">${uf(E.isF ? e.aPagarUF : (e.brutoUF != null ? e.brutoUF : e.aPagarUF))} UF</td>
+      <td data-edp="${esc(edpId(cur, e.n))}">${edpCelda(edpId(cur, e.n))}</td>
       <td class="n">${i === eps.length - 1 && !cr ? '<button type="button" class="btn ghost epb-s" id="epCorr" title="Cambiar los % de este EP y volver a emitirlo con el mismo número">✎ Corregir</button> <button type="button" class="btn ghost epb-s" id="epAnul" title="Quitar este EP del proyecto">✕ Anular</button>' : ''}</td></tr>`).join('')}
     </tbody></table>` : '';
   return `<div class="epb full${cr ? ' epb-corr' : ''}"><div class="rt">${cr ? `Corrigiendo estado de pago N° ${esc(last.num)} (emitido el ${esc(fdate(last.fecha))}) — se reemite con el mismo número y fecha` : 'Estado de pago — % de avance acumulado por ' + (A.pos ? 'posición' : 'alcance')}</div>
@@ -4241,12 +4251,36 @@ function wireEP(rec, corr) {
     try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, posiciones: ps}); }
     catch (e) { return toast('No se pudo guardar el monto (' + (e.code || e.message) + ')'); }
     redibuja(false); }));
+  const tb = document.querySelector('.epb .epl'); if (tb) tb.onclick = async ev => { const b = ev.target.closest('[data-edp-ret]'); if (!b || VISOR()) return;
+    const x = S.edp.find(q => q.id === b.dataset.edpRet); if (!x) return;
+    if (!confirm(`¿Retirar el estado de pago N° ${x.num} de EDP?\nDeja de verse en la app de facturación. El EP sigue emitido en el proyecto.`)) return;
+    try { await edpQuitar(x.id); toast(`EP N° ${x.num} retirado de EDP`); } catch (e) { toast('No se pudo retirar (' + (e.code || e.message) + ')'); } };
   const bc = $('#epCorr'); if (bc) bc.onclick = () => redibuja(true);
   const bx = $('#epCanc'); if (bx) bx.onclick = () => redibuja(false);
   const ba = $('#epAnul'); if (ba) ba.onclick = async () => { const p = cur(), eps = p.eps || [], last = eps[eps.length - 1]; if (!last || VISOR()) return;
     if (!confirm(`¿Anular el estado de pago N° ${last.num} del ${fdate(last.fecha)}?\nSe quita del proyecto y el próximo que emita vuelve a usar el N° ${last.num}.\nSi ya lo envió al cliente, avísele que queda sin efecto.`)) return;
-    try { await epAnular(p); toast(`Estado de pago N° ${last.num} anulado`); redibuja(false); } catch (e) { toast('No se pudo anular (' + (e.code || e.message) + ')'); } };
+    try { await epAnular(p); if (edpDe(p.id, last.n)) await edpQuitar(edpId(p, last.n)).catch(() => {}); toast(`Estado de pago N° ${last.num} anulado`); redibuja(false); } catch (e) { toast('No se pudo anular (' + (e.code || e.message) + ')'); } };
 }
+// --- EDP (app de facturación, carpeta /edp/): EP «dados por facturar». Colección edp = ficha (cliente, proyecto, montos, estado);
+// colección edp_pdf = el PDF tal como salió de Power (con firma si se puso), guardado directo en la nube. Id = id del proyecto + N° de EP del proyecto.
+const edpId = (p, n) => String(p.id) + '-' + n;
+const edpDe = (pid, n) => S.edp.find(x => x.id === String(pid) + '-' + n);
+function edpCelda(id) {
+  const x = S.edp.find(q => q.id === id); if (!x) return '<span class="muted small">—</span>';
+  if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-tag edp-f">FACTURADO</span> <span class="small">${esc([f.numero ? (x.tipo === 'F' ? 'factura ' : 'boleta ') + f.numero : '', f.fecha ? fdate(f.fecha) : ''].filter(Boolean).join(' · '))}</span>`; }
+  return `<span class="edp-tag">POR FACTURAR</span> <span class="small muted">desde ${esc(fdate(x.dadoEl))}${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
+}
+function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
+async function edpDar(E, blob) {
+  const p = proyById(E.p.id) || E.p, id = edpId(p, E.n), ant = S.edp.find(x => x.id === id), r = E.isF ? 0 : E.r;
+  await db.putDirect('edp_pdf', id, {b64: await blobB64(blob), nombre: epNombrePDF(E), num: E.num});
+  await put('edp', id, {pid: p.id, n: E.n, num: E.num, fecha: E.fecha, codigo: p.codigo || '', cliente: UP(p.mandante || 'SIN CLIENTE'), proyecto: projNameVis(p),
+    oc: p.oc || '', hes: p.hes || '', has: p.has || '', we: p.we || '', tipo: E.isF ? 'F' : 'B', avance: Math.round(E.avAc * 10) / 10,
+    baseUF: Math.round(E.C * 10000) / 10000, ivaUF: Math.round(E.ivaUF * 10000) / 10000, totalUF: Math.round(E.tot * 10000) / 10000,
+    retPct: r, retUF: Math.round(E.C * r * 10000) / 10000, liqUF: Math.round((E.C - E.C * r) * 10000) / 10000, obs: E.obs || '', nombre: epNombrePDF(E),
+    estado: 'por_facturar', dadoEl: (ant && ant.dadoEl) || hoyCL(), ...(ant ? {corregido: hoyCL()} : {}), actualizado: new Date().toISOString()});
+}
+async function edpQuitar(id) { await db.delDirect('edp_pdf', id); await del('edp', id); }
 // --- registro del EP emitido en el proyecto (al descargar, guardar o enviar el PDF). El mismo día se reemplaza, no se duplica.
 async function epRegistrar(E) {
   const p = proyById(E.p.id) || E.p, {id, ...old} = p;
@@ -4431,6 +4465,7 @@ function epSalida(E) {
       <button class="btn" id="dPdf">⬇ Descargar PDF</button>
       ${carpOK ? '<button class="btn ghost" id="dCarp">📁 Guardar PDF en carpeta del cliente</button>' : ''}
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
+      ${!LOCAL && db && db.putDirect && !VISOR() ? '<button class="btn edp-btn" id="dEdp" title="Guarda este PDF en la nube y lo deja en la app EDP para emitir la factura o boleta">📤 Dar por facturar (EDP)</button>' : ''}
       <button class="btn ghost" id="dClose">Cerrar</button></div>
     <div style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
       <span>${E.isF ? 'Total (neto + IVA)' : 'Líquido'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
@@ -4443,7 +4478,10 @@ function epSalida(E) {
   const msg = t => { host.querySelector('#dMsg').textContent = t; };
   let blobP = null, url = null, reg = false;
   const getBlob = () => (blobP = blobP || Promise.resolve().then(() => epPDF(E)).catch(e => { blobP = null; throw e; }));
-  const registrar = async () => { if (reg || VISOR()) return; try { await epRegistrar(E); reg = true; toast(`Estado de pago N° ${E.num} ${E.corr ? 'corregido' : 'registrado'} en ${p.codigo}`); if (EP_REFRESH && document.querySelector('.epb')) setTimeout(EP_REFRESH, 300); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
+  let edpHecho = false;
+  const registrar = async () => { if (reg || VISOR()) return; try { await epRegistrar(E); reg = true;
+    // si este EP ya estaba en EDP (p. ej. se corrigió), el PDF de EDP se reemplaza por el nuevo
+    if (!edpHecho && edpDe(p.id, E.n) && db && db.putDirect) getBlob().then(b => edpDar(E, b)).then(() => toast(`EDP: PDF del EP N° ${E.num} actualizado`)).catch(e => toast('EDP: no se pudo actualizar el PDF (' + (e.code || e.message) + ')')); toast(`Estado de pago N° ${E.num} ${E.corr ? 'corregido' : 'registrado'} en ${p.codigo}`); if (EP_REFRESH && document.querySelector('.epb')) setTimeout(EP_REFRESH, 300); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
   const conPDF = fn => async () => { try { const b = await getBlob(); if (await fn(b)) await registrar(); } catch (e) { msg('No se pudo generar el PDF: ' + (e.message || e)); } };
   const cerrar = () => { host.remove(); if (url) URL.revokeObjectURL(url); };
   host.querySelector('#dClose').onclick = cerrar;
@@ -4456,6 +4494,12 @@ function epSalida(E) {
     E.firmar = !E.firmar; try { localStorage.setItem('ep_firmar', E.firmar ? '1' : '0'); } catch (e) {} pintaF(); blobP = null; vista(); };
   // el ajuste vale para todo lo que sale de esta ventana: descarga, carpeta, correo y envío
   if (window.AJUSTE_ING) host.querySelector('#dAjuste').onclick = () => AJUSTE_ING.pdf({nombre: nom, clave: epClave(E), generar: () => epPDF(E), botones: [{t: '✓ Listo', fn: (b, cerrarAj) => cerrarAj()}], alCerrar: () => { blobP = null; vista(); }});
+  const be = host.querySelector('#dEdp');
+  if (be) be.onclick = conPDF(async b => { const ant = edpDe(p.id, E.n);
+    if (ant && ant.estado === 'facturado' && !confirm(`El EP N° ${E.num} ya figura FACTURADO en EDP.\n¿Enviarlo de nuevo? Volverá a «Por facturar» con este PDF.`)) return false;
+    be.disabled = true; msg('Enviando a EDP…');
+    try { await edpDar(E, b); edpHecho = true; msg(`EP N° ${E.num} dado por facturar: ya está en EDP, en la carpeta de ${UP(p.mandante || 'su cliente')}.`); toast(`EP N° ${E.num} enviado a EDP`); return true; }
+    catch (e) { msg('No se pudo enviar a EDP: ' + (e.code || e.message)); return false; } finally { be.disabled = false; } });
   host.querySelector('#dPdf').onclick = conPDF(async b => { const ok = await descargarBlob(b, nom); if (ok) msg('PDF descargado: ' + nom); return ok; });
   // Correo: archivo .eml (mensaje nuevo sin enviar, con el PDF adjunto). Al abrirlo, Outlook muestra la ventana de mensaje nuevo; solo falta el destinatario y Enviar.
   host.querySelector('#dMail').onclick = conPDF(async b => { const eml = epEml(asunto, nota, nom, await blobB64(b));
