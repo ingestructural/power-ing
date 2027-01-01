@@ -737,7 +737,8 @@ td.c-pp{background:color-mix(in srgb,#dc2626 6%,transparent)!important} td.c-pp.
 .pill.e-odc{background:#fae8ff;color:#a21caf;border:1px solid #d946ef}
 /* EDP: estados de pago por facturar (burdeo y gris acero) */
 .edp-btn{background:#7A1F3D !important;border-color:#5c1730 !important;color:#fff !important}
-.edp-tag{display:inline-block;font-size:.68rem;font-weight:700;padding:2px 6px;border-radius:3px;background:#8A949E;color:#fff;letter-spacing:.02em}
+.edp-tag{display:inline-block;white-space:nowrap;font-size:.68rem;font-weight:700;padding:2px 6px;border-radius:3px;background:#8A949E;color:#fff;letter-spacing:.02em}
+.edp-lin{display:block;margin-top:3px}.edp-tag.edp-no{background:#7A1F3D;color:#fff}
 .edp-tag.edp-f{background:#fff;color:#7A1F3D;border:1px solid #7A1F3D}
 #visorBtn.vis-on{background:#dc2626 !important;color:#fff !important;border-color:#b91c1c !important;font-weight:700}
 #visorBtn.vis-off{background:#16a34a !important;color:#fff !important;border-color:#15803d !important}
@@ -2213,7 +2214,7 @@ function vProyectos() {
     <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto','th-oc')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF c/IVA o bruto · $')}${sortTh('creado','Emisión')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
     <tbody>${rows.map(p => { const m = proyMetrics(p);
       return `<tr class="click ${p.estado==='Cancelado'?'cancel':''} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
-      <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}</td><td>${esc(TITLE(p.contacto || ''))}</td>
+      <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}${edpEnvioTag(p)}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
       <td class="n cen mto">${uf(p.montoUF)}${p.documento==='F' ? `<span class="l2">${clp(m.totalCLP)}<i>c/IVA</i></span><span class="l2">${clp(Math.round(m.totalCLP / (1 + P().iva)))}<i>neto</i></span>` : `<span class="l2">${clp(m.totalCLP)}<i>bruto</i></span>`}${cotTag(p)}</td><td class="nw" title="Fecha de emisión (elaboración) del proyecto">${p.creado ? fdate(p.creado) : '—'}</td>
       <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span>${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
@@ -2235,7 +2236,7 @@ function cardProy(p) {
     <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span></div>
     <div class="pc-mandt">${esc(p.mandante)}</div>
     <div class="pc-name pc-pnom">${esc(projNameVis(p))}</div>
-    <div class="pc-sub">${[rutDe(p.mandante) ? '<span class="rutm" style="display:inline">' + esc(rutDe(p.mandante)) + '</span>' : '', p.contacto ? esc(TITLE(p.contacto)) : ''].filter(Boolean).join(' · ')}${refs ? `${rutDe(p.mandante) || p.contacto ? '<br>' : ''}<span class="refl">${refs}</span>` : ''}</div>
+    <div class="pc-sub">${[rutDe(p.mandante) ? '<span class="rutm" style="display:inline">' + esc(rutDe(p.mandante)) + '</span>' : '', p.contacto ? esc(TITLE(p.contacto)) : ''].filter(Boolean).join(' · ')}${refs ? `${rutDe(p.mandante) || p.contacto ? '<br>' : ''}<span class="refl">${refs}</span>` : ''}${edpEnvioTag(p)}</div>
     <div class="pc-av">${avisosProy(p, m)}</div>
     <div class="pc-mon"><div><small>Monto</small><b>${uf(p.montoUF)} UF</b><i>${clp(m.totalCLP)} ${p.documento==='F'?'c/IVA':'bruto'}</i>${p.documento==='F'?`<i>${clp(Math.round(m.totalCLP / (1 + P().iva)))} neto</i>`:''}${cotTag(p)}</div>
       <div class="c-fac"><small>% facturado</small><b>${m.pctF==null?'—':pct(m.pctF)}</b></div>
@@ -4267,9 +4268,17 @@ function wireEP(rec, corr) {
 const edpId = (p, n) => String(p.id) + '-' + n;
 const edpDe = (pid, n) => S.edp.find(x => x.id === String(pid) + '-' + n);
 function edpCelda(id) {
-  const x = S.edp.find(q => q.id === id); if (!x) return '<span class="muted small">—</span>';
+  const x = S.edp.find(q => q.id === id); if (!x) return '<span class="edp-tag edp-no" title="Se envía con «📤 Enviar para facturar» en la ventana del estado de pago">NO ENVIADO</span>';
   if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-tag edp-f">FACTURADO</span> <span class="small">${esc([f.numero ? (x.tipo === 'F' ? 'factura ' : 'boleta ') + f.numero : '', f.fecha ? fdate(f.fecha) : ''].filter(Boolean).join(' · '))}</span>`; }
-  return `<span class="edp-tag">POR FACTURAR</span> <span class="small muted">desde ${esc(fdate(x.dadoEl))}${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
+  return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
+}
+// estado del último EP emitido respecto de EDP, para verlo sin abrir la ficha (lista de proyectos y tarjetas)
+function edpEnvioTag(p) {
+  const eps = p.eps || [], e = eps[eps.length - 1]; if (!e) return '';
+  const x = edpDe(p.id, e.n), n = esc(e.num);
+  if (!x) return `<span class="edp-lin"><span class="edp-tag edp-no">EP ${n} · SIN ENVIAR A FACTURAR</span></span>`;
+  if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-lin"><span class="edp-tag edp-f">EP ${n} · FACTURADO${f.numero ? ' · ' + (x.tipo === 'F' ? 'FACTURA ' : 'BOLETA ') + esc(f.numero) : ''}</span></span>`; }
+  return `<span class="edp-lin"><span class="edp-tag">EP ${n} · ENVIADO A FACTURAR ${esc(fdate(x.dadoEl))}</span></span>`;
 }
 function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
 async function edpDar(E, blob) {
