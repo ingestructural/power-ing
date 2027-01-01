@@ -26,6 +26,7 @@ button{font:inherit;cursor:pointer}
 .hd .sp{flex:1}.hd .logo{background:#fff;border-radius:6px;padding:4px 6px;height:38px}.hd .logo img{height:30px;display:block}
 .hd .us{font-size:.72rem;text-align:right;opacity:.9}.hd .us button{min-width:30px;margin-top:2px;background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:5px;padding:2px 8px;font-size:.72rem}
 #app{height:100%;display:flex;flex-direction:column}.hd{flex:none}
+@media (max-width:620px){.hd{gap:8px;padding-left:10px;padding-right:10px}.hd .s,.hd .us .em{display:none}.hd .logo{height:32px;padding:3px 4px}.hd .logo img{height:24px}.hd .ic{width:36px;height:36px}}
 .main{display:grid;grid-template-columns:1fr;flex:1;min-height:0}
 .lista{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px calc(16px + env(safe-area-inset-bottom))}
 .visor{display:none;background:#50555c;flex-direction:column;min-width:0}
@@ -183,7 +184,7 @@ function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk');
 
 function inicio() {
   $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
-      <div class="us">${esc(sess.email || '')}<br><button id="bLock"></button> <button id="bSalir">Salir</button></div><div class="logo"><img src="logo-ing.png" alt="ING Estructural"></div></div>
+      <div class="us"><span class="em">${esc(sess.email || '')}<br></span><button id="bLock"></button> <button id="bSalir">Salir</button></div><div class="logo"><img src="logo-ing.png" alt="ING Estructural"></div></div>
     <div class="main"><div class="lista" id="lista"></div><div class="visor" id="visor"></div></div>`;
   $('#bSalir').onclick = () => { if (confirm('¿Cerrar la sesión en este equipo?')) salir(); };
   $('#bLock').onclick = lockPanel; lockMarca(); if (LK.get() && !recienActivado) lockPantalla(); recienActivado = false;
@@ -355,7 +356,12 @@ document.addEventListener('visibilitychange', () => { const L = LK.get(); if (!L
 /* ---------------- arranque ---------------- */
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sess) cargar(true); });
 setInterval(() => { if (document.visibilityState === 'visible' && sess) cargar(true); }, 60000);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// versión nueva: se busca al abrir y al volver a la app; cuando el service worker nuevo toma el control, la página se recarga una vez
+if ('serviceWorker' in navigator) {
+  const habia = !!navigator.serviceWorker.controller; let recargo = false;
+  navigator.serviceWorker.register('sw.js').then(reg => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); }); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !recargo && !bloqueado) { recargo = true; location.reload(); } });
+}
 sess ? inicio() : login();
 })();
 </script>
