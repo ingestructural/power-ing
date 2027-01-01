@@ -149,7 +149,7 @@ async function cargarUF() {
 async function pdfDe(id) {
   if (PDFS.has(id)) return PDFS.get(id);
   const r = await rest('GET', `docs?select=data&col=eq.edp_pdf&id=eq.${encodeURIComponent(id)}`);
-  const d = r && r[0] && r[0].data; if (!d || !d.b64) throw new Error('El PDF no está en la nube. Pida que lo vuelvan a dar por facturar desde Power.');
+  const d = r && r[0] && r[0].data; if (!d || !d.b64) throw new Error('El PDF no está en la nube. Pida que lo vuelvan a enviar para facturar desde Power.');
   const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const b = new Blob([u8], {type: 'application/pdf'}); PDFS.set(id, b); return b;
 }
