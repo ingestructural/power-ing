@@ -4272,10 +4272,10 @@ function edpCelda(id) {
   if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-tag edp-f">FACTURADO</span> <span class="small">${esc([f.numero ? (x.tipo === 'F' ? 'factura ' : 'boleta ') + f.numero : '', f.fecha ? fdate(f.fecha) : ''].filter(Boolean).join(' · '))}</span>`; }
   return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
 }
-// aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en etapas activas (En ejecución, Solicitar, Facturar):
+// aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en la etapa Facturar:
 // al registrar la factura/boleta en Power el proyecto pasa a «Por cobrar» y el aviso desaparece (la etapa ya lo dice).
 function edpEnvioTag(p) {
-  const eps = p.eps || [], e = eps[eps.length - 1]; if (!e || !['En ejecución', 'Solicitar HES/WE/HAS', 'Facturar'].includes(p.estado)) return '';
+  const eps = p.eps || [], e = eps[eps.length - 1]; if (!e || p.estado !== 'Facturar') return '';
   // factura/boleta ya registrada en Power para este EP (cobro parcial): sin aviso
   if ([...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) return '';
   const x = edpDe(p.id, e.n), n = esc(e.num), lin = (cls, t, tit) => `<span class="edp-lin"><span class="edp-tag${cls}" title="${esc(tit)}">EP ${n} · ${t}</span></span>`;
