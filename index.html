@@ -691,8 +691,12 @@ th.cen,td.cen{text-align:center!important}
 .ept .n{text-align:right;white-space:nowrap} .ept input{width:64px;text-align:right;padding:3px 5px}
 .epl{margin-bottom:4px} .epl .epb-s{padding:1px 8px;font-size:.75rem;text-transform:none} .epl tr.epl-on td{background:color-mix(in srgb,#C55A11 12%,transparent);font-weight:600}
 .epb-corr{border-color:#C55A11;border-style:solid} .epb-corr>.rt{color:#C55A11}
-#docOut .docout-bg:has(.docout-box.ep){padding:8px} #docOut .docout-box.ep{max-width:none;width:min(1400px,100%);padding:10px 12px}
-#docOut .docout-box.ep #epView{height:calc(100vh - 150px);min-height:480px}
+#docOut .docout-bg:has(.docout-box.ep){padding:calc(8px + env(safe-area-inset-top,0px)) calc(8px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px));overflow:hidden;align-items:stretch}
+#docOut .docout-box.ep{max-width:none;width:min(1400px,100%);padding:10px 12px;display:flex;flex-direction:column;min-height:0;max-height:100%}
+#docOut .docout-box.ep .docout-bar{flex:0 0 auto}
+#docOut .docout-box.ep #epView{flex:1 1 auto;min-height:0;height:auto}
+#docOut .ep-volver{font-size:.95rem;padding:8px 14px}
+@media (max-width:700px){#docOut .docout-box.ep{padding:8px}#docOut .docout-box.ep .docout-bar{gap:5px;margin-bottom:8px}#docOut .docout-box.ep .docout-bar .btn{padding:6px 9px;font-size:.8rem}#docOut .docout-box.ep .ep-tit{flex:1 1 auto;font-size:.9rem}#docOut .docout-box.ep .ep-sp{display:none}#docOut .ep-resumen{font-size:.82rem;padding:6px 9px !important;margin-bottom:6px !important}}
 .sii-box{margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,#15803d 5%,var(--panel))}.sii-box ul{margin:4px 0 0 18px;padding:0}.sii-box table{font-size:.78rem;margin-top:6px}.cli-sii td{background:color-mix(in srgb,#1d4ed8 4%,var(--panel))}.cli-sii .csg{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 10px;align-items:end}.cli-sii label{display:flex;flex-direction:column;font-size:.75rem;color:var(--muted)}.cli-ok{color:var(--ok)}.cli-no{color:#b45309}
 .tercsum{font-size:.8rem} .tercsum .prop{color:var(--ok)} .warnt{color:#b45309;font-size:.74rem}
 td.prop{color:var(--ok);font-weight:700}
@@ -705,7 +709,7 @@ td.prop{color:var(--ok);font-weight:700}
 .kpis .kpi{flex:1 1 118px;padding:5px 8px} .kpis .kpi b{font-size:.92rem} .kpis .kpi small{font-size:.6rem} .kpis .kpi .kt{font-size:.56rem} .kpis .kpi.x em{font-size:.6rem}
 
 /* recuadro de factura/boleta para imprimir o enviar */
-#docOut .docout-bg{position:fixed;inset:0;background:rgba(15,25,40,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px}
+#docOut .docout-bg{position:fixed;inset:0;background:rgba(15,25,40,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:calc(24px + env(safe-area-inset-top,0px)) 12px calc(24px + env(safe-area-inset-bottom,0px))}
 #docOut .docout-box{background:var(--bg,#fff);border-radius:10px;padding:14px;max-width:700px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}
 #docOut .docout-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
 @media print{
@@ -4091,8 +4095,13 @@ async function docPDF(D) {
   doc.setProperties({title: docNombrePDF(D).replace(/\.pdf$/, ''), author: D.isF ? 'ING Estructural' : 'J. Germán Aguilera Hafner'});
   return doc.output();
 }
+const IOS_APP = () => (navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 async function descargarBlob(blob, name) {
   if (downloads) { try { await downloads.save({filename: name, data: blob}); return true; } catch (e) { if (e && e.code !== 'declined') toast('No se pudo descargar el PDF (' + (e.code || e.message) + ')'); return false; } }
+  // iPhone/iPad con Power instalado en la pantalla de inicio: un enlace de descarga abre el PDF a pantalla completa y no hay cómo volver a Power.
+  // Ahí se usa la hoja de compartir de iOS («Guardar en Archivos», Mail, etc.), que siempre vuelve a la app.
+  if (IOS_APP()) { try { const f = new File([blob], name, {type: blob.type || 'application/octet-stream'});
+    if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: name}); return true; } catch (e) { if (e.name !== 'AbortError') toast('No se pudo guardar el archivo'); return false; } } } catch (e) {} }
   try { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return true; } catch (e) { toast('No se pudo descargar el PDF'); return false; }
 }
 function docSalida(kind) {
@@ -4471,7 +4480,7 @@ function epSalida(E) {
   let host = document.getElementById('docOut'); if (host) host.remove();
   host = document.createElement('div'); host.id = 'docOut';
   host.innerHTML = `<div class="docout-bg"><div class="docout-box ep">
-    <div class="docout-bar"><b>Estado de pago N° ${esc(E.num)}</b><span style="flex:1"></span>
+    <div class="docout-bar"><button class="bj-pdf-x ep-volver" id="dClose" title="Cierra el estado de pago y vuelve a la ficha del proyecto (Esc)">← Volver a la ficha</button><b class="ep-tit">Estado de pago N° ${esc(E.num)}</b><span class="ep-sp" style="flex:1"></span>
       <button class="btn" id="dShare" hidden>📤 Enviar PDF…</button>
       <button class="btn ghost" id="dFirma" aria-pressed="false" title="Agrega su firma escaneada (la misma del Cotizador) sobre la línea de firma">✍ Firmar</button>
       ${window.AJUSTE_ING ? '<button class="btn ghost" id="dAjuste" title="Sube, baja o pasa de hoja cada punto del documento">↕ Ajustar hojas</button>' : ''}
@@ -4479,8 +4488,8 @@ function epSalida(E) {
       ${carpOK ? '<button class="btn ghost" id="dCarp">📁 Guardar PDF en carpeta del cliente</button>' : ''}
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
       ${!LOCAL && db && db.putDirect && !VISOR() ? '<button class="btn edp-btn" id="dEdp" title="Guarda este PDF en la nube y lo deja en la app EDP para emitir la factura o boleta">📤 Enviar para facturar (EDP)</button>' : ''}
-      <button class="btn ghost" id="dClose">Cerrar</button></div>
-    <div style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
+      </div>
+    <div class="ep-resumen" style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
       <span>${E.isF ? 'Total (neto + IVA)' : 'Líquido'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
       <span style="font-size:1.15rem">≈ <b>${clp((E.isF ? E.tot : E.liq) * P().ufRef)}</b></span>
       <span class="small muted">con la UF del día ${clp2(P().ufRef)}${P().ufFecha ? ' (' + esc(fdate(P().ufFecha)) + ')' : ''} · solo en pantalla, no va en el PDF${E.isF ? ` · neto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}` : ` · bruto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}`}</span></div>
@@ -4496,7 +4505,9 @@ function epSalida(E) {
     // si este EP ya estaba en EDP (p. ej. se corrigió), el PDF de EDP se reemplaza por el nuevo
     if (!edpHecho && edpDe(p.id, E.n) && db && db.putDirect) getBlob().then(b => edpDar(E, b)).then(() => toast(`EDP: PDF del EP N° ${E.num} actualizado`)).catch(e => toast('EDP: no se pudo actualizar el PDF (' + (e.code || e.message) + ')')); toast(`Estado de pago N° ${E.num} ${E.corr ? 'corregido' : 'registrado'} en ${p.codigo}`); if (EP_REFRESH && document.querySelector('.epb')) setTimeout(EP_REFRESH, 300); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
   const conPDF = fn => async () => { try { const b = await getBlob(); if (await fn(b)) await registrar(); } catch (e) { msg('No se pudo generar el PDF: ' + (e.message || e)); } };
-  const cerrar = () => { host.remove(); if (url) URL.revokeObjectURL(url); };
+  const escK = e => { if (e.key === 'Escape' && document.body.lastElementChild === host) { e.stopPropagation(); cerrar(); } };   // Esc cierra solo el EP, no la ficha
+  const cerrar = () => { document.removeEventListener('keydown', escK, true); host.remove(); if (url) URL.revokeObjectURL(url); };
+  document.addEventListener('keydown', escK, true);
   host.querySelector('#dClose').onclick = cerrar;
   host.querySelector('.docout-bg').onclick = e => { if (e.target.classList.contains('docout-bg')) cerrar(); };
   const vista = () => { if (url) { URL.revokeObjectURL(url); url = null; } getBlob().then(b => { url = URL.createObjectURL(b); host.querySelector('#epView').src = url + '#view=FitH'; }).catch(e => msg('No se pudo generar el PDF: ' + (e.message || e))); };
