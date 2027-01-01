@@ -738,7 +738,7 @@ td.c-pp{background:color-mix(in srgb,#dc2626 6%,transparent)!important} td.c-pp.
 /* EDP: estados de pago por facturar (burdeo y gris acero) */
 .edp-btn{background:#7A1F3D !important;border-color:#5c1730 !important;color:#fff !important}
 .edp-tag{display:inline-block;white-space:nowrap;font-size:.68rem;font-weight:700;padding:2px 6px;border-radius:3px;background:#8A949E;color:#fff;letter-spacing:.02em}
-.edp-lin{display:block;margin-top:3px}.edp-tag.edp-no{background:#7A1F3D;color:#fff}
+.edp-lin{display:block;margin-top:3px}.edp-lin .edp-tag{font-size:.6rem;padding:1px 5px}.edp-tag.edp-no{background:#7A1F3D;color:#fff}
 .edp-tag.edp-f{background:#fff;color:#7A1F3D;border:1px solid #7A1F3D}
 #visorBtn.vis-on{background:#dc2626 !important;color:#fff !important;border-color:#b91c1c !important;font-weight:700}
 #visorBtn.vis-off{background:#16a34a !important;color:#fff !important;border-color:#15803d !important}
@@ -4272,13 +4272,16 @@ function edpCelda(id) {
   if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-tag edp-f">FACTURADO</span> <span class="small">${esc([f.numero ? (x.tipo === 'F' ? 'factura ' : 'boleta ') + f.numero : '', f.fecha ? fdate(f.fecha) : ''].filter(Boolean).join(' · '))}</span>`; }
   return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
 }
-// estado del último EP emitido respecto de EDP, para verlo sin abrir la ficha (lista de proyectos y tarjetas)
+// aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en etapas activas (En ejecución, Solicitar, Facturar):
+// al registrar la factura/boleta en Power el proyecto pasa a «Por cobrar» y el aviso desaparece (la etapa ya lo dice).
 function edpEnvioTag(p) {
-  const eps = p.eps || [], e = eps[eps.length - 1]; if (!e) return '';
-  const x = edpDe(p.id, e.n), n = esc(e.num);
-  if (!x) return `<span class="edp-lin"><span class="edp-tag edp-no">EP ${n} · SIN ENVIAR A FACTURAR</span></span>`;
-  if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-lin"><span class="edp-tag edp-f">EP ${n} · FACTURADO${f.numero ? ' · ' + (x.tipo === 'F' ? 'FACTURA ' : 'BOLETA ') + esc(f.numero) : ''}</span></span>`; }
-  return `<span class="edp-lin"><span class="edp-tag">EP ${n} · ENVIADO A FACTURAR ${esc(fdate(x.dadoEl))}</span></span>`;
+  const eps = p.eps || [], e = eps[eps.length - 1]; if (!e || !['En ejecución', 'Solicitar HES/WE/HAS', 'Facturar'].includes(p.estado)) return '';
+  // factura/boleta ya registrada en Power para este EP (cobro parcial): sin aviso
+  if ([...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) return '';
+  const x = edpDe(p.id, e.n), n = esc(e.num), lin = (cls, t, tit) => `<span class="edp-lin"><span class="edp-tag${cls}" title="${esc(tit)}">EP ${n} · ${t}</span></span>`;
+  if (!x) return lin(' edp-no', 'SIN ENVIAR', 'Este estado de pago no se ha enviado para facturar (botón «📤 Enviar para facturar» al emitirlo)');
+  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Falta registrar la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' en Power para que el proyecto pase a Por cobrar.'); }
+  return lin('', 'ENVIADO ' + esc(fdate(x.dadoEl).slice(0, 5)), 'Enviado para facturar el ' + fdate(x.dadoEl));
 }
 function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
 async function edpDar(E, blob) {
