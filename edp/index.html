@@ -45,6 +45,7 @@ button{font:inherit;cursor:pointer}
 .cli{background:#fff;border:1px solid var(--linea);border-radius:10px;margin-bottom:10px;overflow:hidden}
 .ch{display:flex;align-items:center;gap:8px;padding:11px 12px;background:#e9ebee;border:0;width:100%;text-align:left}
 .ch b{flex:1;font-size:1.15rem;letter-spacing:.02em;color:#0b3d91}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;padding:9px 12px;border-radius:8px;background:#7A1F3D;color:#fff}.tg span{font-weight:700;font-size:.9rem}.tg small{display:block;font-weight:400;font-size:.72rem;opacity:.85}.tg b{text-align:right;font-size:1.1rem}.tg b small{display:block;font-weight:400;font-size:.78rem;opacity:.9}.uf .nl{display:block;font-weight:400;font-size:.68rem;color:var(--mu)}
 .ch .tot{text-align:right;font-size:.85rem;font-weight:700}.ch .tot small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
 .cnt{background:var(--ac);color:#fff;border-radius:11px;min-width:24px;text-align:center;padding:1px 7px;font-size:.78rem;font-weight:700}
 .fl{color:var(--mu);font-size:.9rem;width:14px}
@@ -193,7 +194,8 @@ function inicio() {
 }
 const dosPaneles = () => matchMedia('(min-width:900px) and (orientation:landscape)').matches;
 const esPend = x => x.estado !== 'facturado';
-const monto = x => +x.baseUF || 0;   // lo que se factura: neto (factura) o bruto (boleta)
+// cifra común con Power (ING 2027-01-01): factura = neto · boleta = líquido (bruto − retención del EP)
+const monto = x => x.tipo === 'F' ? (+x.baseUF || 0) : (x.liqUF != null ? +x.liqUF : (+x.baseUF || 0) * (1 - (+x.retPct || 0)));
 function filtrar() {
   const q = S.q.trim().toLowerCase();
   return S.items.filter(x => S.tab === 'todos' || (S.tab === 'pend') === esPend(x))
@@ -211,6 +213,7 @@ function pinta() {
   L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS</button></div>
     <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
     <div class="est" id="est">${esc(est)}</div>
+    ${S.cargado && items.length ? (() => { const t = items.reduce((a, x) => a + monto(x), 0); return `<div class="tg"><span>Total ${S.tab === 'pend' ? 'por facturar' : S.tab === 'fact' ? 'facturado' : 'de la vista'} · ${items.length} EP<small>neto facturas + líquido boletas</small></span><b>${uf(t)} UF${pesos(t)}</b></div>`; })() : ''}
     ${!S.cargado ? '' : !clis.length ? `<div class="vacio">${S.q ? 'Sin resultados.' : S.tab === 'pend' ? 'No hay estados de pago por facturar.' : 'No hay estados de pago en esta vista.'}</div>` :
       clis.map(k => { const xs = grupos.get(k), t = xs.reduce((a, x) => a + monto(x), 0), ab = abierto(k);
         return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(t)}</span><span class="cnt">${xs.length}</span></button>
@@ -228,7 +231,7 @@ function tarjeta(x) {
   const det = f ? `Factura · neto ${uf(x.baseUF)} + IVA ${uf(x.ivaUF)} = total ${uf(x.totalUF)} UF` : `Boleta de honorarios · bruto ${uf(x.baseUF)} UF · líquido ${uf(x.liqUF)} UF`;
   return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
     <div class="l1"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span>
-      <span class="uf">${uf(x.baseUF)} UF${pesos(x.baseUF)}</span></div>
+      <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos(monto(x))}</span></div>
     <div class="p">${esc(x.proyecto)}</div>
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
     ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}</div>`}

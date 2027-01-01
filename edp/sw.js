@@ -1,6 +1,6 @@
 /* Service worker — EDP. Página: primero la red (así llegan las versiones nuevas) y, sin conexión, la copia guardada.
    Íconos y lector de PDF: copia guardada. Datos (Supabase, UF): siempre por la red. */
-const CACHE = 'edp-20270101-2200';
+const CACHE = 'edp-20270101-2330';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './logo-ing.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE))); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('edp-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
