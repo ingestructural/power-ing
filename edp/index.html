@@ -24,7 +24,7 @@ button{font:inherit;cursor:pointer}
 .hd .ic{width:42px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.45)}
 .hd h1{margin:0;font-size:1.3rem;letter-spacing:.04em;line-height:1.1}.hd .s{font-size:.78rem;opacity:.85}
 .hd .sp{flex:1}.hd .logo{background:#fff;border-radius:6px;padding:4px 6px;height:38px}.hd .logo img{height:30px;display:block}
-.hd .us{font-size:.72rem;text-align:right;opacity:.9}.hd .us button{margin-top:2px;background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:5px;padding:2px 8px;font-size:.72rem}
+.hd .us{font-size:.72rem;text-align:right;opacity:.9}.hd .us button{min-width:30px;margin-top:2px;background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:5px;padding:2px 8px;font-size:.72rem}
 #app{height:100%;display:flex;flex-direction:column}.hd{flex:none}
 .main{display:grid;grid-template-columns:1fr;flex:1;min-height:0}
 .lista{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px calc(16px + env(safe-area-inset-bottom))}
@@ -88,6 +88,11 @@ button{font:inherit;cursor:pointer}
 .login label{display:block;text-align:left;font-size:.82rem;font-weight:700;margin:10px 0 3px}
 .login input{width:100%;padding:11px;border:1px solid var(--linea);border-radius:8px;font-size:16px}
 .login button{width:100%;margin-top:16px;padding:12px;border-radius:8px;border:0;background:var(--bd);color:#fff;font-weight:700;font-size:1rem}
+.lk{position:fixed;inset:0;z-index:50;background:var(--fondo);display:flex;align-items:center;justify-content:center;padding:20px}
+.lk .bx{background:#fff;border-radius:14px;padding:24px;width:100%;max-width:380px;box-shadow:0 6px 24px rgba(0,0,0,.12);text-align:center}
+.lk img.i{width:76px;height:76px;border-radius:17px}.lk h2{margin:8px 0 2px;color:var(--bd);letter-spacing:.05em}.lk p{font-size:.88rem;color:var(--mu);margin:0 0 14px}
+.lk .b{width:100%;margin-top:8px;padding:12px;flex:none;display:block}
+.lk label{display:block;text-align:left;font-size:.82rem;font-weight:700;margin:10px 0 3px}.lk input,.lk select{width:100%;padding:10px;border:1px solid var(--linea);border-radius:8px;font-size:16px;background:#fff}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2f3338;color:#fff;padding:10px 16px;border-radius:8px;font-size:.88rem;z-index:60;max-width:90vw}
 </style>
 </head>
@@ -171,16 +176,17 @@ function login(msg) {
     <button type="submit" id="lb">Entrar</button><div class="err" id="le">${esc(msg || '')}</div>
     <img class="l" src="logo-ing.png" alt="ING Estructural"></form></div>`;
   $('#lf').onsubmit = async e => { e.preventDefault(); const b = $('#lb'), er = $('#le'); b.disabled = true; er.textContent = 'Ingresando…';
-    try { const m = $('#lm').value.trim(); await authCall('password', {email: m, password: $('#lp').value}); LS.set('edp_mail', m); inicio(); }
+    try { const m = $('#lm').value.trim(); await authCall('password', {email: m, password: $('#lp').value}); LS.set('edp_mail', m); recienActivado = true; inicio(); }
     catch (err) { er.textContent = /invalid/i.test(err.message) ? 'Correo o contraseña incorrectos.' : !navigator.onLine ? 'Sin conexión.' : 'No se pudo ingresar: ' + err.message; b.disabled = false; } };
 }
-function salir(expiro) { sess = null; LS.set(K_SESS, null); PDFS.clear(); S.items = []; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
+function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; } PDFS.clear(); S.items = []; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
 
 function inicio() {
   $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
-      <div class="us">${esc(sess.email || '')}<br><button id="bSalir">Salir</button></div><div class="logo"><img src="logo-ing.png" alt="ING Estructural"></div></div>
+      <div class="us">${esc(sess.email || '')}<br><button id="bLock"></button> <button id="bSalir">Salir</button></div><div class="logo"><img src="logo-ing.png" alt="ING Estructural"></div></div>
     <div class="main"><div class="lista" id="lista"></div><div class="visor" id="visor"></div></div>`;
   $('#bSalir').onclick = () => { if (confirm('¿Cerrar la sesión en este equipo?')) salir(); };
+  $('#bLock').onclick = lockPanel; lockMarca(); if (LK.get() && !recienActivado) lockPantalla(); recienActivado = false;
   pinta(); cargarUF().then(pinta); cargar();
 }
 const dosPaneles = () => matchMedia('(min-width:900px) and (orientation:landscape)').matches;
@@ -288,6 +294,63 @@ async function ver(x) {
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') { const o = $('#ov'); if (o) { o.remove(); S.sel = null; pinta(); } } });
 let rot; addEventListener('resize', () => { clearTimeout(rot); rot = setTimeout(() => { const o = $('#ov'); if (o && dosPaneles()) { o.remove(); } pinta(); if (S.sel && dosPaneles()) { const x = S.items.find(q => q.id === S.sel); if (x) ver(x); } }, 250); });
+
+/* ---------------- bloqueo con Face ID / Touch ID (WebAuthn, autenticador del propio equipo) ----------------
+   Igual que en POWER, pero con su propia clave (edp_lock): activarlo en EDP no lo activa en POWER ni al revés.
+   Es un bloqueo local de la pantalla; los datos siguen protegidos en la nube por el usuario y la contraseña. */
+const LK = {get: () => LS.get('edp_lock'), set: v => { try { v ? localStorage.setItem('edp_lock', JSON.stringify(v)) : localStorage.removeItem('edp_lock'); } catch (e) {} }};
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const esApple = () => /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+const bioName = () => esApple() ? 'Face ID / Touch ID' : /Windows/.test(navigator.userAgent) ? 'Windows Hello' : 'huella / reconocimiento facial';
+let bloqueado = false, ocultoEn = 0, recienActivado = false;
+async function bioDisponible() { try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; } }
+async function lockActivar(min) {
+  const cred = await navigator.credentials.create({publicKey: {challenge: rnd(32), rp: {name: 'EDP — ING Estructural'},
+    user: {id: rnd(16), name: (sess && sess.email) || 'edp', displayName: 'EDP'},
+    pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}],
+    authenticatorSelection: {authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged'}, timeout: 60000}});
+  LK.set({id: b64u(cred.rawId), min});
+}
+async function lockVerificar() { const L = LK.get(); if (!L) return true;
+  return !!(await navigator.credentials.get({publicKey: {challenge: rnd(32), allowCredentials: [{type: 'public-key', id: unb64u(L.id)}], userVerification: 'required', timeout: 60000}})); }
+function lockMarca() { const b = $('#bLock'); if (!b) return; const on = !!LK.get(); b.textContent = on ? '🔒' : '🔓'; b.title = on ? 'Bloqueo con ' + bioName() + ': activado' : 'Activar bloqueo con ' + bioName(); }
+function lockPantalla() {
+  if (bloqueado) return; bloqueado = true;
+  const d = document.createElement('div'); d.className = 'lk'; d.id = 'lk';
+  d.innerHTML = `<div class="bx"><img class="i" src="icon-180.png" alt=""><h2>EDP</h2><p>Bloqueado. Use ${bioName()} para ver los estados de pago.</p>
+    <button class="b pr" id="lkGo">🔓 Desbloquear con ${bioName()}</button><button class="b" id="lkPw">Usar contraseña</button>
+    <form id="lkF" hidden><label>Contraseña<input id="lkIn" type="password" autocomplete="current-password"></label><button class="b pr" type="submit">Entrar</button></form>
+    <div class="err" id="lkErr"></div></div>`;
+  document.body.appendChild(d);
+  const err = t => { d.querySelector('#lkErr').textContent = t; }, abrir = () => { d.remove(); bloqueado = false; };
+  d.querySelector('#lkGo').onclick = async () => { err(''); try { if (await lockVerificar()) abrir(); } catch (e) { err(e.name === 'NotAllowedError' ? 'Verificación cancelada. Toque «Desbloquear» para intentar de nuevo.' : 'No se pudo verificar: ' + e.message); } };
+  d.querySelector('#lkPw').onclick = () => { d.querySelector('#lkF').hidden = false; d.querySelector('#lkIn').focus(); };
+  d.querySelector('#lkF').onsubmit = async e => { e.preventDefault(); err('Verificando…');
+    try { await authCall('password', {email: sess.email, password: d.querySelector('#lkIn').value}); abrir(); }
+    catch (er) { err(!navigator.onLine ? 'Sin conexión: use ' + bioName() + '.' : 'Contraseña incorrecta.'); } };
+  // en iPhone/iPad Safari exige tocar el botón; en PC/Android se puede pedir de inmediato
+  if (!esApple()) setTimeout(() => d.querySelector('#lkGo').click(), 300);
+}
+function lockPanel() {
+  const L = LK.get(), d = document.createElement('div'); d.className = 'lk'; d.style.background = 'rgba(17,17,17,.5)';
+  d.innerHTML = `<div class="bx"><h2 style="font-size:1.1rem">🔒 Bloqueo con ${bioName()}</h2><p>${L ? 'Activado en este equipo.' : 'Pide ' + bioName() + ' al abrir EDP en este equipo. Se activa por separado en cada equipo y es independiente del de POWER.'}</p>
+    <label>Pedir de nuevo al volver a EDP después de<select id="lkMin"><option value="0">cada vez que se abre</option><option value="1">1 minuto</option><option value="5">5 minutos</option><option value="15">15 minutos</option><option value="60">1 hora</option></select></label>
+    ${L ? '<button class="b pr" id="lkSv">Guardar</button><button class="b" id="lkOff">Desactivar</button>' : `<button class="b pr" id="lkOn">Activar ${bioName()}</button>`}<button class="b" id="lkX">Cerrar</button><div class="err" id="lkE"></div></div>`;
+  document.body.appendChild(d);
+  const sel = d.querySelector('#lkMin'); sel.value = String(L ? L.min : 5);
+  const cerrar = () => d.remove(); d.querySelector('#lkX').onclick = cerrar; d.onclick = e => { if (e.target === d) cerrar(); };
+  const on = d.querySelector('#lkOn'), off = d.querySelector('#lkOff'), sv = d.querySelector('#lkSv');
+  if (on) on.onclick = async () => { const er = d.querySelector('#lkE');
+    if (!(await bioDisponible())) { er.textContent = 'Este equipo no tiene ' + bioName() + ' disponible para la app. Revise que esté activado en Ajustes del iPad o iPhone.'; return; }
+    try { await lockActivar(+sel.value); cerrar(); lockMarca(); toast('Bloqueo con ' + bioName() + ' activado en este equipo'); } catch (e) { er.textContent = e.name === 'NotAllowedError' ? 'Activación cancelada.' : 'No se pudo activar: ' + e.message; } };
+  if (off) off.onclick = () => { LK.set(null); cerrar(); lockMarca(); toast('Bloqueo desactivado en este equipo'); };
+  if (sv) sv.onclick = () => { const L2 = LK.get(); if (L2) { L2.min = +sel.value; LK.set(L2); } cerrar(); toast('Guardado'); };
+}
+document.addEventListener('visibilitychange', () => { const L = LK.get(); if (!L || !sess) return;
+  if (document.visibilityState === 'hidden') ocultoEn = Date.now();
+  else if (!bloqueado && ocultoEn && Date.now() - ocultoEn >= L.min * 60000) lockPantalla(); });
 
 /* ---------------- arranque ---------------- */
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sess) cargar(true); });
