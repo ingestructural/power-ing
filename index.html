@@ -4318,6 +4318,10 @@ function wireEP(rec, corr) {
       return toast('La ficha tiene cambios sin guardar. Presione Guardar y vuelva a emitir el estado de pago.'); }
     if (Object.values(av).some(v => v < 0 || v > 100)) return toast('El avance debe estar entre 0 y 100 %');
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
+    // EP nuevo cuando ya hay uno anterior (otro día): se confirma, para no crear un N° nuevo cuando se quería corregir o reenviar el anterior
+    const eAnt = !E.corr && !(cur().eps || []).some(e => +e.n === +E.n) && (cur().eps || []).filter(e => +e.n < E.n).slice(-1)[0];
+    if (eAnt) { const xa = edpDe(cur().id, eAnt.n), est = xa ? (xa.estado === 'facturado' ? ', facturado en EDP' : ', enviado a EDP') : '';
+      if (!confirm(`Este proyecto ya tiene el EP N° ${eAnt.num} (${fdate(eAnt.fecha)}${est}).\n\nSe creará un estado de pago NUEVO, N° ${E.num}.\nPara cambiar el anterior use «✎ Corregir» en la lista de EP emitidos.\n\n¿Emitir el EP nuevo N° ${E.num}?`)) return; }
     epSalida(E); };
   wireSII(rec);
   document.querySelectorAll('.ep-pmon').forEach(inp => inp.addEventListener('change', async () => { const v = numIn(inp.value); if (!(v > 0) || VISOR()) return;
@@ -4359,6 +4363,16 @@ function edpEnvioTag(p) {
   return lin('', 'ENVIADO ' + esc(fdate(x.dadoEl).slice(0, 5)), 'Enviado para facturar el ' + fdate(x.dadoEl));
 }
 function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
+// Un EP se envía a EDP una sola vez (ING 2027-01-01). Si se corrige, el PDF de EDP se actualiza solo al registrar la corrección.
+// Tampoco se envía un EP nuevo mientras otro del mismo proyecto siga «por facturar» en EDP: primero se factura o se retira.
+function edpBloqueo(p, E) {
+  const x = edpDe(p.id, E.n);
+  if (x && E.corr && x.estado !== 'facturado') return '';   // corrección de un EP aún por facturar: reemplaza el mismo (no duplica)
+  if (x) return `Ya enviado a EDP el ${fdate(x.dadoEl)}${x.estado === 'facturado' ? ' (facturado)' : ''}.`;
+  const o = (S.edp || []).find(q => q.pid === p.id && +q.n !== +E.n && q.estado !== 'facturado');
+  if (o) return `El EP N° ${o.num} sigue por facturar en EDP: factúrelo o retírelo antes de enviar otro.`;
+  return '';
+}
 // valor de la OC (monto del proyecto) en neto (factura) o líquido (boleta, con la retención del EP): EDP lo suma una vez por proyecto
 const edpOcNL = (p, F, r) => Math.round((+p.montoUF || 0) * (F ? 1 / (1 + P().iva) : 1 - (r || 0)) * 10000) / 10000;
 async function edpDar(E, blob) {
@@ -4577,7 +4591,7 @@ function epSalida(E) {
       <button class="btn" id="dPdf">⬇ Descargar PDF</button>
       ${carpOK ? '<button class="btn ghost" id="dCarp">📁 Guardar PDF en carpeta del cliente</button>' : ''}
       <button class="btn ghost" id="dMail" title="Descarga un correo nuevo (.eml) con el PDF adjunto: al abrirlo se abre en Outlook">✉ Correo en Outlook</button>
-      ${!LOCAL && db && db.putDirect && !VISOR() ? '<button class="btn edp-btn" id="dEdp" title="Guarda este PDF en la nube y lo deja en la app EDP para emitir la factura o boleta">📤 Enviar para facturar (EDP)</button>' : ''}
+      ${!LOCAL && db && db.putDirect && !VISOR() ? (edpBloqueo(p, E) ? `<button class="btn edp-btn" id="dEdp" disabled style="opacity:.6;cursor:not-allowed" title="${esc(edpBloqueo(p, E))}">${edpDe(p.id, E.n) ? '✓ Ya enviado a EDP' : 'EP anterior aún por facturar en EDP'}</button>` : `<button class="btn edp-btn" id="dEdp" title="Guarda este PDF en la nube y lo deja en la app EDP para emitir la factura o boleta">📤 ${edpDe(p.id, E.n) ? 'Actualizar PDF en EDP' : 'Enviar para facturar (EDP)'}</button>`) : ''}
       </div>
     <div class="ep-resumen" style="margin-bottom:8px;padding:8px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline">
       <span>${E.isF ? 'Total (neto + IVA)' : 'Líquido'}: <b>${uf(E.isF ? E.tot : E.liq)} UF</b></span>
@@ -4609,11 +4623,13 @@ function epSalida(E) {
   // el ajuste vale para todo lo que sale de esta ventana: descarga, carpeta, correo y envío
   if (window.AJUSTE_ING) host.querySelector('#dAjuste').onclick = () => AJUSTE_ING.pdf({nombre: nom, clave: epClave(E), generar: () => epPDF(E), botones: [{t: '✓ Listo', fn: (b, cerrarAj) => cerrarAj()}], alCerrar: () => { blobP = null; vista(); }});
   const be = host.querySelector('#dEdp');
-  if (be) be.onclick = conPDF(async b => { const ant = edpDe(p.id, E.n);
-    if (ant && ant.estado === 'facturado' && !confirm(`El EP N° ${E.num} ya figura FACTURADO en EDP.\n¿Enviarlo de nuevo? Volverá a «Por facturar» con este PDF.`)) return false;
+  if (be && edpBloqueo(p, E)) be.parentElement.insertAdjacentHTML('afterend', `<p class="small muted edp-nota" style="margin:4px 0 0;font-size:.78rem">${esc(edpBloqueo(p, E))}</p>`);
+  if (be && !edpBloqueo(p, E)) be.onclick = conPDF(async b => {
+    const bl = edpDe(p.id, E.n) && !E.corr ? 'Este estado de pago ya se envió a EDP.' : (!edpDe(p.id, E.n) ? edpBloqueo(p, E) : ''); if (bl || be.dataset.ok) { msg(bl || 'Este estado de pago ya se envió a EDP.'); return false; }   // doble toque o envío desde otro equipo
     be.disabled = true; msg('Enviando a EDP…');
-    try { await edpDar(E, b); edpHecho = true; msg(`EP N° ${E.num} enviado para facturar: ya está en EDP, en la carpeta de ${UP(p.mandante || 'su cliente')}.`); toast(`EP N° ${E.num} enviado a EDP`); return true; }
-    catch (e) { msg('No se pudo enviar a EDP: ' + (e.code || e.message)); return false; } finally { be.disabled = false; } });
+    try { await edpDar(E, b); edpHecho = true; be.dataset.ok = '1'; be.textContent = '✓ Ya enviado a EDP'; be.style.opacity = '.6'; be.style.cursor = 'not-allowed';
+      msg(`EP N° ${E.num} enviado para facturar: ya está en EDP, en la carpeta de ${UP(p.mandante || 'su cliente')}.`); toast(`EP N° ${E.num} enviado a EDP`); return true; }
+    catch (e) { be.disabled = false; msg('No se pudo enviar a EDP: ' + (e.code || e.message)); return false; } });
   host.querySelector('#dPdf').onclick = conPDF(async b => { const ok = await descargarBlob(b, nom); if (ok) msg('PDF descargado: ' + nom); return ok; });
   // Correo: archivo .eml (mensaje nuevo sin enviar, con el PDF adjunto). Al abrirlo, Outlook muestra la ventana de mensaje nuevo; solo falta el destinatario y Enviar.
   host.querySelector('#dMail').onclick = conPDF(async b => { const eml = epEml(asunto, nota, nom, await blobB64(b));
