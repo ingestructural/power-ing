@@ -85,7 +85,12 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
   async function rest(method, path, body, prefer) {
     await ensureToken();
     const h = hdr(true); if (prefer) h.Prefer = prefer;
-    const r = await fetch(`${CFG.url}/rest/v1/${path}`, {method, headers: h, body: body ? JSON.stringify(body) : undefined});
+    // plazo máximo por pedido: si el equipo pasa a segundo plano a mitad de un envío (iPhone/iPad) el pedido puede quedar colgado
+    // y antes dejaba la sincronización detenida («⟳ Sincronizando…» sin fin) hasta cerrar la app
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), body ? 120000 : 60000);
+    let r; try { r = await fetch(`${CFG.url}/rest/v1/${path}`, {method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ac.signal}); }
+    catch (e) { throw Object.assign(new Error(e.name === 'AbortError' ? 'La nube no respondió a tiempo' : (e.message || 'Sin conexión')), {code: 'net'}); }
+    finally { clearTimeout(to); }
     if (r.status === 401) { sess = null; LS.set(K_SESS, null); throw Object.assign(new Error('La sesión expiró'), {code: 'auth'}); }
     if (!r.ok) { const t = await r.text().catch(() => ''); throw Object.assign(new Error(t || ('Error ' + r.status)), {code: 'http' + r.status}); }
     return method === 'GET' ? r.json() : null;
@@ -113,6 +118,29 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
     const prev = JSON.stringify(cache); cache = all; LS.set(K_CACHE, cache); lastSync = Date.now();
     if (JSON.stringify(cache) !== prev) changed.forEach(emit);
   }
+  /* Dos equipos con la misma ficha: antes de enviar se lee la versión de la nube. Si otro equipo la cambió desde que este la
+     leyó (base), se envía la de la nube + solo los campos que se cambiaron en este equipo; así un cambio hecho en el
+     computador no se pierde porque el teléfono guardó la misma ficha con una copia vieja. Campo cambiado en los dos: gana el último. */
+  const J = x => JSON.stringify(x === undefined ? null : x);
+  async function mezclar(batch) {
+    const conBase = batch.filter(o => o.base !== undefined);
+    if (!conBase.length) return batch.map(o => o.data);
+    const ids = [...new Set(conBase.map(o => '"' + String(o.id).replace(/"/g, '') + '"'))], nube = {};
+    for (let i = 0; i < ids.length; i += 60) {
+      const rows = await rest('GET', `docs?select=col,id,data&id=in.(${encodeURIComponent(ids.slice(i, i + 60).join(','))})`);
+      (rows || []).forEach(r => { nube[r.col + '\u0001' + r.id] = r.data; });
+    }
+    return batch.map(o => {
+      if (o.base === undefined) return o.data;
+      const k = o.col + '\u0001' + o.id, c = nube[k];
+      if (c === undefined || o.base === null || J(c) === J(o.base)) return o.data;   // nadie más la cambió (o es nueva/ya no está)
+      if (!c || typeof c !== 'object' || Array.isArray(c) || !o.data || typeof o.data !== 'object') return o.data;
+      const m = JSON.parse(JSON.stringify(c));
+      new Set([...Object.keys(o.base || {}), ...Object.keys(o.data)]).forEach(f => {
+        if (J(o.base[f]) !== J(o.data[f])) { if (o.data[f] === undefined) delete m[f]; else m[f] = o.data[f]; } });
+      return m;
+    });
+  }
   async function flush() {
     if (flushing || !queue.length || !sess) return; flushing = true;
     try {
@@ -121,7 +149,11 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
         const op = queue[0];
         if (op.op === 'set') {
           const batch = []; for (const o of queue) { if (o.op !== 'set' || batch.length >= 200) break; batch.push(o); }
-          await rest('POST', 'docs?on_conflict=owner,col,id', batch.map(o => ({owner: sess.user.id, col: o.col, id: o.id, data: o.data, updated_at: new Date().toISOString()})), 'resolution=merge-duplicates,return=minimal');
+          const datos = await mezclar(batch);
+          await rest('POST', 'docs?on_conflict=owner,col,id', batch.map((o, i) => ({owner: sess.user.id, col: o.col, id: o.id, data: datos[i], updated_at: new Date().toISOString()})), 'resolution=merge-duplicates,return=minimal');
+          // lo que quedó en la nube (con los cambios del otro equipo incluidos) pasa a la copia local
+          let cambio = new Set(); batch.forEach((o, i) => { if (datos[i] !== o.data && !queue.some(q => q !== o && q.col === o.col && q.id === o.id)) { (cache[o.col] = cache[o.col] || {})[o.id] = datos[i]; cambio.add(o.col); } });
+          if (cambio.size) { LS.set(K_CACHE, cache); cambio.forEach(emit); }
           // quita de la cola exactamente lo enviado: si durante el envío se guardó otra versión del mismo documento, esa sigue en la cola
           // (antes se quitaban las primeras N posiciones y una versión nueva podía perderse sin enviarse)
           queue = queue.filter(o => !batch.includes(o));
@@ -133,13 +165,26 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
       }
     } finally { flushing = false; }
   }
-  async function sync() {
+  // una sincronización a la vez: si se pide otra mientras corre (guardar, reloj de 20 s, volver a la app), se repite al terminar.
+  // Antes podían correr dos lecturas a la vez y la más vieja, al llegar última, dejaba en pantalla datos anteriores a un envío.
+  let syncing = null, otra = false;
+  function sync() {
+    if (syncing) { otra = true; return syncing; }
+    syncing = (async () => {
+      do { otra = false; await sync1(); } while (otra && sess && navigator.onLine);
+    })().finally(() => { syncing = null; });
+    return syncing;
+  }
+  async function sync1() {
     if (!sess) return;
     if (!navigator.onLine) return setStatus('offline');
     try { setStatus('sync'); await flush(); await pull(); setStatus('ok'); }
-    catch (e) { if (e.code === 'auth') { showLogin('Su sesión expiró. Ingrese nuevamente.'); return; } setStatus(navigator.onLine ? 'offline' : 'offline'); console.warn('sync', e); }
+    catch (e) { if (e.code === 'auth') { showLogin('Su sesión expiró. Ingrese nuevamente.'); return; } setStatus('offline'); console.warn('sync', e); }
   }
   function enqueue(op) {
+    // base = la ficha como estaba antes del cambio (si ya había un cambio en cola, se mantiene la base de ese)
+    const ant = queue.find(o => o.col === op.col && o.id === op.id);
+    if (op.op === 'set') op.base = ant ? ant.base : (cache[op.col] && op.id in cache[op.col] ? JSON.parse(JSON.stringify(cache[op.col][op.id])) : null);
     queue = queue.filter(o => !(o.col === op.col && o.id === op.id)); queue.push(op); LS.set(K_Q, queue);
     const m = (cache[op.col] = cache[op.col] || {}); if (op.op === 'set') m[op.id] = op.data; else delete m[op.id];
     LS.set(K_CACHE, cache); emit(op.col); setStatus(status);
@@ -239,6 +284,7 @@ html.pw-locked body>*:not(#pwLock):not(.toast){visibility:hidden}
       setStatus(navigator.onLine ? 'ok' : 'offline');
       clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 20000);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+      window.addEventListener('pageshow', e => { if (e.persisted) sync(); }); window.addEventListener('focus', () => sync());
       window.addEventListener('online', sync); window.addEventListener('offline', () => setStatus('offline'));
       if (window.PW_LOCK) window.PW_LOCK.init();
       return db;
