@@ -108,7 +108,9 @@ main{padding:4px 10px 96px}
 .row .m{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .row .r{display:flex;align-items:center;gap:5px}
 .row .v{font-size:14.5px;order:-1;font-weight:400}
-.ej{color:#c2185b;font-weight:400;margin-left:1px}
+.ej{color:#c2185b;font-weight:400;width:8px;text-align:left;margin-left:-3px}
+.st{width:64px;position:relative;text-align:center;flex:none}.st .pill{display:block}
+.st small{position:absolute;left:0;right:0;top:100%;font-size:8.5px;line-height:1;color:#8a97a5;white-space:nowrap}
 .pill{font-size:10.5px;padding:0 6px;border-radius:8px;font-weight:500}
 .bar{height:6px;margin:2px 0 6px}.bar i{height:6px}.grp{font-size:13px}
 .add{min-height:38px;margin-top:6px;border-radius:10px}
@@ -206,11 +208,12 @@ function render() {
 }
 function filaHtml(g) {
   const v = vigente(g, mes), m = v ? v.monto : 0, p = pagos.get(g.id);
+  const fch = f => esc((f || '').slice(8, 10) + '-' + (f || '').slice(5, 7));
   let est;
-  if (esEst(g.seccion)) est = p ? `<span class="pill p-ok">Real ${clp(p.monto)}</span>` : '<span class="pill p-est">Estimado</span>';
-  else est = p ? `<span class="pill p-ok">Pagado ${esc((p.fecha || '').slice(8, 10) + '-' + (p.fecha || '').slice(5, 7))}</span>` : '<span class="pill p-no">Por pagar</span>';
+  if (esEst(g.seccion)) est = p ? `<span class="pill p-ok">Real</span><small>${clp(p.monto)}</small>` : '<span class="pill p-est">Estimado</span>';
+  else est = p ? `<span class="pill p-ok">Pagado</span><small>${fch(p.fecha)}</small>` : '<span class="pill p-no">Por pagar</span>';
   const det = [g.medio === 'Por definir' ? '' : g.medio, g.dia ? 'día ' + g.dia : '', g.quien || ''].filter(Boolean).join(' · ');
-  return `<button class="row" data-g="${esc(g.id)}"><span><span class="n">${esc(g.nombre)}</span>${det ? `<span class="m">${esc(det)}</span>` : ''}</span><span class="r"><span class="v">${m ? clp(m) : 'Sin monto'}${v && v.ejemplo ? '<span class="ej">*</span>' : ''}</span>${est}</span></button>`;
+  return `<button class="row" data-g="${esc(g.id)}"><span><span class="n">${esc(g.nombre)}</span>${det ? `<span class="m">${esc(det)}</span>` : ''}</span><span class="r"><span class="v">${m ? clp(m) : 'Sin monto'}</span><span class="ej">${v && v.ejemplo ? '*' : ''}</span><span class="st">${est}</span></span></button>`;
 }
 
 function abrir(id, seccion) {
