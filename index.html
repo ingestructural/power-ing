@@ -3872,7 +3872,8 @@ function openEditor(kind, id, preProy, pre) {
   if ($('#bDocOut')) $('#bDocOut').onclick = () => docSalida(kind);
   if (rec) { $('#bDel').onclick = () => { $('#delConfirm').hidden = false; }; $('#bDelNo').onclick = () => { $('#delConfirm').hidden = true; };
     $('#bDelYes').onclick = async () => { try { await del(kind, rec.id); toast('Registro eliminado'); closeEditor(); } catch (e) { $('#err').textContent = 'No se pudo eliminar: ' + (e.code||e.message); } }; }
-  const first = root.querySelector('input:not([disabled]),select:not([disabled])'); first?.focus();
+  /* Foco automático solo con mouse: en celular/tablet el foco abre la lista de clientes (iOS) o el teclado. */
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) { const first = root.querySelector('input:not([disabled]),select:not([disabled])'); first?.focus(); }
 }
 
 /* ---------- Recuadro del documento (factura / boleta) para imprimir o enviar ----------
