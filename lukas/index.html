@@ -448,7 +448,7 @@ async function cargar(silencioso) {
     (rows || []).forEach(r => { const c = inv[r.col]; if (c) D[c].set(r.id, r.data); });
     await cargarPower();
     guardarCopia(); listo = true; derivar(); render();
-    estado('Al día · ' + new Date().toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}) + ' · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}));
+    estado('Al día · ' + new Date().toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}) + ' · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}) + ' · v' + VERSION.slice(-4));
     await importarSiHay();
   } catch (e) { if (e.code === 'auth') return; estado(navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión: se muestra la última copia'); }
 }
@@ -514,7 +514,7 @@ function login(msg) {
 }
 function salir(expiro) {
   sess = null; LS.set(K_SESS, null); LS.set(K_DATA, null); for (const c in D) D[c] = new Map(); listo = false;
-  const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; }
+  const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; revisarVersion(); }
   login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : '');
 }
 function inicio() {
@@ -552,7 +552,7 @@ function lockPantalla() {
     <form id="lkF" hidden><label>Contraseña<input id="lkIn" type="password" autocomplete="current-password"></label><button class="b pr" type="submit">Entrar</button></form>
     <div class="err" id="lkErr"></div></div>`;
   document.body.appendChild(d);
-  const err = t => { d.querySelector('#lkErr').textContent = t; }, abrir = () => { d.remove(); bloqueado = false; };
+  const err = t => { d.querySelector('#lkErr').textContent = t; }, abrir = () => { d.remove(); bloqueado = false; revisarVersion(); };
   d.querySelector('#lkGo').onclick = async () => { err(''); try { if (await lockVerificar()) abrir(); } catch (e) { err(e.name === 'NotAllowedError' ? 'Verificación cancelada. Toque «Desbloquear» para intentar de nuevo.' : 'No se pudo verificar: ' + e.message); } };
   d.querySelector('#lkPw').onclick = () => { d.querySelector('#lkF').hidden = false; d.querySelector('#lkIn').focus(); };
   d.querySelector('#lkF').onsubmit = async e => { e.preventDefault(); err('Verificando…');
@@ -589,15 +589,15 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0158';
+const VERSION = '20270102-0203';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
     if (!j || !j.v || j.v === VERSION || sessionStorage.getItem('lukas_v') === j.v) return;
-    sessionStorage.setItem('lukas_v', j.v);
     for (const k of await caches.keys()) { if (k.startsWith('lukas-')) await caches.delete(k); else { const c = await caches.open(k); for (const r of await c.keys()) if (/\/lukas\//.test(r.url)) await c.delete(r); } }
     const reg = await navigator.serviceWorker?.getRegistration?.(); if (reg) await reg.update().catch(() => {});
-    if (!bloqueado && !$('#dlg').open) location.replace('./?v=' + j.v);
+    if (bloqueado || $('#dlg').open) return;
+    sessionStorage.setItem('lukas_v', j.v); location.replace('./?v=' + j.v);
   } catch (e) {}
 }
 revisarVersion();
