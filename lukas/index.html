@@ -138,6 +138,8 @@ nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-heigh
 .sub #estado{font-size:12px}
 
 #bDisp2{font-size:16px;font-weight:700;border-top:2px solid var(--ink);background:#eef4fb;padding:4px 6px;margin-top:8px;border-radius:6px}#bDisp2 small{font-weight:400}
+
+.fx td,.fx th{white-space:nowrap}.fx{font-size:12px}
 </style>
 </head>
 <body>
@@ -218,16 +220,16 @@ function render() {
         <tr class="tot"><td>Total</td><td>${clp(reg)}</td><td>${clp(Math.max(0, tot - reg))}</td></tr></table>
         <button class="fl" id="bDisp2"><span>Presupuesto disponible<small>${dispFijo ? (dk && dk !== mes ? 'el mismo de ' + esc(mesNom(dk).toLowerCase()) : 'fijado para este mes') : 'igual a la suma de los gastos'} · toque para cambiarlo</small></span><span>${clp(disp)}</span></button>
         <div class="fl tot"><span>Cuentas por pagar<small>disponible menos lo pagado; llega a $0 al pagar todo</small></span><span>${sg(saldo)}</span></div></div>
-      <div class="card"><h2>Flujo próximos meses</h2><p class="note">Plata en cuentas hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos lo que falta pagar. Toque la tabla para poner la plata de hoy.</p>
+      <div class="card"><h2>Flujo próximos meses</h2><p class="note">Saldo en cuenta hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos los gastos del presupuesto. Rojo: saldo en contra. Toque la tabla para poner el saldo de hoy.</p>
         <table class="fx" id="bCaja"><tr><th></th>${flujo.map(r => `<th>${mc(r.m)}</th>`).join('')}</tr>
-        <tr><td>Inicio</td>${flujo.map(r => `<td class="${r.ini < 0 ? 'neg' : ''}">${sg(r.ini)}</td>`).join('')}</tr>
+        <tr><td>Saldo inicial</td>${flujo.map(r => `<td class="${r.ini < 0 ? 'neg' : ''}">${sg(r.ini)}</td>`).join('')}</tr>
         <tr><td>+ Entra</td>${flujo.map(r => `<td>${clp(r.ent)}</td>`).join('')}</tr>
-        <tr><td>− Sale</td>${flujo.map(r => `<td>${clp(r.sal)}</td>`).join('')}</tr>
-        <tr class="tot"><td>= Queda</td>${flujo.map(r => `<td class="${r.fin < 0 ? 'neg' : ''}">${sg(r.fin)}</td>`).join('')}</tr></table>
-        ${cf.caja == null ? '<p class="note">Falta ingresar la plata que hay hoy en las cuentas.</p>' : ''}</div>`;
+        <tr><td>− Gastos</td>${flujo.map(r => `<td>${clp(r.sal)}</td>`).join('')}</tr>
+        <tr class="tot"><td>= Saldo en cuenta</td>${flujo.map(r => `<td class="${r.fin < 0 ? 'neg' : ''}">${sg(r.fin)}</td>`).join('')}</tr></table>
+        ${cf.caja == null ? '<p class="note">Falta ingresar el saldo en cuenta de hoy.</p>' : ''}</div>`;
     $('#main').querySelectorAll('[data-ir]').forEach(x => x.onclick = () => { tab = x.dataset.ir; render(); scrollTo(0, 0); });
     $('#bDisp2').onclick = () => editarCfg('disp', 'Presupuesto disponible de ' + mesNom(mes).toLowerCase(), disp, 'Rige desde este mes hacia adelante, hasta que lo cambie. Déjelo en 0 para usar la suma de los gastos.');
-    $('#bCaja').onclick = () => editarCfg('caja', 'Plata en cuentas hoy', caja, 'Suma de lo que hay hoy en las cuentas de la casa y la oficina.');
+    $('#bCaja').onclick = () => editarCfg('caja', 'Saldo en cuenta hoy', caja, 'Suma de lo que hay hoy en las cuentas de la casa y la oficina.');
   } else if (tab === 'ingresos') {
     const L = ingresos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
     const f = L.filter(x => x.tipo === 'Factura'), b = L.filter(x => x.tipo === 'Boleta');
@@ -534,7 +536,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0040';
+const VERSION = '20270102-0041';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
