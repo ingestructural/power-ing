@@ -140,6 +140,8 @@ nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-heigh
 #bDisp2{font-size:16px;font-weight:700;border-top:2px solid var(--ink);background:#eef4fb;padding:4px 6px;margin-top:8px;border-radius:6px}#bDisp2 small{font-weight:400}
 
 .fx td,.fx th{white-space:nowrap}.fx{font-size:12px}
+
+.hero .trio div{padding:8px 7px}.hero .trio small{font-size:11.5px;white-space:nowrap}.hero .trio b{font-size:17.5px}
 </style>
 </head>
 <body>
@@ -536,7 +538,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0041';
+const VERSION = '20270102-0043';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
