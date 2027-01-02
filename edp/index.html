@@ -266,7 +266,7 @@ function tarjeta(x) {
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
     ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}${cs ? `<button class="sii" data-a="sii" data-id="${esc(x.id)}">👁 Ver ${f ? 'factura' : 'boleta'} SII</button>${otro ? '<small>Revise el N°: en Power figura en otro proyecto.</small>' : ''}` : ''}</div>`}
     <div class="bts"><button class="b pr" data-a="ver" data-id="${esc(x.id)}">👁 Ver PDF</button><button class="b" data-a="bajar" data-id="${esc(x.id)}">⬇ Bajar / compartir</button>
-      ${pend ? `<button class="b" data-a="fact" data-id="${esc(x.id)}">✓ Facturado</button>` : `<button class="b" data-a="desf" data-id="${esc(x.id)}">↩ Por facturar</button>`}</div></div>`;
+      ${pend ? `<button class="b" data-a="fact" data-id="${esc(x.id)}">✓ Facturado</button>` : `<button class="b" data-a="desf" data-id="${esc(x.id)}">Deshacer facturado</button>`}</div></div>`;
 }
 
 /* ---------------- acciones ---------------- */
