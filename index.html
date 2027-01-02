@@ -3300,8 +3300,8 @@ const dteCliente = it => it.rutReceptor ? S.clientes.find(c => dteRut(c.rut) && 
 function dteProy(it) {   // {p, por} si hay un solo proyecto que calza; cand = otros posibles (para el selector)
   const ok = p => !archivado(p) && (p.documento || 'B') === it.dte;
   if (it.oc) { const L = bjPorOC(it.oc).filter(ok); if (L.length === 1) return {p: L[0], por: 'la OC ' + it.oc + ' del documento es la de este proyecto', cand: L}; }
-  const hs = [].concat(it.hes || [], it.has || []).filter(Boolean);   // HES/HAS citadas en las referencias de la factura
-  if (hs.length) { const L = S.proyectos.filter(p => ok(p) && hs.some(h => bjTiene(p, 'hes', h) || bjTiene(p, 'has', h))); if (L.length === 1) return {p: L[0], por: 'la HES/HAS ' + hs.join(', ') + ' del documento es de este proyecto', cand: L}; }
+  const hs = [].concat(it.hes || [], it.has || [], it.we || []).filter(Boolean);   // HES/HAS/WE citadas en el documento
+  if (hs.length) { const L = S.proyectos.filter(p => ok(p) && hs.some(h => ['hes', 'has', 'we'].some(k => bjTiene(p, k, h)))); if (L.length === 1) return {p: L[0], por: 'la HES/HAS/WE ' + hs.join(', ') + ' del documento es de este proyecto', cand: L}; }
   if (it.codigo) { const p = S.proyectos.find(x => String(x.codigo).toUpperCase() === String(it.codigo).toUpperCase()); if (p) return {p, por: 'el código ' + p.codigo + ' aparece en el documento', cand: [p]}; }
   const c = dteCliente(it);
   const cand = c ? S.proyectos.filter(p => ok(p) && p.mandante === c.nombre && ['Facturar', 'Solicitar HES/WE/HAS', 'En ejecución', 'Facturado'].includes(p.estado)) : [];
@@ -3509,7 +3509,7 @@ function vBandeja() {
     const op = q => `<option value="${q.id}" ${q.id === sel ? 'selected' : ''}>${esc(q.codigo)} · ${esc(projName(q)).slice(0, 60)} · ${esc(estadoTxt(q.estado, q.documento))}</option>`;
     const resto = S.proyectos.filter(q => !archivado(q) && (q.documento || 'B') === it.dte && !x.cand.some(c => c.id === q.id)).sort((a, b) => String(b.codigo).localeCompare(String(a.codigo)));
     const opts = (x.cand.length ? `<optgroup label="Candidatos">${x.cand.map(op).join('')}</optgroup>` : '') + `<optgroup label="Otros proyectos">${resto.map(op).join('')}</optgroup>`;
-    const monto = F ? (it.neto ? clp(it.neto) + ' neto' + (it.total ? `<span>${clp(it.total)} con IVA</span>` : '') : '') : (it.bruto ? clp(it.bruto) + ' bruto' : '');
+    const monto = F ? (it.neto ? clp(it.neto) + ' neto' + (it.total ? `<span>${clp(it.total)} con IVA</span>` : '') : '') : (it.bruto ? (it.liquido ? clp(it.liquido) + ' líquido' + `<span>${clp(it.bruto)} bruto</span>` : clp(it.bruto) + ' bruto') : '');
     const ver = (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Ver el PDF del SII (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver ${F ? 'factura' : 'boleta'}</button>`).join('');
     const desc = `<button class="bjm-desc" data-bja="descartar" data-id="${esc(it.id)}" title="Quita esta tarjeta (no cambia nada en Power; el PDF sigue guardado)">🗑 Descartar</button>`;
     const box = p && !cambiar
@@ -3519,7 +3519,7 @@ function vBandeja() {
           <select data-bjp="${esc(it.id)}"><option value="">Elegir proyecto…</option>${opts}</select><button class="btn bjo-ok" disabled>✓ Registrar ${F ? 'factura' : 'boleta'}…</button><span class="bjm-docs"><span class="bjm-lbl">Ver</span>${ver}</span>${desc}</div>`;
     return `<article class="bj-card bjm bjo"><div class="bjm-top"><span class="bjm-emp">${esc(cli ? cli.nombre : (it.rutReceptor ? 'RUT ' + rutFmt(it.rutReceptor) : 'Cliente sin identificar'))}</span><span class="small muted">correo recibido ${esc(fdate(it.recibido) || '')}</span></div>
       ${it.glosa ? `<div class="bjm-clave">${esc(it.glosa)}</div>` : ''}
-      <div class="bjm-nums"><span class="bjm-n bjm-nf"><small>${F ? 'FACTURA' : 'BOLETA'}</small>${esc(it.numero)}${it.fecha ? `<em class="bjf">${esc(fdate(it.fecha))}</em>` : '<em class="bjf w">⚠ sin fecha</em>'}</span>${it.oc ? `<span class="bjm-n"><small>OC</small>${esc(it.oc)}</span>` : ''}${[].concat(it.hes || []).map(h => `<span class="bjm-n"><small>HES</small>${esc(h)}</span>`).join('')}${[].concat(it.has || []).map(h => `<span class="bjm-n"><small>HAS</small>${esc(h)}</span>`).join('')}${monto ? `<span class="bjo-uf">${monto}</span>` : ''}</div>${box}</article>`;
+      <div class="bjm-nums"><span class="bjm-n bjm-nf"><small>${F ? 'FACTURA' : 'BOLETA'}</small>${esc(it.numero)}${it.fecha ? `<em class="bjf">${esc(fdate(it.fecha))}</em>` : '<em class="bjf w">⚠ sin fecha</em>'}</span>${it.oc ? `<span class="bjm-n"><small>OC</small>${esc(it.oc)}</span>` : ''}${[].concat(it.hes || []).map(h => `<span class="bjm-n"><small>HES</small>${esc(h)}</span>`).join('')}${[].concat(it.has || []).map(h => `<span class="bjm-n"><small>HAS</small>${esc(h)}</span>`).join('')}${[].concat(it.we || []).map(h => `<span class="bjm-n"><small>WE</small>${esc(h)}</span>`).join('')}${monto ? `<span class="bjo-uf">${monto}</span>` : ''}</div>${box}</article>`;
   };
   const docs = it => it.tipo === 'dte' ? `<b>${esc(dteNom(it))}</b>${it.fecha ? '<br><em class="bjf">' + esc(fdate(it.fecha)) + '</em>' : ''}` : ['hes', 'we', 'has', 'oc'].filter(k => it[k] && (k !== 'oc' || !(it.hes || it.we || it.has))).map(k => `<b>${k.toUpperCase()} ${esc(it[k])}</b>${it[k + 'Fecha'] ? '<br>' + fDoc(it, k) : ''}`).join('<br>');
   const filaLog = it => { const p = S.proyectos.find(x => x.id === it._apl), a = it._auto || {};

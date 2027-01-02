@@ -99,6 +99,9 @@ def pdf_texto(data):
     try:
         from pypdf import PdfReader
         r = PdfReader(io.BytesIO(data))
+        if r.is_encrypted:   # boletas del SII: cifradas (RC4) con clave de usuario vacía y sin permiso de copia; se leen igual
+            try: r.decrypt('')
+            except Exception: pass
         return '\n'.join((p.extract_text() or '') for p in r.pages[:6])
     except Exception:
         return ''
@@ -140,7 +143,7 @@ def partes(msg):
 # (Bandeja → Configurar: config/correo.rutFactura / rutBoleta). Así no se confunden con facturas de proveedores, donde ING es el receptor.
 # Los RUT no van en el código: el repositorio es público.
 DTE_TIT = {'F': re.compile(r'(?i)FACTURA\s+(?:NO\s+AFECTA\s+O\s+)?(?:EXENTA\s+)?ELECTR[OÓ]NICA'),
-           'B': re.compile(r'(?i)BOLETA\s+(?:DE\s+)?HONORARIOS\s+ELECTR[OÓ]NICA')}
+           'B': re.compile(r'(?i)BOLETA\s+(?:DE\s+)?HONORARIOS[\s\S]{0,120}?ELECTR[OÓ]NICA')}   # en la boleta real «ELECTRONICA» queda en otra línea, tras el nombre del emisor
 DTE_NO = re.compile(r'(?i)NOTA\s+DE\s+(?:CR[EÉ]DITO|D[EÉ]BITO)\s+ELECTR|GU[IÍ]A\s+DE\s+DESPACHO')
 RUT_RE = re.compile(r'(?<![\d.])(\d{1,2}\.?\d{3}\.?\d{3})\s*-\s*([\dkK])(?![\dA-Za-z])')
 REC_RE = re.compile(r'(?i)SE[ÑN]OR(?:\s*\(\s*ES\s*\)|ES)?|RECEPTOR|RAZ[OÓ]N\s+SOCIAL\s+RECEPTOR')
@@ -152,9 +155,11 @@ def rut_norm(s):
 def ruts_cfg(v):
     return {rut_norm(x) for x in re.split(r'[\s,;/]+', v) if rut_norm(x)} if isinstance(v, str) else {rut_norm(x) for x in (v or []) if rut_norm(x)}
 
+GUIONES = str.maketrans({'\u2212': '-', '\u2013': '-', '\u2010': '-', '\u2011': '-'})   # la boleta del SII usa «−» (U+2212) en el RUT
+
 def dte_tipo(t):
     """'F' (factura electrónica), 'B' (boleta de honorarios electrónica) o '' según el título del documento (primera parte del PDF)."""
-    cab = (t or '')[:2500]
+    cab = (t or '')[:2000].translate(GUIONES)   # el título va arriba; más abajo una OC puede citar «factura electrónica» en sus condiciones
     if not cab or DTE_NO.search(cab): return ''
     for k, rx in DTE_TIT.items():
         if rx.search(cab): return k
@@ -167,6 +172,7 @@ def pesos(s):
 def leer_dte(t, cfg):
     """Datos de una factura o boleta emitida por ING: {'dte': 'F'|'B', 'numero', 'fecha', 'rutEmisor', 'rutReceptor', 'neto'/'bruto', 'total', 'oc', 'glosa'}.
     None si no es un documento emitido con los RUT configurados (p. ej. factura de un proveedor)."""
+    t = (t or '').translate(GUIONES)
     k = dte_tipo(t)
     if not k: return None
     propios = ruts_cfg(cfg.get('rutFactura' if k == 'F' else 'rutBoleta'))
@@ -197,16 +203,21 @@ def leer_dte(t, cfg):
     else:
         m = re.search(r'(?i)TOTAL\s+HONORARIOS\s*:?\s*\$?\s*:?\s*([\d.]{1,15})', t)
         if m: out['bruto'] = pesos(m.group(1))
+        m = re.search(r'(?i)Impto\.?\s+Retenido\s*:?\s*\$?\s*:?\s*([\d.]{1,15})', t)
+        if m: out['retencion'] = pesos(m.group(1))
+        m = re.search(r'(?im)^\s*Total\s*:\s*\$?\s*:?\s*([\d.]{1,15})', t)
+        if m: out['liquido'] = pesos(m.group(1))
         g = re.search(r'(?i)Por\s+atenci[oó]n\s+profesional\s*:?\s*(.{4,200})', t)
-        if g: out['glosa'] = re.sub(r'\s+', ' ', g.group(1)).strip(' .:-')
+        if g: out['glosa'] = re.sub(r'\s+', ' ', re.sub(r'(\s+[\d.,]+)+\s*$', '', g.group(1))).strip(' .:-')
     # Referencias de la factura del SII: «Orden Compra N° …», «TipoDoc.HES N° …» (puede haber varias HES), «HAS N° …»
-    m = re.search(r'(?i)Orden\s+(?:de\s+)?(?:Compra|Servicios?)\s*N\s*[°ºo]?\.?\s*:?\s*(\d{6,12})', t)
+    m = re.search(r'(?i)Orden\s+(?:de\s+)?(?:Compra|Servicios?)\s*N\s*[°ºo]?\.?\s*:?\s*(\d{6,12})', t) \
+        or re.search(r'(?i)(?<!\d)(\d{8,12})\s*-\s*(?:WE|HES|HAS)\b', t)   # boleta: «<N° OC>-WE <N° WE>» en la línea de la glosa
     if m: out['oc'] = m.group(1)
     else:
         oc = extraer(t).get('oc')
         if oc: out['oc'] = oc[0]
     for k in ('hes', 'has', 'we'):
-        L = list(dict.fromkeys(re.findall(r'(?i)\b' + k + r'\b\s*N\s*[°ºo]?\.?\s*:?\s*(\d{6,12})', t)))
+        L = list(dict.fromkeys(re.findall(r'(?i)\b' + k + r'\b\s*(?:N\s*[°ºo]?\.?)?\s*:?\s*(\d{6,12})', t)))
         if L: out[k] = L
     if out['dte'] == 'F' and not out.get('glosa'):   # líneas de detalle entre «Codigo / Descripcion …» y «Referencias» / «MONTO NETO»
         L, dentro = [], False
@@ -215,6 +226,7 @@ def leer_dte(t, cfg):
             if dentro and re.search(r'(?i)^\s*(referencias|forma\s+de\s+pago|monto\s+neto|total|timbre)', ln): break
             if dentro:
                 x = re.sub(r'(\s+[\d.,]+)+\s*$', '', ln).strip(' -\t')
+                if re.search(r'(?i)%|\badic\.|^\s*valor\s*$|^[\d\s.,]+$', x): continue   # resto del encabezado de la tabla o solo números
                 if len(x) >= 3: L.append(re.sub(r'\s+', ' ', x))
         if L: out['glosa'] = ' · '.join(L[:3])[:200]
     if not out.get('glosa'):
@@ -430,20 +442,15 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     cuerpo, adj, pdfs, dtes = partes(msg)
     # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
     cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
-    nums, fuentes, lineas = {}, {}, []
-    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t, _ in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(n for n, _, _ in pdfs))]
-    for donde, t in origenes:
-        for k, (v, ctx, antes) in extraer(t).items():
-            if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
-            if antes and donde not in ('el asunto', 'el nombre de un adjunto') and antes not in lineas: lineas.append(antes)
-    pdf = '\n'.join(t for _, t, _ in pdfs)
     try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
     except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
     mid = (msg.get('Message-ID') or vid).strip()
     # facturas y boletas emitidas por ING: una tarjeta por documento (id fijo por tipo y N°: el mismo documento en dos buzones es una sola)
     for fn, t, data in dtes:
         d = leer_dte(t, cfg)
-        if not d: continue
+        if not d:   # no la emitió ING: si es una OC/HES que solo menciona «factura electrónica», se lee como siempre
+            if pdf_oficial(fn, t): pdfs.append((fn, t, data))
+            continue
         if d.get('_sinRut'): est['dteSinRut'] = est.get('dteSinRut', 0) + 1; continue
         if not d.get('numero'): est['dteSinNumero'] = est.get('dteSinNumero', 0) + 1; continue
         pid = d['dte'] + '-' + d['numero']
@@ -458,6 +465,13 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
                                          'correo': {'id': 'm' + hashlib.sha1(mid.encode()).hexdigest()[:14], 'recibido': rec, 'cuenta': est['cuenta']},
                                          'guardado': ahora.isoformat(), **{k: v for k, v in d.items() if not k.startswith('_')}}, 'sii_pdf'))
         items.append(di); est['documentos'] = est.get('documentos', 0) + 1
+    nums, fuentes, lineas = {}, {}, []
+    origenes = [('el asunto', asunto)] + [(f'el PDF adjunto «{n}»', t) for n, t, _ in pdfs] + [('el texto del correo', cuerpo_nuevo), ('el nombre de un adjunto', ' · '.join(n for n, _, _ in pdfs))]
+    for donde, t in origenes:
+        for k, (v, ctx, antes) in extraer(t).items():
+            if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
+            if antes and donde not in ('el asunto', 'el nombre de un adjunto') and antes not in lineas: lineas.append(antes)
+    pdf = '\n'.join(t for _, t, _ in pdfs)
     if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
     if dtes and not pdfs: return   # el N° de OC citado en una factura no es una OC nueva
     cods = codigos_proyecto('\n'.join([asunto, cuerpo_nuevo, pdf]), proyectos)
