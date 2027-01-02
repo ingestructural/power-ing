@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>EDP — Estados de pago · ING Estructural</title>
-<meta name="theme-color" content="#7A1F3D">
+<meta name="theme-color" content="#CA082B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="EDP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png?v=2">
+<link rel="icon" href="icon-192.png?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 <script>window.PW_CFG = {"url": "https://tayuwtdfeworgvnzmwkz.supabase.co", "key": "sb_publishable_bjPqOTlpvh2GdhlZyH9PjQ_CI8G-71h"};</script>
 <style>
-/* EDP — estados de pago por facturar. Colores: burdeo #7A1F3D + gris acero #8A949E (elegidos por ING, 2027-01-01).
+/* EDP — estados de pago por facturar. Colores: rojo ING #CA082B (ING 2027-01-02; antes burdeo #7A1F3D) + gris acero #8A949E (elegidos por ING, 2027-01-01).
    Pensada para iPad: en horizontal, lista a la izquierda y documento a la derecha; en vertical o teléfono, el documento se abre encima. */
-:root{--bd:#7A1F3D;--bd2:#5c1730;--ac:#8A949E;--fondo:#F2F3F5;--linea:#d9dce1;--tx:#111;--mu:#5f6670}
+:root{--bd:#CA082B;--bd2:#9E0622;--ac:#8A949E;--fondo:#F2F3F5;--linea:#d9dce1;--tx:#111;--mu:#5f6670}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--fondo);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:16px}
 button{font:inherit;cursor:pointer}
@@ -45,7 +45,7 @@ button{font:inherit;cursor:pointer}
 .cli{background:#fff;border:1px solid var(--linea);border-radius:10px;margin-bottom:10px;overflow:hidden}
 .ch{display:flex;align-items:center;gap:8px;padding:11px 12px;background:#e9ebee;border:0;width:100%;text-align:left}
 .ch b{flex:1;font-size:1.15rem;letter-spacing:.02em;color:#0b3d91}
-.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;padding:9px 12px;border-radius:8px;background:#7A1F3D;color:#fff}.tg span{font-weight:700;font-size:.9rem}.tg small{display:block;font-weight:400;font-size:.72rem;opacity:.85}.tg b{text-align:right;font-size:1.1rem}.tg i{display:block;font-style:normal;font-weight:400;font-size:.72rem;opacity:.85}.tgv{margin-left:auto;text-align:right;font-size:.95rem!important}.tg b,.tgv{white-space:nowrap}@media (max-width:620px){.tg{flex-wrap:wrap}.tg>span:first-child{flex-basis:100%}.tgv{margin-left:0;text-align:left}}.tg b small{display:block;font-weight:400;font-size:.78rem;opacity:.9}.uf .nl{display:block;font-weight:400;font-size:.68rem;color:var(--mu)}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;padding:9px 12px;border-radius:8px;background:#CA082B;color:#fff}.tg span{font-weight:700;font-size:.9rem}.tg small{display:block;font-weight:400;font-size:.72rem;opacity:.85}.tg b{text-align:right;font-size:1.1rem}.tg i{display:block;font-style:normal;font-weight:400;font-size:.72rem;opacity:.85}.tgv{margin-left:auto;text-align:right;font-size:.95rem!important}.tg b,.tgv{white-space:nowrap}@media (max-width:620px){.tg{flex-wrap:wrap}.tg>span:first-child{flex-basis:100%}.tgv{margin-left:0;text-align:left}}.tg b small{display:block;font-weight:400;font-size:.78rem;opacity:.9}.uf .nl{display:block;font-weight:400;font-size:.68rem;color:var(--mu)}
 .ch .tot{text-align:right;font-size:.85rem;font-weight:700}.ch .tot small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
 .cnt{background:var(--ac);color:#fff;border-radius:11px;min-width:24px;text-align:center;padding:1px 7px;font-size:.78rem;font-weight:700}
 .fl{color:var(--mu);font-size:.9rem;width:14px}
@@ -173,7 +173,7 @@ async function guardarEstado(x, cambio) {
 
 /* ---------------- pantallas ---------------- */
 function login(msg) {
-  $('#app').innerHTML = `<div class="login"><form class="bx" id="lf"><img class="i" src="icon-180.png" alt=""><h2>EDP</h2><div class="s">Estados de pago · ING Estructural</div>
+  $('#app').innerHTML = `<div class="login"><form class="bx" id="lf"><img class="i" src="icon-180.png?v=2" alt=""><h2>EDP</h2><div class="s">Estados de pago · ING Estructural</div>
     <label>Correo<input id="lm" type="email" autocomplete="username" required value="${esc(LS.get('edp_mail') || '')}"></label>
     <label>Contraseña<input id="lp" type="password" autocomplete="current-password" required></label>
     <button type="submit" id="lb">Entrar</button><div class="err" id="le">${esc(msg || '')}</div>
@@ -185,7 +185,7 @@ function login(msg) {
 function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; } PDFS.clear(); S.items = []; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
 
 function inicio() {
-  $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
+  $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png?v=2" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
       <div class="us"><span class="em">${esc(sess.email || '')}<br></span><button id="bLock"></button> <button id="bSalir">Salir</button></div><div class="logo"><img src="logo-ing.png" alt="ING Estructural"></div></div>
     <div class="main"><div class="lista" id="lista"></div><div class="visor" id="visor"></div></div>`;
   $('#bSalir').onclick = () => { if (confirm('¿Cerrar la sesión en este equipo?')) salir(); };
@@ -328,7 +328,7 @@ function lockMarca() { const b = $('#bLock'); if (!b) return; const on = !!LK.ge
 function lockPantalla() {
   if (bloqueado) return; bloqueado = true;
   const d = document.createElement('div'); d.className = 'lk'; d.id = 'lk';
-  d.innerHTML = `<div class="bx"><img class="i" src="icon-180.png" alt=""><h2>EDP</h2><p>Bloqueado. Use ${bioName()} para ver los estados de pago.</p>
+  d.innerHTML = `<div class="bx"><img class="i" src="icon-180.png?v=2" alt=""><h2>EDP</h2><p>Bloqueado. Use ${bioName()} para ver los estados de pago.</p>
     <button class="b pr" id="lkGo">🔓 Desbloquear con ${bioName()}</button><button class="b" id="lkPw">Usar contraseña</button>
     <form id="lkF" hidden><label>Contraseña<input id="lkIn" type="password" autocomplete="current-password"></label><button class="b pr" type="submit">Entrar</button></form>
     <div class="err" id="lkErr"></div></div>`;
