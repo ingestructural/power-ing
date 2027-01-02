@@ -196,7 +196,8 @@ function render() {
     const tot = lista.reduce((s, g) => s + monto(g), 0);
     const reg = lista.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
     const cf = D.config.get('app') || {};
-    const disp = +cf.disponible > 0 ? +cf.disponible : tot;
+    const dm = cf.disp || {}, dk = Object.keys(dm).filter(k => k <= mes && +dm[k] > 0).sort().pop(), dispFijo = dk ? +dm[dk] : (+cf.disponible > 0 ? +cf.disponible : 0);
+    const disp = dispFijo || tot;
     const GR = [['Familiares fijos', 'fam-fijo', 'fam'], ['Familiares variables', 'fam-var', 'fam'], ['Personales', 'personal', 'personal'], ['Oficina', 'oficina', 'oficina']];
     const filas = GR.map(([n, sc, t0]) => { const x = lista.filter(g => g.seccion === sc); const t = x.reduce((s, g) => s + monto(g), 0); const p = x.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
       return `<tr data-ir="${t0}"><td>${n}<small>presupuesto ${clp(t)}</small></td><td>${clp(p)}</td><td>${clp(Math.max(0, t - p))}</td></tr>`; }).join('');
@@ -215,7 +216,7 @@ function render() {
       <div class="card"><h2>Por grupo</h2><p class="note">Lo pagado hasta hoy y lo que queda por pagar. Toque un grupo para marcar sus pagos.</p>
         <table class="fx gx col"><tr><th></th><th>Pagado</th><th>Por pagar</th></tr>${filas}
         <tr class="tot"><td>Total</td><td>${clp(reg)}</td><td>${clp(Math.max(0, tot - reg))}</td></tr></table>
-        <button class="fl" id="bDisp2"><span>Presupuesto disponible${+cf.disponible > 0 ? '' : '<small>igual a la suma de los gastos · toque para cambiarlo</small>'}</span><span>${clp(disp)}</span></button>
+        <button class="fl" id="bDisp2"><span>Presupuesto disponible<small>${dispFijo ? (dk && dk !== mes ? 'el mismo de ' + esc(mesNom(dk).toLowerCase()) : 'fijado para este mes') : 'igual a la suma de los gastos'} · toque para cambiarlo</small></span><span>${clp(disp)}</span></button>
         <div class="fl tot"><span>Cuentas por pagar<small>disponible menos lo pagado; llega a $0 al pagar todo</small></span><span>${sg(saldo)}</span></div></div>
       <div class="card"><h2>Flujo próximos meses</h2><p class="note">Plata en cuentas hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos lo que falta pagar. Toque la tabla para poner la plata de hoy.</p>
         <table class="fx" id="bCaja"><tr><th></th>${flujo.map(r => `<th>${mc(r.m)}</th>`).join('')}</tr>
@@ -225,7 +226,7 @@ function render() {
         <tr class="tot"><td>= Queda</td>${flujo.map(r => `<td class="${r.fin < 0 ? 'neg' : ''}">${sg(r.fin)}</td>`).join('')}</tr></table>
         ${cf.caja == null ? '<p class="note">Falta ingresar la plata que hay hoy en las cuentas.</p>' : ''}</div>`;
     $('#main').querySelectorAll('[data-ir]').forEach(x => x.onclick = () => { tab = x.dataset.ir; render(); scrollTo(0, 0); });
-    $('#bDisp2').onclick = () => editarCfg('disponible', 'Presupuesto disponible del mes', disp, 'Déjelo en 0 para usar la suma de los gastos.');
+    $('#bDisp2').onclick = () => editarCfg('disp', 'Presupuesto disponible de ' + mesNom(mes).toLowerCase(), disp, 'Rige desde este mes hacia adelante, hasta que lo cambie. Déjelo en 0 para usar la suma de los gastos.');
     $('#bCaja').onclick = () => editarCfg('caja', 'Plata en cuentas hoy', caja, 'Suma de lo que hay hoy en las cuentas de la casa y la oficina.');
   } else if (tab === 'ingresos') {
     const L = ingresos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
@@ -254,7 +255,7 @@ function editarCfg(k, titulo, val, nota) {
     <label>Monto<input id="cVal" inputmode="numeric" value="${val || ''}"></label><div class="err" id="fErr"></div>
     <div class="acts"><button class="btn" id="bSave">Guardar</button><button class="btn g" id="bClose">Cerrar</button></div>`;
   $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
-  $('#bSave').onclick = async e => { e.preventDefault(); const cf = {...(D.config.get('app') || {})}; cf[k] = num($('#cVal').value); if (k === 'caja') cf.cajaFecha = hoy();
+  $('#bSave').onclick = async e => { e.preventDefault(); const cf = {...(D.config.get('app') || {})}; if (k === 'disp') { cf.disp = {...(cf.disp || {}), [mes]: num($('#cVal').value)}; delete cf.disponible; } else cf[k] = num($('#cVal').value); if (k === 'caja') cf.cajaFecha = hoy();
     try { await put('config', 'app', cf); $('#dlg').close(); } catch (er) { $('#fErr').textContent = 'No se pudo guardar.'; } };
   $('#dlg').showModal();
 }
@@ -533,7 +534,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0038';
+const VERSION = '20270102-0040';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
