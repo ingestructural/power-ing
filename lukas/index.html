@@ -106,10 +106,11 @@ main{padding:4px 10px 96px}
 .row>span:first-child{flex:1;min-width:0}
 .row .n{font-size:14.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .m{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.row[disabled]{opacity:1;cursor:default;color:var(--ink)}
 .row .r{display:flex;align-items:center;gap:5px}
 .row .v{font-size:14.5px;order:-1;font-weight:400}
 .ej{color:#c2185b;font-weight:400;width:8px;text-align:left;margin-left:-3px}
-.st{width:64px;position:relative;text-align:center;flex:none}.st .pill{display:block}
+.st{width:64px;position:relative;text-align:center;flex:none}.st .pill{display:block;white-space:nowrap;padding:0 3px}
 .st small{position:absolute;left:0;right:0;top:100%;margin-top:1px;font-size:7px;line-height:1;color:#9aa6b2;white-space:nowrap}
 .st:has(small){margin-top:-6px}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -189,6 +190,12 @@ const delMes = m => [...gastos.values()].filter(g => g.activo !== false && vigen
 const liq = x => x.tipo === 'Boleta' ? Math.round((+x.monto || 0) * (1 - RET)) : (+x.monto || 0);
 const esEst = s => s === 'fam-var' || s === 'personal';
 
+// ingresos de un mes: POWER (pagados por fecha de pago; emitidos por cobrar según el plazo) + los agregados a mano en Lukas
+function ingresosDe(m) {
+  const pw = docsPower(), man = [...D.ingresos].map(([id, d]) => ({id, src: 'lukas', ...d, liquido: liq(d)})).filter(x => !(x.ejemplo && pw.length));
+  return [...pw.filter(x => x.mes === m).map(x => ({...x, liquido: x.monto})), ...man.filter(x => x.mes === m)];
+}
+
 function render() {
   $('#mesTxt').textContent = mesNom(mes);
   document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-current', b.dataset.t === tab ? 'page' : 'false'));
@@ -208,7 +215,7 @@ function render() {
     const saldo = disp - reg, sg = v => (v < 0 ? '−' : '') + clp(Math.abs(v));
     // flujo: plata hoy + lo que entra − lo que falta pagar, mes actual y dos siguientes
     const hoyS = hoy(), caja = +cf.caja || 0;
-    const ingMes = (m, soloFuturo) => [...D.ingresos.values()].filter(x => x.mes === m && (!soloFuturo || (x.fecha || '') > hoyS)).reduce((s, x) => s + liq(x), 0);
+    const ingMes = (m, soloFuturo) => ingresosDe(m).filter(x => !soloFuturo || (x.src === 'power' ? !x.pagada : (x.fecha || '') > hoyS)).reduce((s, x) => s + x.liquido, 0);
     const gasMes = m => delMes(m).reduce((s, g) => s + ((vigente(g, m) || {}).monto || 0), 0);
     const m0 = mesDe(hoyS); let ini = caja; const flujo = [0, 1, 2].map(k => { const m = sumaMes(m0, k);
       const ent = ingMes(m, k === 0), sal = k === 0 ? Math.max(0, gasMes(m) - [...D.pagos.values()].filter(x => x.mes === m).reduce((s, x) => s + (+x.monto || 0), 0)) : gasMes(m);
@@ -233,16 +240,21 @@ function render() {
     $('#bDisp2').onclick = () => editarCfg('disp', 'Presupuesto disponible de ' + mesNom(mes).toLowerCase(), disp, 'Rige desde este mes hacia adelante, hasta que lo cambie. Déjelo en 0 para usar la suma de los gastos.');
     $('#bCaja').onclick = () => editarCfg('caja', 'Saldo en cuenta hoy', caja, 'Suma de lo que hay hoy en las cuentas de la casa y la oficina.');
   } else if (tab === 'ingresos') {
-    const L = ingresos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
-    const f = L.filter(x => x.tipo === 'Factura'), b = L.filter(x => x.tipo === 'Boleta');
-    const sf = f.reduce((s, x) => s + liq(x), 0), sb = b.reduce((s, x) => s + (+x.monto || 0), 0);
-    $('#main').innerHTML = `<section class="hero"><div class="lbl">Ingresos líquidos de ${esc(mesNom(mes).toLowerCase())}</div><div class="big">${clp(sf + Math.round(sb * (1 - RET)))}</div>
-      <div class="trio"><div><small>Facturas (neto)</small><b>${clp(sf)}</b></div><div><small>Boletas (bruto)</small><b>${clp(sb)}</b></div><div><small>Retención ${Math.round(RET * 100)} %</small><b>−${clp(Math.round(sb * RET))}</b></div></div></section>
-      <div class="card"><h2>Pagados en el mes</h2><p class="note">Facturas de ING Estructural por su monto neto (el IVA se va en el F29) y boletas con la retención de 2027 descontada. Después se leerán desde POWER.</p>
-      ${L.map(x => `<button class="row" data-i="${esc(x.id)}"><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}</span><span class="m">${esc([x.cliente, x.proyecto, x.fecha ? 'pagada ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(liq(x))}</span>${x.ejemplo ? '<span class="pill p-est">ejemplo</span>' : ''}</span></button>`).join('') || '<p class="note">No hay ingresos registrados este mes.</p>'}
-      ${puedeEscribir ? '<button class="add" data-addi="1">+ Agregar ingreso</button>' : ''}</div>`;
+    const L = ingresosDe(mes).sort((a, b) => (a.fechaC || a.fecha || '').localeCompare(b.fechaC || b.fecha || ''));
+    const cob = L.filter(x => x.src === 'lukas' || x.pagada), por = L.filter(x => x.src === 'power' && !x.pagada);
+    const sinFecha = docsPower().filter(x => !x.mes), cf = D.config.get('app') || {};
+    const tC = cob.reduce((s, x) => s + x.liquido, 0), tP = por.reduce((s, x) => s + x.liquido, 0);
+    const fila = x => `<button class="row" ${x.src === 'lukas' ? `data-i="${esc(x.id)}"` : 'disabled'}><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}${x.proyecto ? ' · ' + esc(x.proyecto) : ''}</span><span class="m">${esc([x.cliente, x.fecha ? 'emitida ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(x.liquido)}</span><span class="ej">${x.ejemplo ? '*' : ''}</span><span class="st">${x.src === 'lukas' || x.pagada ? `<span class="pill p-ok">Pagada</span><small>${x.fechaC || x.fecha ? esc((x.fechaC || x.fecha).slice(8, 10) + '-' + (x.fechaC || x.fecha).slice(5, 7)) : ''}</small>` : `<span class="pill p-no">Por cobrar</span><small>aprox. ${esc(x.fechaC.slice(8, 10) + '-' + x.fechaC.slice(5, 7))}</small>`}</span></span></button>`;
+    $('#main').innerHTML = `<section class="hero"><div class="lbl">Ingresos ${esc(mesNom(mes).toLowerCase())}</div><div class="big">${clp(tC + tP)}</div>
+      <div class="trio"><div><small>Cobrado</small><b class="vd">${clp(tC)}</b></div><div><small>Por cobrar</small><b class="rj">${clp(tP)}</b></div><div><small>Documentos</small><b>${L.length}</b></div></div></section>
+      <div class="card"><h2>Desde POWER</h2><p class="note">Facturas por su neto (el IVA va al F29) y boletas por el líquido. Pagadas según su fecha de pago; las por cobrar, ${cf.plazo ? cf.plazo + ' días después de emitidas' : 'sin fecha (no entran al flujo)'}.</p>
+      ${cob.map(fila).join('')}${por.map(fila).join('') || (cob.length ? '' : '<p class="note">No hay ingresos en este mes.</p>')}
+      <button class="fl" id="bPlazo"><span>Plazo de cobro de lo emitido<small>toque para cambiarlo</small></span><span>${cf.plazo ? cf.plazo + ' días' : 'sin plazo'}</span></button>
+      ${puedeEscribir ? '<button class="add" data-addi="1">+ Agregar ingreso a mano</button>' : ''}</div>
+      ${sinFecha.length ? `<div class="card"><h2>Sin fecha</h2><p class="note">${sinFecha.length} documentos: pagados sin fecha de pago en POWER, o por cobrar sin plazo. Suman ${clp(sinFecha.reduce((s, x) => s + x.monto, 0))} y no entran al flujo.</p></div>` : ''}`;
     $('#main').querySelectorAll('[data-i]').forEach(x => x.onclick = () => abrirIng(x.dataset.i));
     $('#main').querySelectorAll('[data-addi]').forEach(x => x.onclick = () => abrirIng(null));
+    $('#bPlazo').onclick = () => editarCfg('plazo', 'Plazo de cobro (días)', cf.plazo || '', 'Días desde la emisión en que se espera el pago de lo facturado y aún no pagado. 0 = no contarlo en el flujo.');
   } else {
     $('#main').innerHTML = TAB[tab].map(s => { const x = lista.filter(g => g.seccion === s).sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.nombre.localeCompare(b.nombre));
       const inact = [...gastos.values()].filter(g => g.seccion === s && g.activo === false);
@@ -427,12 +439,44 @@ async function cargar(silencioso) {
     const inv = Object.fromEntries(Object.entries(COLS).map(([k, v]) => [v, k]));
     for (const c in D) D[c] = new Map();
     (rows || []).forEach(r => { const c = inv[r.col]; if (c) D[c].set(r.id, r.data); });
+    await cargarPower();
     guardarCopia(); listo = true; derivar(); render();
     estado('Al día · ' + new Date().toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}) + ' · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}));
     await importarSiHay();
   } catch (e) { if (e.code === 'auth') return; estado(navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión: se muestra la última copia'); }
 }
 const estado = t => { const e = document.getElementById('estado'); if (e) e.textContent = t; };
+
+/* ---------- ingresos desde POWER (mismas credenciales; solo lectura): colecciones facturas, boletas y proyectos ---------- */
+const PW = {fac: [], bol: [], proy: new Map(), uf: 0};
+const RET_ANIO = {2020: .1075, 2021: .115, 2022: .1225, 2023: .13, 2024: .1375, 2025: .145, 2026: .1525, 2027: .16, 2028: .17};   // Ley 21.133 (retención boletas de honorarios)
+async function cargarPower() {
+  try {
+    const rows = await rest('GET', 'docs?select=col,id,data&col=in.(facturas,boletas,proyectos)&limit=20000');
+    PW.fac = []; PW.bol = []; PW.proy = new Map();
+    (rows || []).forEach(r => { if (r.col === 'facturas') PW.fac.push({id: r.id, ...r.data}); else if (r.col === 'boletas') PW.bol.push({id: r.id, ...r.data}); else PW.proy.set(r.id, r.data); });
+    LS.set('lukas_pw', {fac: PW.fac, bol: PW.bol, proy: [...PW.proy]});
+  } catch (e) { const c = LS.get('lukas_pw'); if (c) { PW.fac = c.fac || []; PW.bol = c.bol || []; PW.proy = new Map(c.proy || []); } }
+  try { const j = await (await fetch('../uf.json', {cache: 'no-store'})).json(); if (j && j.valor > 0) PW.uf = +j.valor; } catch (e) {}
+}
+const addDias = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+// cada documento: factura por su neto (el IVA va al F29); boleta por lo que llega a la cuenta (líquido si retiene el cliente)
+function docsPower() {
+  const cf = D.config.get('app') || {}, plazo = cf.plazo == null ? null : +cf.plazo, hoyS = hoy(), mHoy = mesDe(hoyS), out = [];
+  const uno = (d, tipo) => {
+    if (d.estado === 'Anulada' || !d.fecha) return;
+    const v = +d.valorUF || PW.uf; let monto;
+    if (tipo === 'Factura') monto = Math.round(Math.round((+d.montoUF || 0) * v) / 1.19);
+    else { const tot = d.ingreso === 'CLP' && +d.montoCLP ? +d.montoCLP : Math.round((+d.montoUF || 0) * v); const r = RET_ANIO[+d.fecha.slice(0, 4)] || RET; monto = (d.retiene || 'Receptor') === 'Receptor' ? tot - Math.round(tot * r) : tot; }
+    const pr = PW.proy.get(d.proyectoId) || {}, pagada = d.estado === 'Pagada';
+    let fechaC = null, prev = false;
+    if (pagada) fechaC = d.fechaPago || null;
+    else if (plazo) { fechaC = addDias(d.fecha, plazo); prev = true; if (mesDe(fechaC) < mHoy) fechaC = hoyS; }
+    out.push({id: 'pw_' + d.id, src: 'power', tipo, numero: d.numero, cliente: pr.mandante || '', proyecto: pr.codigo || '', monto, fecha: d.fecha, fechaC, pagada, prev, mes: fechaC ? mesDe(fechaC) : null});
+  };
+  PW.fac.forEach(d => uno(d, 'Factura')); PW.bol.forEach(d => uno(d, 'Boleta'));
+  return out;
+}
 
 /* ---------- carga inicial por enlace (#cargar=…): los datos viajan en el enlace, nunca en el repositorio ---------- */
 if (/^#cargar=/.test(location.hash)) { try { sessionStorage.setItem('lukas_cargar', location.hash.slice(8)); } catch (e) {} history.replaceState(null, '', location.pathname); }
@@ -538,7 +582,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0043';
+const VERSION = '20270102-0100';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
