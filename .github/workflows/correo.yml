@@ -6,7 +6,7 @@
 name: Correo → Bandeja POWER
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '0 0 31 2 *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,4 +35,4 @@ jobs:
           IMAP_VTR_PORT: ${{ secrets.IMAP_VTR_PORT || '110' }}
           IMAP_VTR_USER: ${{ secrets.IMAP_VTR_USER || 'jgaguilera@vtr.net' }}
           IMAP_VTR_PASS: ${{ secrets.IMAP_VTR_PASS }}
-        run: python3 .github/scripts/correo_power.py
+        run: python3 .github/scripts/verificar_rut.py
