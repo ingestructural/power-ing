@@ -205,13 +205,13 @@ function render() {
       const r = {m, ini, ent, sal, fin: ini + ent - sal}; ini = r.fin; return r; });
     const mc = m => MESES[+m.slice(5) - 1].slice(0, 3);
     $('#main').innerHTML = `<section class="hero"><div class="lbl">Presupuesto disponible de ${esc(mesNom(mes).toLowerCase())}</div><div class="big" id="bDisp">${clp(disp)}</div>
-      <div class="trio"><div><small>Gastos del mes</small><b>${clp(tot)}</b></div><div><small>Pagado</small><b class="vd">${clp(reg)}</b></div><div><small>Saldo por pagar</small><b class="rj">${sg(saldo)}</b></div></div></section>
+      <div class="trio"><div><small>Gastos del mes</small><b>${clp(tot)}</b></div><div><small>Pagado</small><b class="vd">${clp(reg)}</b></div><div><small>Cuentas por pagar</small><b class="rj">${sg(saldo)}</b></div></div></section>
       ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados con *). Reemplácelos por los reales tocando cada gasto.</div>' : ''}
       <div class="card"><h2>Por grupo</h2><p class="note">Lo pagado hasta hoy y lo que queda por pagar. Toque un grupo para marcar sus pagos.</p>
         <table class="fx gx col"><tr><th></th><th>Pagado</th><th>Por pagar</th></tr>${filas}
         <tr class="tot"><td>Total</td><td>${clp(reg)}</td><td>${clp(Math.max(0, tot - reg))}</td></tr></table>
         <button class="fl" id="bDisp2"><span>Presupuesto disponible${+cf.disponible > 0 ? '' : '<small>igual a la suma de los gastos · toque para cambiarlo</small>'}</span><span>${clp(disp)}</span></button>
-        <div class="fl tot"><span>Saldo disponible<small>disponible menos lo pagado; llega a $0 al pagar todo</small></span><span>${sg(saldo)}</span></div></div>
+        <div class="fl tot"><span>Cuentas por pagar<small>disponible menos lo pagado; llega a $0 al pagar todo</small></span><span>${sg(saldo)}</span></div></div>
       <div class="card"><h2>Flujo próximos meses</h2><p class="note">Plata en cuentas hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos lo que falta pagar. Toque la tabla para poner la plata de hoy.</p>
         <table class="fx" id="bCaja"><tr><th></th>${flujo.map(r => `<th>${mc(r.m)}</th>`).join('')}</tr>
         <tr><td>Inicio</td>${flujo.map(r => `<td class="${r.ini < 0 ? 'neg' : ''}">${sg(r.ini)}</td>`).join('')}</tr>
@@ -528,7 +528,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0026';
+const VERSION = '20270102-0033';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
