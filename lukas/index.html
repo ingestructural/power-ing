@@ -209,7 +209,7 @@ function render() {
       const ent = ingMes(m, k === 0), sal = k === 0 ? Math.max(0, gasMes(m) - [...D.pagos.values()].filter(x => x.mes === m).reduce((s, x) => s + (+x.monto || 0), 0)) : gasMes(m);
       const r = {m, ini, ent, sal, fin: ini + ent - sal}; ini = r.fin; return r; });
     const mc = m => MESES[+m.slice(5) - 1].slice(0, 3);
-    $('#main').innerHTML = `<section class="hero"><div class="lbl">Presupuesto disponible de ${esc(mesNom(mes).toLowerCase())}</div><div class="big" id="bDisp">${clp(disp)}</div>
+    $('#main').innerHTML = `<section class="hero"><div class="lbl">Presupuesto ${esc(mesNom(mes).toLowerCase())}</div><div class="big" id="bDisp">${clp(disp)}</div>
       <div class="trio"><div><small>Gastos del mes</small><b>${clp(tot)}</b></div><div><small>Pagado</small><b class="vd">${clp(reg)}</b></div><div><small>Cuentas por pagar</small><b class="rj">${sg(saldo)}</b></div></div></section>
       ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados con *). Reemplácelos por los reales tocando cada gasto.</div>' : ''}
       <div class="card"><h2>Por grupo</h2><p class="note">Lo pagado hasta hoy y lo que queda por pagar. Toque un grupo para marcar sus pagos.</p>
@@ -533,7 +533,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0036';
+const VERSION = '20270102-0038';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
