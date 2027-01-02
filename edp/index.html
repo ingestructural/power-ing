@@ -49,14 +49,16 @@ button{font:inherit;cursor:pointer}
 .ch .tot{text-align:right;font-size:.85rem;font-weight:700}.ch .tot small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
 .cnt{background:var(--ac);color:#fff;border-radius:11px;min-width:24px;text-align:center;padding:1px 7px;font-size:.78rem;font-weight:700}
 .fl{color:var(--mu);font-size:.9rem;width:14px}
-.ep{padding:11px 12px 11px 10px;border-top:1px solid #eceef1;border-left:5px solid var(--ac)}
-.ep.fx{border-left-color:#c9cdd3;background:#fafafa}.ep.sel{background:#f6eef1}
+/* cada EP en su propio marco (ING 2027-01-02): separados entre sí, borde izquierdo gris = por facturar · verde = facturado */
+.eps{padding:10px;display:flex;flex-direction:column;gap:12px;background:var(--fondo)}
+.ep{padding:9px 12px 11px 10px;background:#fff;border:1.5px solid var(--ac);border-left-width:6px;border-radius:9px}
+.ep.fx{border-left-color:#15803D}.ep.sel{background:#f6eef1}
 .ep .l1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .ep .n{font-weight:700;font-size:.95rem}
 .tag{display:inline-block;font-size:.66rem;font-weight:700;padding:2px 6px;border-radius:3px;background:var(--ac);color:#fff;margin-left:6px;vertical-align:2px;letter-spacing:.02em}
 .tag.f{background:#15803D}.tag.c{background:#fff;color:var(--mu);border:1px solid var(--ac)}
 .ep .uf{text-align:right;font-weight:700;white-space:nowrap}.ep .uf small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
-.ep .p{font-size:.92rem;font-weight:700;margin:3px 0 2px}
+.ep .p{font-size:.98rem;font-weight:700;line-height:1.25;margin:4px 0 2px}.ep .ti{min-width:0}
 .ep .m{font-size:.78rem;color:#3f4650;line-height:1.45}
 .oc{color:#0b3d91;font-weight:700;border:1px solid #0b3d91;border-radius:3px;padding:0 3px}
 .ep .fa{font-size:.78rem;color:var(--bd);margin-top:3px;font-weight:600}
@@ -245,7 +247,7 @@ function pinta() {
     ${!S.cargado ? '' : !clis.length ? `<div class="vacio">${S.q ? 'Sin resultados.' : S.tab === 'pend' ? 'No hay estados de pago por facturar.' : 'No hay estados de pago en esta vista.'}</div>` :
       clis.map(k => { const xs = grupos.get(k), t = xs.reduce((a, x) => a + monto(x), 0), ab = abierto(k);
         return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(t)}</span><span class="cnt">${xs.length}</span></button>
-          ${ab ? xs.map(tarjeta).join('') : ''}</div>`; }).join('')}`;
+          ${ab ? `<div class="eps">${xs.map(tarjeta).join('')}</div>` : ''}</div>`; }).join('')}`;
   L.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; pinta(); });
   const q = $('#q'); q.oninput = () => { S.q = q.value; const p = q.selectionStart; pinta(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
   $('#bAct').onclick = () => cargar();
@@ -259,9 +261,8 @@ function tarjeta(x) {
   const det = f ? `Factura · neto ${uf(x.baseUF)} + IVA ${uf(x.ivaUF)} = total ${uf(x.totalUF)} UF` : `Boleta de honorarios · bruto ${uf(x.baseUF)} UF · líquido ${uf(x.liqUF)} UF`;
   const cs = siiDe(x), otro = cs && cs.pids.length && !cs.pids.includes(String(x.pid));
   return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
-    <div class="l1"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span>
+    <div class="l1"><div class="ti"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span><div class="p">${esc(x.proyecto)}</div></div>
       <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos(monto(x))}</span></div>
-    <div class="p">${esc(x.proyecto)}</div>
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
     ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}${cs ? `<button class="sii" data-a="sii" data-id="${esc(x.id)}">👁 Ver ${f ? 'factura' : 'boleta'} SII</button>${otro ? '<small>Revise el N°: en Power figura en otro proyecto.</small>' : ''}` : ''}</div>`}
     <div class="bts"><button class="b pr" data-a="ver" data-id="${esc(x.id)}">👁 Ver PDF</button><button class="b" data-a="bajar" data-id="${esc(x.id)}">⬇ Bajar / compartir</button>
