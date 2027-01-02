@@ -250,16 +250,17 @@ function render() {
     const cob = L.filter(x => x.src === 'lukas' || x.pagada), por = L.filter(x => x.src === 'power' && !x.pagada);
     const sinFecha = docsPower().filter(x => !x.mes), cf = D.config.get('app') || {};
     const tC = cob.reduce((s, x) => s + x.liquido, 0), tP = por.reduce((s, x) => s + x.liquido, 0);
-    const fila = x => `<button class="row" ${x.src === 'lukas' ? `data-i="${esc(x.id)}"` : 'disabled'}><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}${x.proyecto ? ' · ' + esc(x.proyecto) : ''}</span><span class="m">${esc([x.cliente, x.fecha ? 'emitida ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(x.liquido)}</span><span class="ej">${x.ejemplo ? '*' : ''}</span><span class="st">${x.src === 'lukas' || x.pagada ? `<span class="pill p-ok">Pagada</span><small>${x.fechaC || x.fecha ? esc((x.fechaC || x.fecha).slice(8, 10) + '-' + (x.fechaC || x.fecha).slice(5, 7)) : ''}</small>` : `<span class="pill p-no">Por pagar</span><small>aprox. ${esc(x.fechaC.slice(8, 10) + '-' + x.fechaC.slice(5, 7))}</small>`}</span></span></button>`;
+    const fila = x => `<button class="row" ${x.src === 'lukas' ? `data-i="${esc(x.id)}"` : !x.pagada && puedeEscribir ? `data-pw="${esc(x.docId)}"` : 'disabled'}><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}${x.proyecto ? ' · ' + esc(x.proyecto) : ''}</span><span class="m">${esc([x.cliente, x.fecha ? 'emitida ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(x.liquido)}</span><span class="ej">${x.ejemplo ? '*' : ''}</span><span class="st">${x.src === 'lukas' || x.pagada ? `<span class="pill p-ok">Pagada</span><small>${x.fechaC || x.fecha ? esc((x.fechaC || x.fecha).slice(8, 10) + '-' + (x.fechaC || x.fecha).slice(5, 7)) : ''}</small>` : !x.est ? '<span class="pill p-est">Sin fecha</span><small>toque para poner</small>' : `<span class="pill p-no">${x.atr ? 'Atrasada' : 'Por pagar'}</span><small>${x.fija ? '' : 'aprox. '}${esc(x.est.slice(8, 10) + '-' + x.est.slice(5, 7))}</small>`}</span></span></button>`;
     $('#main').innerHTML = `<section class="hero"><div class="lbl">Ingresos ${esc(mesNom(mes).toLowerCase())}</div><div class="big">${clp(tC + tP)}</div>
       <div class="trio"><div><small>Pagados</small><b class="vd">${clp(tC)}</b></div><div><small>Por pagar</small><b class="rj">${clp(tP)}</b></div><div><small>Documentos</small><b>${L.length}</b></div></div></section>
       <div class="card"><h2>Desde POWER</h2><p class="note">Facturas por su neto (el IVA va al F29) y boletas por el líquido. Pagadas en su fecha de pago; las por pagar, en su fecha estimada de pago.</p>${pwEstado()}
       <table class="fx col itot"><tr><th></th><th>Pagados</th><th>Por pagar</th><th>Total</th></tr><tr class="tot"><td>Suma</td><td>${clp(tC)}</td><td>${clp(tP)}</td><td>${clp(tC + tP)}</td></tr></table>
       ${cob.map(fila).join('')}${por.map(fila).join('') || (cob.length ? '' : '<p class="note">No hay ingresos en este mes.</p>')}
-      <button class="fl" id="bPlazo"><span>Plazos de pago por cliente<small>${esc((cf.plazos || []).map(p => p.c + ' ' + p.d + ' d').join(' · ') || 'sin clientes')} · otros: ${cf.plazo ? cf.plazo + ' días' : 'no se cuentan'}</small></span><span>editar</span></button>
+      <button class="fl" id="bPlazo"><span>Plazos de pago por cliente<small>${esc(plazosCfg().map(p => p.c + ' ' + p.d + ' d').join(' · ') || 'sin clientes')} · otros: ${cf.plazo ? cf.plazo + ' días' : 'no se cuentan'}</small></span><span>editar</span></button>
       ${puedeEscribir ? '<button class="add" data-addi="1">+ Agregar ingreso a mano</button>' : ''}</div>
-      ${sinFecha.length ? `<div class="card"><h2>Sin fecha</h2><p class="note">${sinFecha.length} documentos: emitidos y aún no pagados, o pagados sin fecha de pago en POWER. Suman ${clp(sinFecha.reduce((s, x) => s + x.monto, 0))} y no entran al flujo.</p></div>` : ''}`;
+      ${sinFecha.length ? `<div class="card"><h2>Sin fecha · ${clp(sinFecha.reduce((s, x) => s + x.monto, 0))}</h2><p class="note">No entran al flujo hasta que tengan fecha. Toque uno para poner la fecha en que van a pagar.</p>${sinFecha.map(x => fila({...x, liquido: x.monto})).join('')}</div>` : ''}`;
     $('#main').querySelectorAll('[data-i]').forEach(x => x.onclick = () => abrirIng(x.dataset.i));
+    $('#main').querySelectorAll('[data-pw]').forEach(x => x.onclick = () => fechaDoc(x.dataset.pw));
     $('#main').querySelectorAll('[data-addi]').forEach(x => x.onclick = () => abrirIng(null));
     $('#bPlazo').onclick = editarPlazos;
   } else {
@@ -274,10 +275,23 @@ function render() {
   $('#main').querySelectorAll('[data-g]').forEach(b => b.onclick = () => abrir(b.dataset.g));
   $('#main').querySelectorAll('[data-add]').forEach(b => b.onclick = () => abrir(null, b.dataset.add));
 }
+function fechaDoc(id) {
+  const x = docsPower().find(d => d.docId === id); if (!x) return;
+  const cf = D.config.get('app') || {};
+  $('#frm').innerHTML = `<h3>${esc(x.tipo)} N° ${esc(x.numero)}</h3><p class="note" style="margin:0;color:var(--mut)">${esc([x.cliente, x.proyecto, clp(x.monto)].filter(Boolean).join(' · '))}. Fecha en que espera que la paguen. Cuando POWER la marque pagada, manda la fecha real.</p>
+    <label>Fecha de pago esperada<input id="cF" type="date" value="${esc(x.est || '')}"></label><div class="err" id="fErr"></div>
+    <div class="acts"><button class="btn" id="bSave">Guardar</button>${(cf.fechas || {})[id] ? '<button class="btn g" id="bDel">Usar plazo</button>' : ''}<button class="btn g" id="bClose">Cerrar</button></div>`;
+  const guardar = async v => { const f = {...(cf.fechas || {})}; if (v) f[id] = v; else delete f[id];
+    try { await put('config', 'app', {...cf, fechas: f}); $('#dlg').close(); } catch (er) { $('#fErr').textContent = 'No se pudo guardar.'; } };
+  $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
+  $('#bSave').onclick = e => { e.preventDefault(); const v = $('#cF').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { $('#fErr').textContent = 'Elija una fecha.'; return; } guardar(v); };
+  if ($('#bDel')) $('#bDel').onclick = e => { e.preventDefault(); guardar(null); };
+  $('#dlg').showModal();
+}
 function editarPlazos() {
   const cf = D.config.get('app') || {};
   $('#frm').innerHTML = `<h3>Plazos de pago</h3><p class="note" style="margin:0;color:var(--mut)">Una línea por cliente: nombre = días. Basta una parte del nombre como aparece en POWER. Lo emitido y no pagado entra al flujo en la fecha de emisión más esos días.</p>
-    <label>Clientes<textarea id="cPl" rows="6" style="width:100%;font:inherit">${esc((cf.plazos || []).map(p => p.c + ' = ' + p.d).join('\n'))}</textarea></label>
+    <label>Clientes<textarea id="cPl" rows="6" style="width:100%;font:inherit">${esc(plazosCfg().map(p => p.c + ' = ' + p.d).join('\n'))}</textarea></label>
     <label>Otros clientes (días; vacío = no contarlos)<input id="cOt" inputmode="numeric" value="${cf.plazo || ''}"></label><div class="err" id="fErr"></div>
     <div class="acts"><button class="btn" id="bSave">Guardar</button><button class="btn g" id="bClose">Cerrar</button></div>`;
   $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
@@ -493,8 +507,10 @@ function pwEstado() {
 }
 // plazos por cliente: config.plazos = [{c: 'texto del mandante', d: días}]; calza si el mandante en POWER contiene ese texto
 const normTxt = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const PLAZOS_DEF = [{c: 'Inchalam', d: 30}, {c: 'Camanchaca', d: 30}, {c: 'CMPC', d: 7}, {c: 'Arauco', d: 7}];   // plazos habituales (ING, 02-01-2027); editables en la app
+const plazosCfg = () => (D.config.get('app') || {}).plazos || PLAZOS_DEF;
 function plazoDe(mandante, general) {
-  const m = normTxt(mandante), L = (D.config.get('app') || {}).plazos || [];
+  const m = normTxt(mandante), L = plazosCfg();
   const x = m && L.find(p => p.c && m.includes(normTxt(p.c)));
   return x ? +x.d : general;
 }
@@ -506,10 +522,11 @@ function docsPower() {
     if (tipo === 'Factura') monto = Math.round(Math.round((+d.montoUF || 0) * v) / 1.19);
     else { const tot = d.ingreso === 'CLP' && +d.montoCLP ? +d.montoCLP : Math.round((+d.montoUF || 0) * v); const r = RET_ANIO[+d.fecha.slice(0, 4)] || RET; monto = (d.retiene || 'Receptor') === 'Receptor' ? tot - Math.round(tot * r) : tot; }
     const pr = PW.proy.get(d.proyectoId) || {}, pagada = d.estado === 'Pagada', plazo = plazoDe(pr.mandante, plazoG);
-    let fechaC = null, prev = false;
+    let fechaC = null, prev = false, est = null, fija = false, atr = false;
     if (pagada) fechaC = d.fechaPago || null;
-    else if (plazo) { fechaC = addDias(d.fecha, plazo); prev = true; if (mesDe(fechaC) < mHoy) fechaC = hoyS; }
-    out.push({id: 'pw_' + d.id, src: 'power', tipo, numero: d.numero, cliente: pr.mandante || '', proyecto: pr.codigo || '', monto, fecha: d.fecha, fechaC, pagada, prev, mes: fechaC ? mesDe(fechaC) : null});
+    else { est = (cf.fechas || {})[d.id] || null; fija = !!est; if (!est && plazo) est = addDias(d.fecha, plazo);
+      if (est) { prev = true; atr = est < hoyS; fechaC = atr ? hoyS : est; } }
+    out.push({id: 'pw_' + d.id, src: 'power', tipo, numero: d.numero, cliente: pr.mandante || '', proyecto: pr.codigo || '', monto, fecha: d.fecha, fechaC, est, fija, atr, docId: d.id, pagada, prev, mes: fechaC ? mesDe(fechaC) : null});
   };
   PW.fac.forEach(d => uno(d, 'Factura')); PW.bol.forEach(d => uno(d, 'Boleta'));
   return out;
@@ -626,7 +643,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0250';
+const VERSION = '20270102-0330';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
