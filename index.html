@@ -1901,12 +1901,12 @@ const ETAPAS = [
   {k: 'factu',  t: 'Facturar',         d: 'Facturar o emitir boleta', c: '#E5484D', e: ['Facturar']},
   {k: 'solic',  t: 'Solicitar', ts: 'HES/WE/HAS · ODC', d: 'Pedir al cliente las referencias (HES/WE/HAS) o la orden de compra', c: '#4FB3E8', e: ['Solicitar HES/WE/HAS','Solicitar ODC']},
   {k: 'ejec',   t: 'En ejecución',     d: 'Trabajo en curso', c: '#D4D41F', e: ['En ejecución']},
-  {k: 'cobro',  t: 'Por cobrar',       d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
+  {k: 'cobro',  t: 'En proceso de pago', d: 'Facturado o boleta emitida, esperando pago', c: '#2F6FDB', e: ['Facturado']},
   {k: 'oferta', t: 'En oferta',        d: 'Cotizaciones enviadas, sin adjudicar', c: '#15803D', e: ['En oferta']},
   {k: 'pagados', t: 'Pagados',         d: 'Proyectos pagados', c: '#94A3B8', e: ['Pagado']},
   {k: 'cerr',   t: 'No adjudicado', d: 'No adjudicado · cancelado · suspendido/terminado', c: '#111111', e: [EST_ST, 'No adjudicado', 'Cancelado']} ];
 const etapaDe = e => (ETAPAS.find(x => x.e.includes(e)) || {}).k || '';
-// «Total a ingresar» (recuadro superior, clic): proyectos adjudicados en curso = Facturar + Solicitar + En ejecución + Por cobrar
+// «Total a ingresar» (recuadro superior, clic): proyectos adjudicados en curso = Facturar + Solicitar + En ejecución + En proceso de pago
 const ING_ET = ['factu','solic','ejec','cobro'];
 const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</span>`;
 // Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
@@ -1946,7 +1946,7 @@ function etapasHtml(base, act, nArch) {
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar · neto/líquido</small><b>${uf(adj.pfN)} UF</b><em>proyectos en «Facturar»</em><span class="ps">${clp(adj.pfA || 0)} · total OC ${uf(adj.ufN)} UF</span></div>
-    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y Por cobrar. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
+    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y En proceso de pago. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>facturas y boletas emitidas</em></div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
@@ -2019,6 +2019,7 @@ const EST_VIS = {
   });
   // selector de estado sobre la etiqueta
   css += `.est-wrap{position:relative;display:inline-block;cursor:pointer;border-radius:5px} .est-wrap .pill.pe::after{content:'▾';margin-left:6px;font-size:.95em;opacity:.8}`;
+  css += `.pagbtn{margin-left:6px;padding:3px 9px;border:1px solid #15803d;background:#fff;color:#15803d;border-radius:4px;font:700 11px/1.3 inherit;cursor:pointer;vertical-align:middle;white-space:nowrap} .pagbtn:hover{background:#15803d;color:#fff} .pagf{font-size:11px;color:#15803d;margin-top:2px} .pagdlg{max-width:420px}`;
   css += `.est-sel{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0;margin:0;padding:0;appearance:none;-webkit-appearance:none}`;
   css += `.est-wrap:hover .pill.pe,.est-sel:focus-visible+*{filter:brightness(.93)} .est-wrap:focus-within{outline:2px solid var(--ing,#0060c1);outline-offset:2px}`;
   const st = document.createElement('style'); st.id = 'estColores'; st.textContent = css; document.head.appendChild(st);
@@ -2031,10 +2032,44 @@ function estSelProy(p) {
   if (VISOR()) return pillProy(p.estado, p.documento);
   return `<span class="est-wrap" title="Cambiar estado">${pillProy(p.estado, p.documento)}<select class="est-sel" data-estp="${p.id}" aria-label="Cambiar estado de ${esc(p.codigo)}">${estadosSel(p.estado).map(e => `<option value="${e}" ${e === p.estado ? 'selected' : ''}>${estadoTxt(e, p.documento)}</option>`).join('')}</select></span>`; }
 // al pasar un proyecto a «Pagado», sus facturas y boletas pendientes quedan pagadas; devuelve cuántas cambió
-async function pagarDocsProy(pid) { let n = 0;
+async function pagarDocsProy(pid, fecha) { let n = 0;
   for (const col of ['facturas', 'boletas']) for (const d of S[col].filter(x => x.proyectoId === pid && !['Pagada','Anulada'].includes(x.estado))) {
-    const {id: did, ...dr} = d; await put(col, did, {...dr, estado: 'Pagada', fechaPago: dr.fechaPago || today()}); n++; }
+    const {id: did, ...dr} = d; await put(col, did, {...dr, estado: 'Pagada', fechaPago: dr.fechaPago || fecha || today()}); n++; }
   return n; }
+/* Fecha de pagado (ING 2027-01-01): día en que el mandante pagó el proyecto (hoy por defecto, editable). Se guarda en el
+   proyecto como `fechaPagado` (AAAA-MM-DD) para que otras aplicaciones (Lucas, flujo de ingresos) la lean desde la misma base.
+   Botón «✓ Pagado» junto a la etiqueta en En proceso de pago; también al elegir «Pagado» en la lista de estados. */
+/* Resumen del pago para otras aplicaciones (Lukas): p.pago = {fecha, codigo, docs:[{tipo,numero,fecha,montoUF,totalCLP,recibidoCLP}], recibidoCLP}.
+   docs = facturas/boletas no anuladas que quedan pagadas con esta fecha (las pendientes + las ya pagadas ese mismo día).
+   recibidoCLP: factura = total con IVA; boleta = líquido si retiene el receptor (cliente), bruto si retiene el emisor. */
+function pagoResumen(pid, fecha) { const p = proyById(pid), docs = [];
+  for (const [col, tipo] of [['facturas', 'F'], ['boletas', 'B']]) for (const d of S[col].filter(x => x.proyectoId === pid && x.estado !== 'Anulada' && (x.estado !== 'Pagada' || (x.fechaPago || '') === fecha))) {
+    const k = tipo === 'F' ? calcFactura(d) : calcBoleta(d), rec = tipo === 'F' ? k.total : ((d.retiene || 'Receptor') === 'Receptor' ? k.liq : k.total);
+    docs.push({tipo, numero: d.numero ?? '', fecha: d.fecha || '', montoUF: +(d.montoUF || 0), totalCLP: k.total, recibidoCLP: rec}); }
+  return {fecha, codigo: p ? p.codigo : '', docs, recibidoCLP: docs.reduce((a, x) => a + x.recibidoCLP, 0)}; }
+function pagBtnHtml(p) { if (p.estado !== 'Facturado' || VISOR()) return '';
+  return `<button type="button" class="pagbtn" data-pagar="${p.id}" title="Marcar como pagado e indicar la fecha de pagado">✓ Pagado</button>`; }
+const pagTag = p => p.estado === 'Pagado' && p.fechaPagado ? `<div class="pagf">Pagado el ${fdate(p.fechaPagado)}</div>` : '';
+function pagarDialog(pid, sel) {
+  const p = proyById(pid); if (!p) return; const antes = p.estado;
+  $('#overlayRoot').innerHTML = `<div class="overlay" id="ov"><div class="drawer pagdlg" role="dialog" aria-modal="true"><h3>Marcar como pagado</h3>
+    <p class="small" style="margin:0 0 10px"><b>${esc(p.codigo)}</b> · ${esc(mandCorto(p.mandante))} · ${esc(projNameVis(p))}</p>
+    <form class="form" id="pgf"><label class="full">Fecha de pagado<input id="pgFecha" type="date" value="${today()}" max="${today()}" required></label></form>
+    <p class="small muted" style="margin:6px 0 0">Por defecto es hoy; cámbiela si el pago llegó otro día. Las facturas o boletas pendientes del proyecto quedan pagadas con esta fecha.</p>
+    <div class="err" id="err"></div>
+    <div class="actions"><div style="display:flex;gap:8px"><button class="btn" id="pgOk">✓ Marcar pagado</button><button class="btn ghost" id="pgNo">Cancelar</button></div></div></div></div>`;
+  const inp = $('#pgFecha'); inp.focus();
+  const no = () => { if (sel) sel.value = antes; closeEditor(); };
+  const go = async e => { e && e.preventDefault(); const f = inp.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return $('#err').textContent = 'Indique la fecha de pagado.';
+    if (f > today()) return $('#err').textContent = 'La fecha de pagado no puede ser posterior a hoy.';
+    $('#pgOk').disabled = true; const {id, ...old} = p;
+    try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, estado: 'Pagado', fechaPagado: f, pago: pagoResumen(id, f), pagoAuto: false, fechaCancel: '', motivoCancel: ''});
+      const n = await pagarDocsProy(id, f); closeEditor();
+      toast(`${p.codigo}: pagado el ${fdate(f)}${docsPagMsg(n)}`); }
+    catch (er) { $('#pgOk').disabled = false; $('#err').textContent = 'No se pudo guardar (' + (er.code || er.message) + ')'; } };
+  $('#pgOk').onclick = go; $('#pgf').onsubmit = go; $('#pgNo').onclick = no; $('#ov').onclick = e => { if (e.target.id === 'ov') no(); };
+}
 const docsPagMsg = n => n ? ` · ${n} documento${n===1?'':'s'} marcado${n===1?'':'s'} como pagado${n===1?'':'s'}` : '';
 // Una sola vez (Germán, 02-12-2026): «Suspendido / Terminado» pasa a «Cancelado», motivo «Detenido por el mandante»
 // y fecha de hoy si no tenía. Solo cambia estado, fecha y motivo de cancelación; el resto del proyecto queda igual.
@@ -2104,6 +2139,25 @@ async function toggleVerif(pid) { const p = proyById(pid); if (!p) return; const
 async function desarchivar(pid) { const p = proyById(pid); if (!p) return; const {id, ...old} = p;
   try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, archivo: 0, archivadoEl: ''}); toast(`${p.codigo} sacado del archivo histórico`); }
   catch (e) { toast('No se pudo sacar del archivo (' + (e.code || e.message) + ')'); } }
+/* Una sola vez (ING 2027-01-02, «completa todo»): proyectos Pagado sin fecha de pagado toman la fecha de pago más reciente
+   de sus facturas/boletas pagadas, y su resumen `pago` con esos documentos. Marca pagoAuto: true (fecha estimada desde documentos).
+   Solo llena vacíos; proyectos sin documentos pagados con fecha quedan sin fecha. */
+let migFP = false;
+function migrarFechaPagado() {
+  if (migFP || VISOR()) return; migFP = true;
+  const ps = S.proyectos.filter(p => p.estado === 'Pagado' && !p.fechaPagado); if (!ps.length) return;
+  (async () => { let n = 0;
+    for (const p of ps) {
+      const ds = [...S.facturas.map(d => [d, 'F']), ...S.boletas.map(d => [d, 'B'])].filter(([d]) => d.proyectoId === p.id && d.estado === 'Pagada' && d.fechaPago);
+      if (!ds.length) continue;
+      const f = ds.map(([d]) => d.fechaPago).sort().pop();
+      const docs = ds.map(([d, tipo]) => { const k = tipo === 'F' ? calcFactura(d) : calcBoleta(d);
+        return {tipo, numero: d.numero ?? '', fecha: d.fecha || '', montoUF: +(d.montoUF || 0), totalCLP: k.total, recibidoCLP: tipo === 'F' ? k.total : ((d.retiene || 'Receptor') === 'Receptor' ? k.liq : k.total), fechaPago: d.fechaPago}; });
+      const {id, ...old} = p;
+      try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento,
+        fechaPagado: f, pago: {fecha: f, codigo: p.codigo, docs, recibidoCLP: docs.reduce((a, x) => a + x.recibidoCLP, 0)}, pagoAuto: true}); n++; } catch (e) {} }
+    if (n) toast(`${n} proyecto${n === 1 ? '' : 's'} pagado${n === 1 ? '' : 's'}: fecha de pagado completada con la de su último documento pagado.`); })();
+}
 function migrarSuspendidos() {
   if (migST || VISOR()) return; migST = true;
   const ps = S.proyectos.filter(p => p.estado === EST_ST); if (!ps.length) return;
@@ -2118,9 +2172,10 @@ async function cambiarEstadoProy(pid, estado, sel) {
   if (estado === 'Cancelado') { if (sel) sel.value = p.estado; openEditor('proyectos', pid);
     const es = document.getElementById('e-estado'); if (es) { es.value = 'Cancelado'; es.dispatchEvent(new Event('input', {bubbles: true})); }
     toast('Para cancelar indique la fecha y el motivo, y guarde.'); return; }
+  if (estado === 'Pagado') return pagarDialog(pid, sel);
   const {id, ...old} = p, antes = p.estado;
-  try { await put('proyectos', id, {...old, estado, fechaCancel: '', motivoCancel: '', ...(EST_RESUELTO.includes(estado) ? {} : {archivo: 0})});
-    const n = estado === 'Pagado' ? await pagarDocsProy(id) : 0;
+  try { await put('proyectos', id, {...old, estado, fechaCancel: '', motivoCancel: '', fechaPagado: '', pago: null, ...(EST_RESUELTO.includes(estado) ? {} : {archivo: 0})});
+    const n = 0;
     toast(`${p.codigo}: ${estadoTxt(antes, p.documento)} → ${estadoTxt(estado, p.documento)}${docsPagMsg(n)}`); }
   catch (e) { if (sel) sel.value = antes; toast('No se pudo cambiar el estado (' + (e.code || e.message) + ')'); } }
 const utaFor = y => (P().utas && P().utas[y]) || P().uta;
@@ -2140,7 +2195,7 @@ function render() {
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
-  migrarSuspendidos(); migrarClientesSII(); archivarAnio();
+  migrarSuspendidos(); migrarClientesSII(); archivarAnio(); migrarFechaPagado();
   try { coAuto(); } catch (e) {}
   try { bjAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, codigos: vCodigos, estadisticas: vEstadisticas, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
@@ -2285,7 +2340,7 @@ function vProyectos() {
       <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}${edpEnvioTag(p)}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
       <td class="n cen mto" title="${p.documento==='F' ? 'Total c/IVA ' + uf(p.montoUF) + ' UF' : 'Bruto ' + uf(p.montoUF) + ' UF'}">${uf((p.montoUF || 0) * kNL(p))}<span class="l2">${clp(Math.round(m.totalCLP * kNL(p)))}<i>${tNL(p)}</i></span>${cotTag(p)}</td><td class="nw" title="Fecha de emisión (elaboración) del proyecto">${p.creado ? fdate(p.creado) : '—'}</td>
-      <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span>${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
+      <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}${pagBtnHtml(p)}</span>${pagTag(p)}${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
       <td class="n c-pct">${m.pctF==null?'—':`${pct(m.pctF)}<span class="pbar"><i style="width:${Math.max(0,Math.min(100,m.pctF*100))}%"></i></span>`}</td></tr>`; }).join('')}</tbody></table></div>`
   : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}`;
 }
@@ -2301,7 +2356,7 @@ function cardProy(p) {
   const m = proyMetrics(p);
   const refs = [['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x => x[1]).map(x => x[0] === 'OC' ? `<b class="ocb">OC ${esc(x[1])}</b>` : x[0] + ' ' + esc(x[1])).join(' · ');
   return `<div class="pcard click ${p.estado==='Cancelado'?'cancel':''} ${p.documento==='F'?'f':'b'} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
-    <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}</span></div>
+    <div class="pc-top"><span class="code" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</span><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}${pagBtnHtml(p)}</span></div>${pagTag(p)}
     <div class="pc-mandt">${esc(p.mandante)}</div>
     <div class="pc-name pc-pnom">${esc(projNameVis(p))}</div>
     <div class="pc-sub">${[rutDe(p.mandante) ? '<span class="rutm" style="display:inline">' + esc(rutDe(p.mandante)) + '</span>' : '', p.contacto ? esc(TITLE(p.contacto)) : ''].filter(Boolean).join(' · ')}${refs ? `${rutDe(p.mandante) || p.contacto ? '<br>' : ''}<span class="refl">${refs}</span>` : ''}${edpEnvioTag(p)}</div>
@@ -3743,6 +3798,7 @@ function bindPane() {
   const fe = $('#fEstado', pane); if (fe) fe.onchange = () => { S.fEstado = fe.value; render(); };
   pane.querySelectorAll('[data-archanio]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.archAnio = +b.dataset.archanio; render(); });
   pane.querySelectorAll('[data-verif]').forEach(b => b.onclick = ev => { ev.stopPropagation(); ev.preventDefault(); toggleVerif(b.dataset.verif); });
+  pane.querySelectorAll('[data-pagar]').forEach(b => b.onclick = ev => { ev.stopPropagation(); ev.preventDefault(); pagarDialog(b.dataset.pagar); });
   pane.querySelectorAll('[data-desarch]').forEach(b => b.onclick = ev => { ev.stopPropagation(); ev.preventDefault(); if (confirm('¿Sacar este proyecto del archivo histórico? Volverá a la etapa de su estado.')) desarchivar(b.dataset.desarch); });
   pane.querySelectorAll('[data-etapa]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.etapa = b.dataset.etapa; S.fEstado = ''; S.q = ''; try { localStorage.setItem('pw_etapa', S.etapa); } catch (e) {} render(); });
   pane.querySelectorAll('[data-festado]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const v = b.dataset.festado; S.fEstado = (v && S.fEstado === v) ? '' : v; render(); });
@@ -3866,6 +3922,7 @@ function openEditor(kind, id, preProy, pre) {
       <label>Fecha de entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
       <label title="Se anota sola cuando el proyecto deja «En oferta». Puede corregirla. Se usa en Estadísticas para medir la duración real (adjudicación → primera factura o boleta).">Fecha de adjudicación<input id="e-fechaAdj" type="date" value="${r.fechaAdj||''}"></label>
       <label>Estado del proyecto<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
+      <label id="w-fp" title="Día en que el mandante pagó. Lo leen otras aplicaciones (flujo de ingresos).">Fecha de pagado<input id="e-fechaPagado" type="date" value="${r.fechaPagado||''}"></label>
       <label id="w-fc">Fecha de cancelación<input id="e-fechaCancel" type="date" value="${r.fechaCancel||''}"></label>
       <label id="w-mc">Motivo de cancelación<select id="e-motivoCancel"><option value="">Elegir…</option>${MOTIVOS.map(m=>`<option ${m===r.motivoCancel?'selected':''}>${m}</option>`).join('')}</select></label>
       <div class="terc full"><div class="rt">Pagos a terceros — monto fijo (lo que debes pagar de este proyecto)</div>
@@ -4350,7 +4407,7 @@ function edpCelda(id) {
   return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
 }
 // aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en la etapa Facturar:
-// al registrar la factura/boleta en Power el proyecto pasa a «Por cobrar» y el aviso desaparece (la etapa ya lo dice).
+// al registrar la factura/boleta en Power el proyecto pasa a «En proceso de pago» y el aviso desaparece (la etapa ya lo dice).
 function edpEnvioTag(p) {
   if (p.estado !== 'Facturar') return '';
   const eps = p.eps || [], e = eps[eps.length - 1];
@@ -4359,7 +4416,7 @@ function edpEnvioTag(p) {
   if ([...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) return '';
   const x = edpDe(p.id, e.n), n = esc(e.num), lin = (cls, t, tit) => `<span class="edp-lin"><span class="edp-tag${cls}" title="${esc(tit)}">EP ${n} · ${t}</span></span>`;
   if (!x) return lin(' edp-no', 'SIN ENVIAR', 'Este estado de pago no se ha enviado para facturar (botón «📤 Enviar para facturar» al emitirlo)');
-  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Falta registrar la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' en Power para que el proyecto pase a Por cobrar.'); }
+  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Falta registrar la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' en Power para que el proyecto pase a En proceso de pago.'); }
   return lin('', 'ENVIADO ' + esc(fdate(x.dadoEl).slice(0, 5)), 'Enviado para facturar el ' + fdate(x.dadoEl));
 }
 function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
@@ -4821,6 +4878,7 @@ function updateCalc(kind, rec) {
   if (kind === 'proyectos') {
     const canc = val('estado') === 'Cancelado';
     $('#w-fc').hidden = !canc; $('#w-mc').hidden = !canc;
+    { const pag = val('estado') === 'Pagado', fp = $('#e-fechaPagado'); $('#w-fp').hidden = !pag; if (pag && fp && !fp.value) fp.value = today(); }
     { const isNew = val('mandante') === '__new'; const wn = $('#w-newcli'); if (wn) wn.hidden = !isNew;
       const man = mandanteSel(), an = +val('anio'); const pc = $('#prevCode');
       if (pc) pc.textContent = !rec ? (man && an ? nextCodigo(man, an).codigo : '(elija mandante)') : (man === rec.mandante && an === rec.anio ? rec.codigo + ' (sin cambio)' : (man && an ? rec.codigo + ' → ' + nextCodigo(man, an, rec.id, an === rec.anio ? rec.nGen : 0).codigo : '')); }
@@ -4873,7 +4931,7 @@ async function save(kind, rec) {
       const eM = document.getElementById('e-montoUF'), sinTocar = eM && eM.dataset.cot === '1' && eM.value === eM.dataset.ini;
       const sigueCot = rec && rec._orig && val('documento') === rec.documento && ((rec._cot && Math.abs((m || 0) - rec.montoUF) < 0.005) || sinTocar);
       const base = {mandante, anio, oc: val('oc').trim(), ocTipo: val('ocTipo') || '', hes: val('hes').trim(), has: val('has').trim(), we: val('we').trim(), ocFecha: val('ocFecha') || '', hesFecha: val('hesFecha') || '', hasFecha: val('hasFecha') || '', weFecha: val('weFecha') || '', planta: UP((val('planta')||'').trim()), carpetaRuta: (val('carpetaRuta')||'').trim(), proyecto: UP(val('proyecto').trim().replace(/\s+/g, ' ')), descripcion: '', contacto: TITLE(val('contacto').trim()), documento: sigueCot ? rec._orig.documento : val('documento'),
-        montoUF: sigueCot ? rec._orig.montoUF : m, entrega: val('entrega'), fechaAdj: val('fechaAdj') || '', estado, fechaCancel: estado==='Cancelado' ? val('fechaCancel') : '', motivoCancel: estado==='Cancelado' ? val('motivoCancel') : '', obs: val('obs')};
+        montoUF: sigueCot ? rec._orig.montoUF : m, entrega: val('entrega'), fechaAdj: val('fechaAdj') || '', estado, fechaPagado: estado==='Pagado' ? (val('fechaPagado') || today()) : '', pago: null, fechaCancel: estado==='Cancelado' ? val('fechaCancel') : '', motivoCancel: estado==='Cancelado' ? val('motivoCancel') : '', obs: val('obs')};
       if (S.proyectos.some(p => projName(p) === base.proyecto && (!rec || p.id !== rec.id))) return err.textContent = 'Ya existe un proyecto con ese nombre.';
       base.creado = val('creado') || (rec ? rec.creado || '' : today());
       if (!EST_RESUELTO.includes(estado)) base.archivo = 0;   // vuelve a vigente: sale del archivo histórico
@@ -4891,8 +4949,9 @@ async function save(kind, rec) {
         const cur = proyById(rec.id) || rec; if (cur.eps) base.eps = cur.eps;   // estados de pago emitidos (pueden haberse registrado con la ficha abierta)
         if (document.getElementById('e-epObs')) { base.epAv = leerEP(); base.epObs = (val('epObs') || '').trim(); }
         if (mandante !== rec.mandante || anio !== rec.anio) { extra = {...nextCodigo(mandante, anio, rec.id, anio === rec.anio ? rec.nGen : 0), historial: [...(rec.historial || []), {codigo: rec.codigo, fecha: today(), motivo: 'Cambio de mandante o año'}]}; }
+        if (estado === 'Pagado') { const pr = rec.pago && rec.estado === 'Pagado' ? rec.pago : pagoResumen(rec.id, base.fechaPagado); base.pago = {...pr, fecha: base.fechaPagado, codigo: extra.codigo || rec.codigo}; }
         await put('proyectos', rec.id, {...old, ...base, ...extra});
-        const nPag = estado === 'Pagado' && rec.estado !== 'Pagado' ? await pagarDocsProy(rec.id) : 0;   // al marcar el proyecto como pagado, sus documentos pendientes quedan pagados
+        const nPag = estado === 'Pagado' && rec.estado !== 'Pagado' ? await pagarDocsProy(rec.id, base.fechaPagado) : 0;   // al marcar el proyecto como pagado, sus documentos pendientes quedan pagados
         toast((extra.codigo ? `Proyecto guardado · código ${rec.codigo} → ${extra.codigo}` : 'Proyecto guardado') + docsPagMsg(nPag)); }
       else { const c = nextCodigo(mandante, anio), nid = uid(), dat = {...base, ...c, ...(PRE_EXTRA || {}), ...(cpQuiere ? {carpPend: true} : {})}; await put('proyectos', nid, dat); if (cpRuta) setTimeout(() => cpCrear(nid, CP_LADOS[0], cpRuta, dat), 400); else if (cpQuiere) setTimeout(cpBtn, 400); toast('Proyecto ' + c.codigo + ' creado'); if (PRE_BJ) { try { await bjMark(PRE_BJ, 'Proyecto ' + c.codigo + ' creado · ' + fdate(today())); } catch (e) {} } PRE_EXTRA = null; PRE_BJ = null; }
     } else {
