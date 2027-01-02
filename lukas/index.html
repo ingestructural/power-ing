@@ -148,6 +148,7 @@ nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-heigh
 
 .fl>span:last-child{white-space:nowrap;margin-left:8px}
 nav button{font-size:14px!important;letter-spacing:-.01em}
+.msg.err{background:#fde8e8;color:#b42318}.pwok{color:#1a7f37!important;font-size:12px}
 </style>
 </head>
 <body>
@@ -197,7 +198,7 @@ const esEst = s => s === 'fam-var' || s === 'personal';
 
 // ingresos de un mes: POWER (pagados por fecha de pago; emitidos por cobrar según el plazo) + los agregados a mano en Lukas
 function ingresosDe(m) {
-  const pw = docsPower(), man = [...D.ingresos].map(([id, d]) => ({id, src: 'lukas', ...d, liquido: liq(d)})).filter(x => !(x.ejemplo && pw.length));
+  const pw = docsPower(), man = [...D.ingresos].map(([id, d]) => ({id, src: 'lukas', ...d, liquido: liq(d)})).filter(x => !x.ejemplo);
   return [...pw.filter(x => x.mes === m).map(x => ({...x, liquido: x.monto})), ...man.filter(x => x.mes === m)];
 }
 
@@ -234,7 +235,7 @@ function render() {
         <tr class="tot"><td>Total</td><td>${clp(reg)}</td><td>${clp(Math.max(0, tot - reg))}</td></tr></table>
         <button class="fl" id="bDisp2"><span>Presupuesto disponible<small>${dispFijo ? (dk && dk !== mes ? 'el mismo de ' + esc(mesNom(dk).toLowerCase()) : 'fijado para este mes') : 'igual a la suma de los gastos'} · toque para cambiarlo</small></span><span>${clp(disp)}</span></button>
         <div class="fl tot"><span>Cuentas por pagar<small>disponible menos lo pagado; llega a $0 al pagar todo</small></span><span>${sg(saldo)}</span></div></div>
-      <div class="card"><h2>Flujo próximos meses</h2><p class="note">Saldo en cuenta hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos los gastos del presupuesto. Rojo: saldo en contra. Toque la tabla para poner el saldo de hoy.</p>
+      <div class="card"><h2>Flujo próximos meses</h2><p class="note">Saldo en cuenta hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos los gastos del presupuesto. Rojo: saldo en contra. Toque la tabla para poner el saldo de hoy.</p>${PW.ok === true && (PW.fac.length + PW.bol.length) ? '' : pwEstado()}
         <table class="fx" id="bCaja"><tr><th></th>${flujo.map(r => `<th>${mc(r.m)}</th>`).join('')}</tr>
         <tr><td>Saldo inicial</td>${flujo.map(r => `<td class="${r.ini < 0 ? 'neg' : ''}">${sg(r.ini)}</td>`).join('')}</tr>
         <tr><td>+ Entra</td>${flujo.map(r => `<td>${clp(r.ent)}</td>`).join('')}</tr>
@@ -252,7 +253,7 @@ function render() {
     const fila = x => `<button class="row" ${x.src === 'lukas' ? `data-i="${esc(x.id)}"` : 'disabled'}><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}${x.proyecto ? ' · ' + esc(x.proyecto) : ''}</span><span class="m">${esc([x.cliente, x.fecha ? 'emitida ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(x.liquido)}</span><span class="ej">${x.ejemplo ? '*' : ''}</span><span class="st">${x.src === 'lukas' || x.pagada ? `<span class="pill p-ok">Pagada</span><small>${x.fechaC || x.fecha ? esc((x.fechaC || x.fecha).slice(8, 10) + '-' + (x.fechaC || x.fecha).slice(5, 7)) : ''}</small>` : `<span class="pill p-no">Por pagar</span><small>aprox. ${esc(x.fechaC.slice(8, 10) + '-' + x.fechaC.slice(5, 7))}</small>`}</span></span></button>`;
     $('#main').innerHTML = `<section class="hero"><div class="lbl">Ingresos ${esc(mesNom(mes).toLowerCase())}</div><div class="big">${clp(tC + tP)}</div>
       <div class="trio"><div><small>Pagados</small><b class="vd">${clp(tC)}</b></div><div><small>Por pagar</small><b class="rj">${clp(tP)}</b></div><div><small>Documentos</small><b>${L.length}</b></div></div></section>
-      <div class="card"><h2>Desde POWER</h2><p class="note">Facturas por su neto (el IVA va al F29) y boletas por el líquido. Pagadas en su fecha de pago; las por pagar, en su fecha estimada de pago.</p>
+      <div class="card"><h2>Desde POWER</h2><p class="note">Facturas por su neto (el IVA va al F29) y boletas por el líquido. Pagadas en su fecha de pago; las por pagar, en su fecha estimada de pago.</p>${pwEstado()}
       <table class="fx col itot"><tr><th></th><th>Pagados</th><th>Por pagar</th><th>Total</th></tr><tr class="tot"><td>Suma</td><td>${clp(tC)}</td><td>${clp(tP)}</td><td>${clp(tC + tP)}</td></tr></table>
       ${cob.map(fila).join('')}${por.map(fila).join('') || (cob.length ? '' : '<p class="note">No hay ingresos en este mes.</p>')}
       <button class="fl" id="bPlazo"><span>Fecha estimada de pago<small>días tras la emisión, para lo no pagado · toque para cambiar</small></span><span>${cf.plazo ? cf.plazo + ' días' : 'sin definir'}</span></button>
@@ -455,19 +456,28 @@ async function cargar(silencioso) {
 const estado = t => { const e = document.getElementById('estado'); if (e) e.textContent = t; };
 
 /* ---------- ingresos desde POWER (mismas credenciales; solo lectura): colecciones facturas, boletas y proyectos ---------- */
-const PW = {fac: [], bol: [], proy: new Map(), uf: 0};
+const PW = {fac: [], bol: [], proy: new Map(), uf: 0, ok: null, cuando: ''};
 const RET_ANIO = {2020: .1075, 2021: .115, 2022: .1225, 2023: .13, 2024: .1375, 2025: .145, 2026: .1525, 2027: .16, 2028: .17};   // Ley 21.133 (retención boletas de honorarios)
 async function cargarPower() {
   try {
     const rows = await rest('GET', 'docs?select=col,id,data&col=in.(facturas,boletas,proyectos)&limit=20000');
     PW.fac = []; PW.bol = []; PW.proy = new Map();
     (rows || []).forEach(r => { if (r.col === 'facturas') PW.fac.push({id: r.id, ...r.data}); else if (r.col === 'boletas') PW.bol.push({id: r.id, ...r.data}); else PW.proy.set(r.id, r.data); });
-    LS.set('lukas_pw', {fac: PW.fac, bol: PW.bol, proy: [...PW.proy]});
-  } catch (e) { const c = LS.get('lukas_pw'); if (c) { PW.fac = c.fac || []; PW.bol = c.bol || []; PW.proy = new Map(c.proy || []); } }
+    PW.ok = true; PW.cuando = new Date().toISOString();
+    LS.set('lukas_pw', {fac: PW.fac, bol: PW.bol, proy: [...PW.proy], cuando: PW.cuando});
+  } catch (e) { PW.ok = false; const c = LS.get('lukas_pw'); if (c) { PW.fac = c.fac || []; PW.bol = c.bol || []; PW.proy = new Map(c.proy || []); PW.cuando = c.cuando || ''; } }
   try { const j = await (await fetch('../uf.json', {cache: 'no-store'})).json(); if (j && j.valor > 0) PW.uf = +j.valor; } catch (e) {}
 }
 const addDias = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 // cada documento: factura por su neto (el IVA va al F29); boleta por lo que llega a la cuenta (líquido si retiene el cliente)
+function pwEstado() {
+  const n = PW.fac.length + PW.bol.length, f = PW.cuando ? new Date(PW.cuando) : null;
+  const fh = f ? String(f.getDate()).padStart(2, '0') + '-' + String(f.getMonth() + 1).padStart(2, '0') + ' ' + f.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}) : '';
+  if (PW.ok === false) return `<div class="msg err">No se pudo leer POWER.${f ? ' Se muestra la última lectura (' + fh + ').' : ' No hay lectura anterior: los ingresos no están cargados.'}</div>`;
+  if (PW.ok && !n) return '<div class="msg err">POWER respondió, pero no hay facturas ni boletas en esta cuenta.</div>';
+  if (PW.ok) return `<p class="note pwok">Leído de POWER ${fh}: ${PW.fac.length} facturas y ${PW.bol.length} boletas en total.</p>`;
+  return '';
+}
 function docsPower() {
   const cf = D.config.get('app') || {}, plazo = cf.plazo == null ? null : +cf.plazo, hoyS = hoy(), mHoy = mesDe(hoyS), out = [];
   const uno = (d, tipo) => {
@@ -589,7 +599,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0203';
+const VERSION = '20270102-0242';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
