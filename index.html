@@ -1166,6 +1166,8 @@ nav.tabs .tgrp{font-size:.66rem}
 .imp .ir.tot{border-top:1px solid var(--line);margin-top:1px;padding-top:1px}.imp .ir.tot i{font-weight:700}
 .imp .ir.ppm-falta i .f,.imp .ir.ppm-falta b{color:#b45309;font-weight:700}
 .et-sum .ps{display:block;font-size:.72rem;color:var(--muted);font-family:var(--ff-m)}
+.et-sum .dif{display:block;font-size:.66rem;color:#b45309;font-weight:700;line-height:1.2;margin-top:2px;cursor:help}
+.spl{display:block;font-size:.64rem;color:#2F6FDB;font-weight:700;font-family:var(--ff-m);white-space:nowrap;line-height:1.25} .spl b{color:#b45309}
 .lreal{display:block;font-size:.72rem;color:#1d4ed8;font-weight:700;font-family:var(--ff-m);white-space:nowrap}
 .et-sum .lreal{font-size:1.1rem;line-height:1.25;font-variant-numeric:tabular-nums}.et-sum .lreal i{font-size:.62rem}
 .et .lreal,.pc-mon .lreal{font-size:.64rem;white-space:normal;line-height:1.15}
@@ -2022,6 +2024,9 @@ const hayPPM = () => ppmFor(new Date().getFullYear()) > 0;
 const tNL = p => p.documento === 'F' ? 'neto' : 'líquido';
 // línea azul «Líquido real» (ING 2027-01-02): bajo cada neto/líquido en $, el neto de facturas menos PPM; boletas igual a su líquido
 const kR = p => p.documento === 'F' ? 1 - ppmFor(new Date().getFullYear()) : 1;
+// línea «Sin pago» bajo el monto de los proyectos en «En proceso de pago»: lo que suma el proyecto en ese cuadro
+const spLin = p => { if (p.estado !== 'Facturado') return ''; const sp = sinPago(p);
+  return `<span class="spl" title="Facturas/boletas emitidas sin pago, con la UF de cada documento (${p.documento === 'F' ? 'neto sin IVA' : 'líquido, menos retención'}). Es lo que este proyecto suma en «En proceso de pago».">${sp.c ? `Sin pago ${uf(sp.u)} UF · ${clp(sp.n)}` : '<b>⚠ Sin factura/boleta pendiente</b>'}</span>`; };
 const lReal = v => hayPPM() && Math.round(v) ? `<span class="lreal" title="Líquido real: neto de facturas menos PPM ${pct(ppmFor(new Date().getFullYear()))} (se paga en el F29) · boletas: bruto menos retención">${clp(Math.round(v))}<i>(−PPM)</i></span>` : '';
 const lRealY = (v, y) => ppmFor(y) > 0 ? `<span class="lreal" title="Líquido real: neto menos PPM ${pct(ppmFor(y))} (se paga en el F29)">${clp(Math.round(v * (1 - ppmFor(y))))}<i>(−PPM)</i></span>` : '';
 const tFac = () => hayPPM() ? 'facturas: neto − PPM ' + pct(ppmFor(new Date().getFullYear())) : 'facturas sin IVA';
@@ -2036,14 +2041,34 @@ function pfAhoraNL(p, m) {
   }
   return (m.porFacturar || 0) * kNL(p);
 }
+// emitido sin pago de un proyecto (ING 2027-01-02): facturas y boletas no pagadas ni anuladas, con la UF guardada en cada documento
+// (al emitirse el monto en pesos queda fijo; las antiguas sin UF propia usan ufDocs). u = UF neto/líquido · n = $ neto (factura) o líquido
+// (boleta, retención de su año) · t = $ total c/IVA o bruto · r = azul (−PPM). Misma cifra en «Emitido sin pago» y en «En proceso de pago».
+function sinPago(p) {
+  const o = {u: 0, n: 0, t: 0, r: 0, c: 0}, kr = kR(p), iva = P().iva;
+  S.facturas.forEach(f => { if (f.proyectoId !== p.id || f.estado === 'Anulada' || f.estado === 'Pagada') return; const k = calcFactura(f);
+    o.u += (f.montoUF || 0) / (1 + iva); o.n += k.neto; o.t += k.total; o.r += Math.round(k.neto * kr); o.c++; });
+  S.boletas.forEach(b => { if (b.proyectoId !== p.id || b.estado === 'Anulada' || b.estado === 'Pagada') return; const k = calcBoleta(b);
+    o.u += (b.montoUF || 0) * (1 - k.r); o.n += k.liq; o.t += k.total; o.r += k.liq; o.c++; });
+  return o; }
 function sumProy(ps) {
   const y = new Date().getFullYear(), v = P().ufRef;
   return ps.reduce((a, p) => { const m = proyMetrics(p), F = p.documento === 'F', k = F ? 1 / (1 + P().iva) : 1 - rateFor(y);
     a.uf += p.montoUF || 0; a.pf += m.porFacturar || 0; a.pag += m.pagado || 0; a.pp += m.porPagar || 0;
     a.ufL += Math.round(m.totalCLP * k); a.pfL += Math.round((m.porFacturar || 0) * v * k);
     a.ufN += (p.montoUF || 0) * k; const pn = pfAhoraNL(p, m); a.pfN += pn; a.pfA = (a.pfA || 0) + Math.round(pn * v);
-    const kr = kR(p); a.ufR = (a.ufR || 0) + Math.round(m.totalCLP * k * kr); a.pfR = (a.pfR || 0) + Math.round(pn * v * kr); a.ppL = (a.ppL || 0) + Math.round((m.porPagar || 0) * k); a.ppR = (a.ppR || 0) + Math.round((m.porPagar || 0) * k * kr);
-    return a; }, {uf: 0, pf: 0, pag: 0, pp: 0, ufL: 0, pfL: 0, ufN: 0, pfN: 0}); }
+    const kr = kR(p); a.ufR = (a.ufR || 0) + Math.round(m.totalCLP * k * kr); a.pfR = (a.pfR || 0) + Math.round(pn * v * kr); const sp = sinPago(p); a.spU += sp.u; a.spN += sp.n; a.spT += sp.t; a.spR += sp.r;
+    return a; }, {uf: 0, pf: 0, pag: 0, pp: 0, ufL: 0, pfL: 0, ufN: 0, pfN: 0, spU: 0, spN: 0, spT: 0, spR: 0}); }
+// «Emitido sin pago» debe ser igual a «En proceso de pago»; si no, qué proyecto lo causa: documento sin pagar en un proyecto de otra etapa
+// (suma solo en Emitido sin pago) o proyecto en proceso de pago sin factura/boleta pendiente registrada (conviene corregirlo)
+function difEmitido(base) {
+  const L = [];
+  base.forEach(p => { const e = etapaDe(p.estado), sp = sinPago(p);
+    if (e !== 'cobro' && sp.c) L.push({p, t: `${p.codigo}: ${sp.c === 1 ? 'documento' : sp.c + ' documentos'} sin pagar, proyecto en «${estadoTxt(p.estado, p.documento)}» (+${clp(sp.n)})`});
+    else if (e === 'cobro' && !sp.c) L.push({p, t: `${p.codigo}: en proceso de pago sin factura ni boleta pendiente registrada`}); });
+  if (!L.length) return '';
+  const vis = L.slice(0, 2).map(x => esc(x.p.codigo)).join(', ') + (L.length > 2 ? ` y ${L.length - 2} más` : '');
+  return `<span class="dif" title="${esc('No coincide con «En proceso de pago»:\n' + L.map(x => '• ' + x.t).join('\n'))}">⚠ No coincide con «En proceso de pago»: ${vis}</span>`; }
 // resumen general (Por facturar · Pagado · Por pagar) y tarjetas de etapa; base = proyectos tras búsqueda y filtro de documento
 function etapasHtml(base, act, nArch) {
   const adj = sumProy(base.filter(p => etapaDe(p.estado) === 'factu')), tot = sumProy(base);
@@ -2064,11 +2089,11 @@ function etapasHtml(base, act, nArch) {
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar · neto/líquido</small><b>${uf(adj.pfN)} UF</b><em>proyectos en «Facturar»</em><span class="ps">${clp(adj.pfA || 0)} · total OC ${uf(adj.ufN)} UF</span>${lReal(adj.pfR || 0)}</div>
     <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y En proceso de pago. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span>${lReal(ingR)}</div>
-    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>emitidas · c/IVA o bruto</em><span class="ps">${clp(tot.ppL || 0)} neto/líq.</span>${lReal(tot.ppR || 0)}</div>
+    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago, con la UF de cada documento. Neto: facturas sin IVA · líquido: boletas menos su retención. Debe coincidir con «En proceso de pago»."><small>Emitido sin pago · neto/líquido</small><b>${clp(tot.spN)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(tot.spU)} UF · ${clp(tot.spT)} total c/IVA o bruto</span>${lReal(tot.spR)}${difEmitido(base)}</div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span>${ppmFor(yI) > 0 ? `<span class="ir" title="PPM ${pct(ppmFor(yI))} sobre el neto de las facturas del mes (se paga en el F29). Tasa en Parámetros."><i>PPM ${pct(ppmFor(yI))} <span class="f">facturas</span></i><b>${clp(ppmM)}</b></span>` : `<span class="ir ppm-falta" title="Sin tasa de PPM para ${yI}: no se calcula el PPM ni los valores azules (−PPM)."><i>PPM <span class="f">falta la tasa ${yI} en Parámetros</span></i><b>—</b></span>`}<span class="ir tot" title="IVA a pagar más PPM de las facturas del mes (lo que paga ING Estructural en el F29). No incluye la retención de las boletas. Vence el día 20 del mes siguiente (SII, facturador electrónico); si cae sábado, domingo o feriado, el primer día hábil siguiente (los feriados no se ajustan aquí)."><i>Total <span class="f">IVA + PPM · a pagar el ${vF29t}</span></i><b>${clp(ivaM + ppmM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
     h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t + (g.ts ? ' ' + g.ts : ''))}: ${esc(g.d)}"><span class="t">${g.t}${g.ts ? ` <small class="ts">${g.ts}</small>` : ''}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
-      <span class="tl">${g.k === 'factu' ? `<i title="Factura sin IVA · boleta menos retención">Neto/líq.</i><span class="tl2"><em>Total OC</em> ${uf(t.ufN)} UF</span><span class="tl2"><em>Por facturar</em> <b>${uf(t.pfN)} UF</b></span><span class="ps">${clp(t.pfA || 0)}</span>${lReal(t.pfR || 0)}` : `<i title="Factura sin IVA · boleta menos retención">Monto · neto/líq.</i><span>${uf(t.ufN)} UF<span class="ps">${clp(t.ufL)}</span>${lReal(t.ufR || 0)}</span>`}</span></button>`; });
+      <span class="tl">${g.k === 'factu' ? `<i title="Factura sin IVA · boleta menos retención">Neto/líq.</i><span class="tl2"><em>Total OC</em> ${uf(t.ufN)} UF</span><span class="tl2"><em>Por facturar</em> <b>${uf(t.pfN)} UF</b></span><span class="ps">${clp(t.pfA || 0)}</span>${lReal(t.pfR || 0)}` : g.k === 'cobro' ? `<i title="Facturas y boletas emitidas sin pago, con la UF de cada documento (igual a «Emitido sin pago»). Factura sin IVA · boleta menos su retención">Sin pago · neto/líq.</i><span>${uf(t.spU)} UF<span class="ps">${clp(t.spN)}</span>${lReal(t.spR)}</span>` : `<i title="Factura sin IVA · boleta menos retención">Monto · neto/líq.</i><span>${uf(t.ufN)} UF<span class="ps">${clp(t.ufL)}</span>${lReal(t.ufR || 0)}</span>`}</span></button>`; });
   h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button>
     <button type="button" class="et all arch${act === 'archivo' ? ' on' : ''}" data-etapa="archivo" style="--c:#334155" title="Archivo histórico por año: proyectos pagados, cancelados y no adjudicados de años anteriores"><span class="t">🗄 Archivo</span><span class="nu"><span class="n">${nArch || 0}</span><span class="pr">histórico</span></span></button></div>`;
   return h;
@@ -2456,7 +2481,7 @@ function vProyectos() {
       return `<tr class="click ${p.estado==='Cancelado'?'cancel':''} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
       <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}${edpEnvioTag(p)}</td><td>${esc(TITLE(p.contacto || ''))}</td>
       <td class="keep">${p.documento==='F'?'<span class="pill p-i">Factura</span>':'<span class="pill p-g">Boleta</span>'}</td>
-      <td class="n cen mto" title="${p.documento==='F' ? 'Total c/IVA ' + uf(p.montoUF) + ' UF' : 'Bruto ' + uf(p.montoUF) + ' UF'}">${uf((p.montoUF || 0) * kNL(p))}<span class="l2">${clp(Math.round(m.totalCLP * kNL(p)))}<i>${tNL(p)}</i></span>${p.documento === 'F' ? lReal(m.totalCLP * kNL(p) * kR(p)) : ''}${cotTag(p)}</td><td class="nw" title="Fecha de emisión (elaboración) del proyecto">${p.creado ? fdate(p.creado) : '—'}</td>
+      <td class="n cen mto" title="${p.documento==='F' ? 'Total c/IVA ' + uf(p.montoUF) + ' UF' : 'Bruto ' + uf(p.montoUF) + ' UF'}">${uf((p.montoUF || 0) * kNL(p))}<span class="l2">${clp(Math.round(m.totalCLP * kNL(p)))}<i>${tNL(p)}</i></span>${p.documento === 'F' ? lReal(m.totalCLP * kNL(p) * kR(p)) : ''}${spLin(p)}${cotTag(p)}</td><td class="nw" title="Fecha de emisión (elaboración) del proyecto">${p.creado ? fdate(p.creado) : '—'}</td>
       <td class="keep"><span style="white-space:nowrap">${estSelProy(p)}${verifHtml(p)}${pagBtnHtml(p)}</span>${pagTag(p)}${p.estado==='Cancelado'?`<div class="small muted">${fdate(p.fechaCancel)} · ${esc(p.motivoCancel||'sin motivo')}</div>`:''}${archivado(p)?`<div class="small muted">🗄 Archivo ${p.archivo} · <a href="#" data-desarch="${p.id}" title="Devolver el proyecto a la vista de etapas">sacar del archivo</a></div>`:''}</td>
       <td class="n c-pct">${m.pctF==null?'—':`${pct(m.pctF)}<span class="pbar"><i style="width:${Math.max(0,Math.min(100,m.pctF*100))}%"></i></span>`}</td></tr>`; }).join('')}</tbody></table></div>`
   : `<div class="empty">${S.proyectos.length ? 'Ningún proyecto coincide con el filtro.' : 'Aún no hay proyectos. Use “+ Nuevo proyecto” para registrar el primero; el código se asigna solo.'}</div>`}`;
@@ -2478,7 +2503,7 @@ function cardProy(p) {
     <div class="pc-name pc-pnom">${esc(projNameVis(p))}</div>
     <div class="pc-sub">${[rutDe(p.mandante) ? '<span class="rutm" style="display:inline">' + esc(rutDe(p.mandante)) + '</span>' : '', p.contacto ? esc(TITLE(p.contacto)) : ''].filter(Boolean).join(' · ')}${refs ? `${rutDe(p.mandante) || p.contacto ? '<br>' : ''}<span class="refl">${refs}</span>` : ''}${edpEnvioTag(p)}</div>
     <div class="pc-av">${avisosProy(p, m)}</div>
-    <div class="pc-mon"><div><small>Monto ${tNL(p)}</small><b>${uf((p.montoUF || 0) * kNL(p))} UF</b><i>${clp(Math.round(m.totalCLP * kNL(p)))}</i>${p.documento === 'F' ? lReal(m.totalCLP * kNL(p) * kR(p)) : ''}${cotTag(p)}</div>
+    <div class="pc-mon"><div><small>Monto ${tNL(p)}</small><b>${uf((p.montoUF || 0) * kNL(p))} UF</b><i>${clp(Math.round(m.totalCLP * kNL(p)))}</i>${p.documento === 'F' ? lReal(m.totalCLP * kNL(p) * kR(p)) : ''}${spLin(p)}${cotTag(p)}</div>
       <div class="c-fac"><small>% facturado</small><b>${m.pctF==null?'—':pct(m.pctF)}</b></div>
       <div><small>Emisión</small><b>${p.creado ? fdate(p.creado) : '—'}</b><i>${p.documento==='F'?'Factura':'Boleta'}</i></div></div>
   </div>`;
