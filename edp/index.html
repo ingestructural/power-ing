@@ -45,7 +45,7 @@ button{font:inherit;cursor:pointer}
 .cli{background:#fff;border:1px solid var(--linea);border-radius:10px;margin-bottom:10px;overflow:hidden}
 .ch{display:flex;align-items:center;gap:8px;padding:11px 12px;background:#e9ebee;border:0;width:100%;text-align:left}
 .ch b{flex:1;font-size:1.15rem;letter-spacing:.02em;color:#0b3d91}
-.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;padding:9px 12px;border-radius:8px;background:#CA082B;color:#fff}.tg span{font-weight:700;font-size:.9rem}.tg small{display:block;font-weight:400;font-size:.72rem;opacity:.85}.tg b{text-align:right;font-size:1.1rem}.tg i{display:block;font-style:normal;font-weight:400;font-size:.72rem;opacity:.85}.tgv{margin-left:auto;text-align:right;font-size:.95rem!important}.tg b,.tgv{white-space:nowrap}@media (max-width:620px){.tg{flex-wrap:wrap}.tg>span:first-child{flex-basis:100%}.tgv{margin-left:0;text-align:left}}.tg b small{display:block;font-weight:400;font-size:.78rem;opacity:.9}.uf .nl{display:block;font-weight:400;font-size:.68rem;color:var(--mu)}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;padding:9px 12px;border-radius:8px;background:#CA082B;color:#fff}.tg span{font-weight:700;font-size:.9rem}.tg small{display:block;font-weight:400;font-size:.72rem;opacity:.85}.tg b{text-align:right;font-size:1.1rem}.tg i{display:block;font-style:normal;font-weight:400;font-size:.72rem;opacity:.85}.tgv{margin-left:auto;text-align:right;font-size:.95rem!important}.tg b,.tgv{white-space:nowrap}@media (max-width:620px){.tg{flex-wrap:wrap}.tg>span:first-child{flex-basis:100%}.tgv{margin-left:0;text-align:left}}.tg b small{display:block;font-weight:400;font-size:.78rem;opacity:.9}.tg .ppm{display:inline-block;margin-top:4px;padding:2px 7px;border-radius:5px;background:#fff;color:#1d4ed8;font-size:.9rem;font-weight:700}.tg .ppm em{font-style:normal;font-weight:600;font-size:.72rem;margin-left:4px}.uf .nl{display:block;font-weight:400;font-size:.68rem;color:var(--mu)}
 .ch .tot{text-align:right;font-size:.85rem;font-weight:700}.ch .tot small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
 .cnt{background:var(--ac);color:#fff;border-radius:11px;min-width:24px;text-align:center;padding:1px 7px;font-size:.78rem;font-weight:700}
 .fl{color:var(--mu);font-size:.9rem;width:14px}
@@ -113,7 +113,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&am
 const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
 const K_SESS = 'edp_sess';   // sesión propia de EDP (no comparte la de POWER aunque estén en el mismo sitio)
 let sess = LS.get(K_SESS);
-const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, doc: 'ep', sii: {}, uf: null, ufFecha: '', ufT: 0, cargado: false, err: ''};
+const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, doc: 'ep', sii: {}, ppm: {}, uf: null, ufFecha: '', ufT: 0, cargado: false, err: ''};
 const PDFS = new Map();   // id → Blob (solo en memoria)
 
 /* ---------------- números y fechas (formato chileno) ---------------- */
@@ -124,6 +124,10 @@ const hoy = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'America/San
 const clp2 = v => '$' + Number(v).toLocaleString('es-CL', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 // pesos de uno o varios EP: se redondea cada EP y luego se suma, igual que Power (proyecto por proyecto), para que los totales calcen al peso
 const pesos = xs => S.uf ? `<small>${clp(xs.reduce((a, x) => a + Math.round(monto(x) * S.uf), 0))}</small>` : '';
+// línea azul «(−PPM)» de los totales (ING 2027-01-02), igual que Power: neto de facturas menos el PPM del año en curso + líquido de boletas.
+// Tasa de Power (Parámetros, config/params.ppm, fracción por año); un año vacío usa la del último anterior. Sin tasa o sin UF no se muestra.
+const tasaPPM = () => { const y = +hoy().slice(0, 4), r = S.ppm, ys = Object.keys(r).map(Number).filter(a => a <= y && r[a] != null && r[a] !== '').sort((a, b) => a - b); return ys.length ? +r[ys[ys.length - 1]] || 0 : 0; };
+const menosPPM = xs => { const t = tasaPPM(); return S.uf && t > 0 ? `<span class="ppm">${clp(xs.reduce((a, x) => a + Math.round(monto(x) * S.uf * (x.tipo === 'F' ? 1 - t : 1)), 0))}<em>(−PPM)</em></span>` : ''; };
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
 
 /* ---------------- nube (Supabase: tabla docs, colecciones edp y edp_pdf) ---------------- */
@@ -188,7 +192,7 @@ function aplicaUF(valor, fecha, power) {
   const cambia = v !== S.uf || f !== S.ufFecha; S.uf = v; S.ufFecha = f; return cambia;
 }
 async function ufDePower() {   // sin permiso o sin respuesta: quedan las otras fuentes
-  try { const r = await rest('GET', 'docs?select=v:data->>ufRef,f:data->>ufFecha&col=eq.config&id=eq.params'); if (r && r[0]) aplicaUF(r[0].v, r[0].f, true); } catch (e) {}
+  try { const r = await rest('GET', 'docs?select=v:data->>ufRef,f:data->>ufFecha,ppm:data->ppm&col=eq.config&id=eq.params'); if (r && r[0]) { S.ppm = r[0].ppm || {}; aplicaUF(r[0].v, r[0].f, true); } } catch (e) {}
 }
 // al abrir y con ⟳ siempre; en las actualizaciones automáticas, cada 1 hora, o cada 15 minutos si la UF que se tiene no es la de hoy
 async function ufDelDia(forzar) {
@@ -264,7 +268,7 @@ function pinta() {
       const oc = [...P.values()].reduce((a, v) => a + v, 0), falta = items.some(x => x.ocNL == null);
       return `<div class="tg"><span>${items.length} EP · ${new Set(items.map(x => x.pid || x.id)).size} proyecto(s)<small>neto facturas + líquido boletas</small></span>
         <span class="tgv"><i>Total OC</i>${falta && !P.size ? '—' : uf(oc) + ' UF' + (falta ? '*' : '')}</span>
-        <b><i>${S.tab === 'pend' ? 'Por facturar' : S.tab === 'fact' ? 'Facturado' : 'Total EP'}</i>${uf(t)} UF${pesos(items)}</b></div>`; })() : ''}
+        <b><i>${S.tab === 'pend' ? 'Por facturar' : S.tab === 'fact' ? 'Facturado' : 'Total EP'}</i>${uf(t)} UF${pesos(items)}${menosPPM(items)}</b></div>`; })() : ''}
     ${!S.cargado ? '' : !clis.length ? `<div class="vacio">${S.q ? 'Sin resultados.' : S.tab === 'pend' ? 'No hay estados de pago por facturar.' : 'No hay estados de pago en esta vista.'}</div>` :
       clis.map(k => { const xs = grupos.get(k), t = xs.reduce((a, x) => a + monto(x), 0), ab = abierto(k);
         return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(xs)}</span><span class="cnt">${xs.length}</span></button>
