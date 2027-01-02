@@ -147,6 +147,7 @@ nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-heigh
 .itot{margin:4px 0 6px}.col td:nth-child(4),.col th:nth-child(4){color:var(--ink)}.itot tr.tot td{border-top:2px solid var(--ink);border-bottom:2px solid var(--ink);padding:4px 0;font-size:14px}
 
 .fl>span:last-child{white-space:nowrap;margin-left:8px}
+nav button{font-size:14px!important;letter-spacing:-.01em}
 </style>
 </head>
 <body>
@@ -238,7 +239,7 @@ function render() {
         <tr><td>Saldo inicial</td>${flujo.map(r => `<td class="${r.ini < 0 ? 'neg' : ''}">${sg(r.ini)}</td>`).join('')}</tr>
         <tr><td>+ Entra</td>${flujo.map(r => `<td>${clp(r.ent)}</td>`).join('')}</tr>
         <tr><td>− Gastos</td>${flujo.map(r => `<td>${clp(r.sal)}</td>`).join('')}</tr>
-        <tr class="tot"><td>= Saldo en cuenta</td>${flujo.map(r => `<td class="${r.fin < 0 ? 'neg' : ''}">${sg(r.fin)}</td>`).join('')}</tr></table>
+        <tr class="tot"><td>= Saldo</td>${flujo.map(r => `<td class="${r.fin < 0 ? 'neg' : ''}">${sg(r.fin)}</td>`).join('')}</tr></table>
         ${cf.caja == null ? '<p class="note">Falta ingresar el saldo en cuenta de hoy.</p>' : ''}</div>`;
     $('#main').querySelectorAll('[data-ir]').forEach(x => x.onclick = () => { tab = x.dataset.ir; render(); scrollTo(0, 0); });
     $('#bDisp2').onclick = () => editarCfg('disp', 'Presupuesto disponible de ' + mesNom(mes).toLowerCase(), disp, 'Rige desde este mes hacia adelante, hasta que lo cambie. Déjelo en 0 para usar la suma de los gastos.');
@@ -261,7 +262,8 @@ function render() {
     $('#main').querySelectorAll('[data-addi]').forEach(x => x.onclick = () => abrirIng(null));
     $('#bPlazo').onclick = () => editarCfg('plazo', 'Plazo de cobro (días)', cf.plazo || '', 'Días desde la emisión en que se espera el pago de lo facturado y aún no pagado. 0 = no contarlo en el flujo.');
   } else {
-    $('#main').innerHTML = TAB[tab].map(s => { const x = lista.filter(g => g.seccion === s).sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.nombre.localeCompare(b.nombre));
+    const tit = (document.querySelector(`#nav button[data-t="${tab}"]`) || {}).textContent || '';
+    $('#main').innerHTML = `<section class="hero"><div class="lbl">${esc(tit.trim())} ${esc(mesNom(mes).toLowerCase())}</div></section>` + TAB[tab].map(s => { const x = lista.filter(g => g.seccion === s).sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.nombre.localeCompare(b.nombre));
       const inact = [...gastos.values()].filter(g => g.seccion === s && g.activo === false);
       const t = x.reduce((a, g) => a + monto(g), 0);
       return `<div class="card"><h2>${SECC[s][1]} · ${clp(t)}</h2><p class="note">${SECC[s][2]}</p>${x.map(filaHtml).join('') || '<p class="note">Aún no hay gastos aquí.</p>'}
@@ -587,7 +589,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0155';
+const VERSION = '20270102-0158';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
