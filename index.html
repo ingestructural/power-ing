@@ -4186,6 +4186,7 @@ function openEditor(kind, id, preProy, pre) {
     const datos = `<details class="pfc c-dat" id="pfDat" open><summary><h4>Datos del proyecto <span class="r" title="Si cambia la empresa mandante o el año, el código se reasigna al guardar">Código: <span id="prevCode" class="code"></span></span></h4></summary><div class="pfb pf-g">
       <label class="s2">Empresa mandante<select id="e-mandante" required><option value="">Elegir…</option><option value="__new">+ Nuevo cliente…</option>${clientes.map(c=>`<option ${c.nombre===r.mandante?'selected':''}>${esc(c.nombre)}</option>`).join('')}${r.mandante && !clientes.some(c=>c.nombre===r.mandante)?`<option selected>${esc(r.mandante)}</option>`:''}</select></label>
       <label>RUT<input id="e-rut" data-noupper placeholder="12.345.678-9" value="${esc(rutDe(r.mandante))}" inputmode="text" autocomplete="off"></label>
+      ${(pl => `<label class="s2" id="w-plantaSel" title="Planta de la empresa a la que corresponde este proyecto. Va en el estado de pago." ${pl ? '' : 'hidden'}>Planta<select id="e-plantaSel" ${pl ? 'required' : ''}>${plantaOpts(pl || [], r.planta)}</select></label>`)(plantasDe(r.mandante))}
       <div class="newcli full" id="w-newcli" hidden><label>Nombre del nuevo cliente<input id="e-newCli" placeholder="Ej. CODELCO"></label><label>Sigla (3 letras, opcional)<input id="e-newSig" maxlength="3" placeholder="automática"></label>${LOCAL && FS.supported && FS.dir ? `<label class="chk"><input type="checkbox" id="e-newDir" checked> Crear también su carpeta en ${esc(FS.dir.name || 'la carpeta base')}</label>` : ''}</div>
       <label class="full">Proyecto (nombre y descripción)<textarea id="e-proyecto" rows="1" required>${esc(projName(r))}</textarea></label>
       <label>Año<input id="e-anio" type="number" value="${r.anio}" required></label>
@@ -4208,7 +4209,7 @@ function openEditor(kind, id, preProy, pre) {
         <label id="w-we" ${r.multiPos?'hidden':''}>WE<input id="e-we" value="${esc(r.we||'')}"><input id="e-weFecha" class="rfec" type="date" value="${r.weFecha||''}" title="Fecha de emisión de la WE"></label>
         <label class="full2 mp-on" title="Una HES o HAS, y su WE, por posición; máx. ${POS_MAX}. Se marca sola al leer un PDF con N° de posición"><input type="checkbox" id="e-multiPos" ${r.multiPos?'checked':''}> OC con varias posiciones</label>
         <div id="posBox" class="pos-box full2" ${r.multiPos?'':'hidden'}><div class="pos-row pos-h"><span>Pos.</span><span>HES · fecha</span><span>HAS · fecha</span><span>WE · fecha</span><span></span></div><div id="posRows"></div><button type="button" class="btn ghost mini" id="bAddPos">+ Agregar posición</button></div>
-        <label class="smf">Planta / sede<input id="e-planta" value="${esc(r.planta||'')}" placeholder="Ej. Mulchen, Nacimiento"></label>
+        <label class="smf" id="w-planta" ${plantasDe(r.mandante) ? 'hidden' : ''}>Planta / sede<input id="e-planta" value="${esc(r.planta||'')}" placeholder="Ej. Mulchen, Nacimiento"></label>
         <label class="smf full2">Carpeta del proyecto<input id="e-carpetaRuta" data-noupper value="${esc(r.carpetaRuta||'')}" placeholder="Ej. 1PLANOS\Cmpc\Mulchen\Ampliación Nave Drymill"></label>
         ${LOCAL && FS.supported ? `<div class="carpnote full">📁 Carpeta: <b id="carpCli">${FS.dir ? esc(FS.dir.name) + ' / ' + esc(UP(r.mandante || '…')) : '(elija la carpeta base en «Carpeta…»)'}</b> <span class="muted">— la carpeta del cliente; se crea si no existe.</span></div>` : ''}
         ${LOCAL || !rec ? '' : `<div class="full">${cpFichaHtml(rec, r)}</div>`}</div></section>`;
@@ -4267,7 +4268,12 @@ function openEditor(kind, id, preProy, pre) {
   if (kind === 'boletas') wireMoneda();
   if (kind !== 'proyectos') wireDocProject(kind, rec); else { wireTerceros(rec); document.querySelectorAll('[data-cpcopy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.cpcopy).then(() => toast('Ruta copiada: péguela en la barra del Explorador'), () => toast('No se pudo copiar')));
     if (document.getElementById('cpFx')) { Object.assign(CPX, {doc: null, ini: null}); ['e-mandante', 'e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('change', () => { CPX.doc = null; CPX.ini = null; cpFxDraw(); }); }); { const pr = document.getElementById('e-proyecto'); if (pr) pr.addEventListener('input', () => { if (CPX.doc) cpFxDraw(); }); } cpFxDraw(); }
-    document.querySelectorAll('[data-cpdocbtn],[data-cpplbtn]').forEach(b => b.onclick = async () => { const L = CP_LADOS[b.dataset.cpplbtn ? 1 : 0]; await cpModal(rec.id, L); openEditor('proyectos', rec.id); }); { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
+    document.querySelectorAll('[data-cpdocbtn],[data-cpplbtn]').forEach(b => b.onclick = async () => { const L = CP_LADOS[b.dataset.cpplbtn ? 1 : 0]; await cpModal(rec.id, L); openEditor('proyectos', rec.id); }); { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); }
+    { const ms = $('#e-mandante'), ws = $('#w-plantaSel'), sel = $('#e-plantaSel'), wp = $('#w-planta'), ip = $('#e-planta');
+      if (ms && ws && sel && ip) { const sync = () => { const pl = plantasDe(ms.value);
+          if (pl) { const v = sel.value || ip.value; sel.innerHTML = plantaOpts(pl, v); ip.value = sel.value; }
+          ws.hidden = !pl; sel.required = !!pl; if (wp) wp.hidden = !!pl; };
+        ms.addEventListener('change', sync); sel.addEventListener('change', () => { ip.value = sel.value; ip.dispatchEvent(new Event('input', {bubbles: true})); }); sync(); } } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
   if (kind === 'proyectos' && pre) { const ms = $('#e-mandante'); if (pre._newCli && ms) { ms.value = '__new'; ms.dispatchEvent(new Event('change')); const nc = $('#e-newCli'); if (nc) { nc.value = pre._newCli; nc.dispatchEvent(new Event('input')); } } const ri = $('#e-rut'); if (ri && pre._rut && !ri.value) ri.value = pre._rut; }
   root.querySelectorAll('[data-pfpdf]').forEach(bt => bt.onclick = e => { e.stopPropagation(); e.preventDefault(); const k = bt.dataset.pfpdf, d = (S[k] || []).find(x => x.id === bt.dataset.id); if (d && d.pdf) dteVer(k, d); });
   if (kind === 'proyectos' && rec) { root.querySelectorAll('[data-pfdoc]').forEach(tr => tr.onclick = () => openEditor(tr.dataset.pfdoc, tr.dataset.id)); const pd = $('#pfDat'); if (pd && matchMedia('(max-width:760px)').matches) pd.open = false; }
@@ -4656,6 +4662,8 @@ function wireEP(rec, corr) {
     if (dw && dw.dataset.sucio) { const bs = $('#bSave'); if (bs) { bs.classList.add('pulso'); bs.scrollIntoView({block: 'nearest'}); setTimeout(() => bs.classList.remove('pulso'), 2400); }
       return toast('La ficha tiene cambios sin guardar. Presione Guardar y vuelva a emitir el estado de pago.'); }
     if (Object.values(av).some(v => v < 0 || v > 100)) return toast('El avance debe estar entre 0 y 100 %');
+    if (plantasDe(cur().mandante) && !String(cur().planta || '').trim()) { const sp = $('#e-plantaSel'); if (sp) { sp.focus(); sp.scrollIntoView({block: 'nearest'}); }
+      return toast('Falta la planta del proyecto: elíjala bajo la empresa mandante, guarde y vuelva a emitir el estado de pago.'); }
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
     // EP nuevo cuando ya hay uno anterior (otro día): se confirma, para no crear un N° nuevo cuando se quería corregir o reenviar el anterior
     const eAnt = !E.corr && !(cur().eps || []).some(e => +e.n === +E.n) && (cur().eps || []).filter(e => +e.n < E.n).slice(-1)[0];
@@ -4847,7 +4855,7 @@ async function epPDF(E) {
   tabla([{w: 36}, {w: 58}, {w: 37}, {w: 44}], [
     {c: [K('Mandante'), p.mandante || '-', K('RUT'), rutDe(p.mandante) || '-']},
     {c: [K('Proyecto'), {t: projName(p), span: 3}]},
-    {c: [K('Código ING'), p.codigo || '-', K('Planta / sede'), p.planta || '-']},
+    {c: [K('Código ING'), p.codigo || '-', K(plantasDe(p.mandante) ? 'Planta' : 'Planta / sede'), p.planta || '-']},
     {c: [K('Contacto'), TITLE(p.contacto || '') || '-', K('Cotización'), c ? `${c.numero || '-'}${c.rev ? ' Rev. ' + c.rev : ''}` : '-']},
     {c: [K('Documento tributario'), E.isF ? 'Factura ING Estructural' : 'Boleta de honorarios Germán Aguilera', K('Entrega comprometida'), fdate(p.entrega) || '-']}]);
   cierra(); st.y += 4;
@@ -5203,6 +5211,14 @@ function rutFmt(v) { // 12.345.678-9
 function rutOk(v) { const t = String(v||'').toUpperCase().replace(/[^0-9K]/g, ''); if (t.length < 2) return false;
   const b = t.slice(0, -1), dv = t.slice(-1); if (!/^\d+$/.test(b)) return false; let s = 0, m = 2;
   for (let i = b.length - 1; i >= 0; i--) { s += +b[i] * m; m = m === 7 ? 2 : m + 1; } const r = 11 - s % 11; return dv === (r === 11 ? '0' : r === 10 ? 'K' : String(r)); }
+/* Ventana de plantas (ING 2027-01-02): al elegir un mandante con plantas, bajo el mandante aparece un desplegable para elegir
+   la planta del proyecto. Por ahora solo Arauco. Para agregar otro cliente, sumar una fila aquí (rut y/o nombre + plantas).
+   La planta se guarda en p.planta (mayúsculas) y va siempre en el punto 1 del estado de pago. */
+const PLANTAS_CLI = [{rut: '96510970-6', nombre: /ARAUCO/, plantas: ['Cholguán', 'Trupan', 'Nueva Aldea', 'Horcones', 'Valdivia']}];
+function plantasDe(m) { if (!m || m === '__new') return null; const rd = v => String(v || '').toUpperCase().replace(/[^0-9K]/g, ''), r = rd(rutDe(m)), n = UP(m);
+  const x = PLANTAS_CLI.find(c => (r && rd(c.rut) === r) || c.nombre.test(n)); return x ? x.plantas : null; }
+function plantaOpts(pl, cur) { const c = UP(cur || ''), o = pl.map(x => `<option value="${esc(UP(x))}" ${UP(x) === c ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  return `<option value="">Elegir planta…</option>${o}${c && !pl.some(x => UP(x) === c) ? `<option value="${esc(c)}" selected>${esc(c)}</option>` : ''}`; }
 function rutDe(nombre) { const c = S.clientes.find(x => x.nombre === nombre); return c && c.rut ? c.rut : ''; }
 function wireRut(inp) { if (!inp) return; inp.addEventListener('blur', () => { if (inp.value.trim()) inp.value = rutFmt(inp.value); inp.style.borderColor = inp.value.trim() && !rutOk(inp.value) ? 'var(--warn)' : ''; inp.title = inp.value.trim() && !rutOk(inp.value) ? 'Dígito verificador no coincide' : ''; }); }
 function val(id) { const el = document.getElementById('e-' + id); return el ? el.value : undefined; }
@@ -5250,6 +5266,7 @@ async function save(kind, rec) {
   try {
     if (kind === 'proyectos') {
       const nuevoCli = val('mandante') === '__new', mandante = mandanteSel(), anio = +val('anio');
+      if (!rec && plantasDe(mandante) && !String(val('planta') || '').trim()) { const sp = $('#e-plantaSel'); if (sp) sp.focus(); return err.textContent = 'Elija la planta del proyecto (bajo la empresa mandante).'; }
       if (nuevoCli) {
         if (!mandante) return err.textContent = 'Escriba el nombre del nuevo cliente.';
         if (S.clientes.some(c => c.nombre.toUpperCase() === mandante)) return err.textContent = 'Ese cliente ya existe: elíjalo en la lista.';
