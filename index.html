@@ -30,7 +30,7 @@
 .pf-k .s{font:500 .72rem var(--ff-m);color:var(--muted)}
 .pf-k.ok .v{color:var(--ok,#15803d)} .pf-k.wa .v{color:#b45309}
 .pf-bar{display:block;height:4px;background:var(--soft);border-radius:2px;margin-top:3px;overflow:hidden}.pf-bar i{display:block;height:100%;background:#2F6FDB}
-form.pf{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:8px;align-items:start}
+form.pf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start} form.pf.c3{grid-template-columns:repeat(3,minmax(0,1fr))} form.pf:not(.c3)>.pf-col:nth-child(3){display:none}
 .pf-col{display:grid;gap:8px;min-width:0}
 form.pf:has(>.pf-col:only-child){grid-template-columns:minmax(0,1fr)}
 .pfc{border:1px solid var(--line);border-radius:6px;background:var(--panel);min-width:0;--c1:#0060c1;--c2:#eef5fc}
@@ -3987,26 +3987,35 @@ async function act(a, b) {
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t === 'trib' ? S.tribSub : b.dataset.t; S.q = ''; S.fEstado = ''; S.fDoc = ''; S.fCob = ''; try { localStorage.setItem('ing_tab', S.tab); } catch (e) {} render(); });
 
 /* ------------------------------------------------------------------ editor lateral */
-/* Ficha del proyecto a la medida de la pantalla del PC (ING 2027-01-02: «que calce en la pantalla donde la abra, sin scroll hacia abajo»):
-   se achica o agranda (zoom, entre 60 % y 130 %) para que todo el contenido llene justo el alto de la ventana; bajo 60 % queda scroll. Solo PC (> 760 px). */
+/* Ficha del proyecto a la medida de la pantalla del PC (ING 2027-01-02: «que calce perfectamente en la pantalla, sin scroll»; «ajustado
+   en la altura, no en el ancho»). Se prueba en 2 y 3 columnas y se elige la escala más grande (60 %–150 %) con la que el contenido llena
+   justo el alto de la ventana y todo el ancho. Escala con transform (el ancho de diseño = ancho disponible ÷ escala), igual en todo navegador. */
 let PF_FIT = null;
+function pfFitOff() { if (PF_FIT) { PF_FIT.mo.disconnect(); removeEventListener('resize', PF_FIT.rz); PF_FIT = null; } }
 function pfFitInit() {
-  if (PF_FIT) { PF_FIT.mo.disconnect(); removeEventListener('resize', PF_FIT.rz); PF_FIT = null; }
-  const w = document.getElementById('pfFit'), d = w && w.parentElement; if (!w) return;
+  pfFitOff();
+  const w = document.getElementById('pfFit'), o = w && w.parentElement, d = o && o.parentElement, frm = w && w.querySelector('form.pf'); if (!w || !frm) return;
+  const cols = [...frm.children].filter(x => x.classList.contains('pf-col')), conEP = cols.length === 3;
+  const arma = n => { if (!conEP) return; const q = x => w.querySelector(x), D = q('#pfDat'), R = q('.c-ref'), T = q('.c-ter'), O = q('.c-obs'), B = q('.c-doc'), E = q('.epb');
+    const L = n === 3 ? [[D, O], [R, T, B], [E]] : [[D, R, T, O], [E, B], []];
+    L.forEach((g, i) => g.forEach(x => { if (x) cols[i].appendChild(x); })); frm.classList.toggle('c3', n === 3); };
   let raf = 0;
-  const fit = () => { raf = 0; if (!w.isConnected) { pfFitInit(); return; }
-    if (innerWidth <= 760) { w.style.zoom = ''; return; }
-    const cs = getComputedStyle(d), av = d.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2, alto = z => { w.style.zoom = z; return w.getBoundingClientRect().height; };
-    let lo = 0.6, hi = 1;
-    if (alto(1) <= av) { lo = 1; hi = 1.3; if (alto(hi) <= av) return; }   // pantalla grande: se agranda hasta llenar el alto (tope 130 %)
-    else if (alto(lo) > av) return;   // ni al 60 % cabe: queda con scroll
-    for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (alto(m) <= av) lo = m; else hi = m; }   // al achicar, las columnas se ensanchan y el contenido baja: se busca el mayor zoom que cabe
-    alto(Math.floor(lo * 1000) / 1000); };
+  const fit = () => { raf = 0; if (!w.isConnected) { pfFitOff(); return; }
+    mo.disconnect();
+    if (innerWidth <= 760) { arma(2); Object.assign(w.style, {width: '', transform: ''}); o.style.height = ''; }
+    else {
+      const cs = getComputedStyle(d), W = d.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), H = d.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+      const alto = s => { w.style.width = (W / s) + 'px'; return w.offsetHeight * s; };
+      const escala = n => { arma(n); let lo = 0.6, hi = 1.5; if (alto(hi) <= H) return hi; if (alto(lo) > H) return lo;
+        for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (alto(m) <= H) lo = m; else hi = m; } return lo; };
+      const s2 = escala(2), s3 = conEP ? escala(3) : 0, n = s3 > s2 + 0.01 ? 3 : 2, s = Math.floor((n === 3 ? s3 : s2) * 1000) / 1000;
+      arma(n); alto(s); w.style.transformOrigin = '0 0'; w.style.transform = `scale(${s})`; o.style.height = Math.ceil(w.offsetHeight * s) + 'px'; }
+    mo.takeRecords(); mo.observe(w, {childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden']}); };
   const pedir = () => { if (!raf) raf = requestAnimationFrame(fit); };
-  const mo = new MutationObserver(pedir); mo.observe(w, {childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden', 'class']});
+  const mo = new MutationObserver(pedir);
   addEventListener('resize', pedir); PF_FIT = {mo, rz: pedir}; fit(); setTimeout(pedir, 300);
 }
-function closeEditor() { $('#overlayRoot').innerHTML = ''; if (PF_FIT) { PF_FIT.mo.disconnect(); removeEventListener('resize', PF_FIT.rz); PF_FIT = null; } }
+function closeEditor() { $('#overlayRoot').innerHTML = ''; pfFitOff(); }
 let PRE_EXTRA = null, PRE_BJ = null;
 function openEditor(kind, id, preProy, pre) {
   PRE_EXTRA = pre ? (pre._extra || {}) : null; PRE_BJ = pre ? pre._bj : null;
@@ -4101,12 +4110,12 @@ function openEditor(kind, id, preProy, pre) {
   }
   const top = true;   // Guardar/Cerrar arriba en todas las fichas
   const saveBtns = `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${cls}" id="bSave">Guardar</button><button class="btn ghost" id="bCancel">Cerrar</button>${kind !== 'proyectos' ? `<button type="button" class="btn ghost" id="bDocOut" title="Ver el recuadro del documento para imprimirlo o enviarlo">🖨 Imprimir / Enviar</button>` : ''}</div>`;
-  root.innerHTML = `<div class="overlay" id="ov"><div class="drawer ${cls}${kind === 'proyectos' ? ' pfw' : ''}" role="dialog" aria-modal="true">${kind === 'proyectos' ? '<div class="pf-fit" id="pfFit">' : ''}${top ? `<div class="topact">${saveBtns}<div class="err" id="err"></div></div>` : ''}${html}
+  root.innerHTML = `<div class="overlay" id="ov"><div class="drawer ${cls}${kind === 'proyectos' ? ' pfw' : ''}" role="dialog" aria-modal="true">${kind === 'proyectos' ? '<div class="pf-fito"><div class="pf-fit" id="pfFit">' : ''}${top ? `<div class="topact">${saveBtns}<div class="err" id="err"></div></div>` : ''}${html}
     ${top ? '' : '<div class="err" id="err"></div>'}
     <div class="actions">${top ? '<span></span>' : saveBtns}
     ${rec ? `<button class="btn danger" id="bDel">Eliminar</button>` : ''}</div>
     <div id="delConfirm" hidden class="note">¿Eliminar definitivamente este registro? <button class="btn danger" id="bDelYes">Sí, eliminar</button> <button class="btn ghost" id="bDelNo">No</button></div>
-  ${kind === 'proyectos' ? '</div>' : ''}</div></div>`;
+  ${kind === 'proyectos' ? '</div></div>' : ''}</div></div>`;
   if (kind === 'proyectos') pfFitInit();
   $('#ov').onclick = e => { if (e.target.id === 'ov') closeEditor(); };
   $('#bCancel').onclick = closeEditor;
