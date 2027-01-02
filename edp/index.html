@@ -68,6 +68,10 @@ button{font:inherit;cursor:pointer}
 .b.pr{background:var(--bd);border-color:var(--bd2);color:#fff}
 .b:disabled{opacity:.5}
 .vacio{text-align:center;color:var(--mu);padding:30px 10px;font-size:.92rem}
+/* pestaña FLUJO: mismo cuadro de Lukas */
+.fxc{background:#fff;color:#0a2540;border:1px solid var(--linea);border-radius:12px;padding:8px 10px;line-height:1.25}.fxc h2{margin:0 0 2px;font-size:16px;font-weight:700}.fxc .note{color:#4f6277;font-size:12px;margin:0}.fxc .err{margin:4px 0;min-height:0}
+.fx3{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.1}.fx3 th{font-weight:600;text-align:right;color:#4f6277;padding:0 0 1px}.fx3 td{text-align:right;padding:2px 0;border-top:1px solid #dbe3ec}.fx3 td,.fx3 th{white-space:nowrap}.fx3 td:first-child,.fx3 th:first-child{text-align:left}
+.fx3 tr.tot td{font-weight:700;border-top:2px solid #0a2540;color:#1d4ed8}.fx3 .neg,.fx3 tr.tot .neg{color:#c2185b}.fx3 tr.tot td{vertical-align:top}.fx3 small{display:block;font-size:10px;font-weight:400}
 /* visor del PDF */
 .vbar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#2f3338;color:#fff}
 .vbar .t{flex:1;font-weight:700;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -160,7 +164,7 @@ async function cargar(silencioso) {
     const [rows] = await Promise.all([rest('GET', 'docs?select=id,data&col=eq.edp&order=id.asc&limit=5000'), ufDePower()]);
     S.items = (rows || []).map(r => ({...r.data, id: r.id})); S.cargado = true; S.err = ''; S.hora = new Date();
   } catch (e) { if (e.code === 'auth') return; S.err = navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión'; }
-  pinta(); cargarSII(); ufDelDia(!silencioso);
+  pinta(); cargarSII(); cargarFlujo(); ufDelDia(!silencioso);
 }
 /* copia del SII (factura o boleta emitida): la captura y la guarda Power (colección sii_pdf, id F-N° o B-N°). EDP solo la muestra.
    Vínculo con el EP: tipo + N° de la factura o boleta con que se marcó facturado (un proyecto puede tener varios EP: el proyecto solo no basta).
@@ -221,6 +225,67 @@ async function guardarEstado(x, cambio) {
   Object.assign(x, cambio);
 }
 
+/* ---------------- flujo de 3 meses (ING 2027-01-02): reproduce «Flujo próximos meses» de Lukas ----------------
+   Mismo cálculo que lukas/index.html (render, ingresosDe, docsPower): si cambia allá, cambiar aquí. Diferencia pedida por ING: el saldo va en azul
+   y con el PPM ya descontado (neto de facturas × tasa de Power; 7,2 % si Power no la tiene), y así pasa como saldo inicial al mes siguiente.
+   Muestra saldo y gastos de la casa: la pestaña viene apagada y se activa por equipo en el panel del candado. */
+const verFlujo = () => LS.get('edp_flujo') === true;
+const PPM_ING = .072, ppmFlujo = () => tasaPPM() || PPM_ING;
+const PLAZOS_DEF = [{c: 'Inchalam', d: 30}, {c: 'Camanchaca', d: 30}, {c: 'CMPC', d: 7}, {c: 'Arauco', d: 7}];
+const RET_ANIO = {2020: .1075, 2021: .115, 2022: .1225, 2023: .13, 2024: .1375, 2025: .145, 2026: .1525, 2027: .16, 2028: .17};   // Ley 21.133
+const FL = {rows: null, err: ''};
+async function cargarFlujo() {
+  if (!verFlujo()) return;
+  try { const [a, b] = await Promise.all([rest('GET', 'docs?select=col,id,data&col=in.(lukas_gastos,lukas_pagos,lukas_ingresos,lukas_config)&order=id.asc&limit=10000'), rest('GET', 'docs?select=col,id,data&col=in.(facturas,boletas,proyectos)&limit=20000')]);
+    FL.rows = [...(a || []), ...(b || [])]; FL.err = ''; }
+  catch (e) { if (e.code === 'auth') return; FL.err = navigator.onLine ? 'No se pudo leer el flujo: ' + e.message : 'Sin conexión.'; }
+  if (S.tab === 'flujo') pinta();
+}
+const sumaMes = (m, k) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + k, 1)); return d.toISOString().slice(0, 7); };
+const addDias = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const sinTilde = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function flujo() {
+  const de = c => FL.rows.filter(r => r.col === c), cf = (de('lukas_config').find(r => r.id === 'app') || {}).data || {}, hoyS = hoy(), m0 = hoyS.slice(0, 7), RET = +cf.retencion || .16;
+  const proy = new Map(de('proyectos').map(r => [r.id, r.data])), plazos = cf.plazos || PLAZOS_DEF, ing = [];
+  const docs = (col, fac) => de(col).forEach(({id, data}) => { const d = {id, ...data}; if (d.estado === 'Anulada' || !d.fecha) return;
+    const v = +d.valorUF || S.uf || 0, pagada = d.estado === 'Pagada'; let monto;
+    if (fac) monto = Math.round(Math.round((+d.montoUF || 0) * v) / 1.19);
+    else { const tot = d.ingreso === 'CLP' && +d.montoCLP ? +d.montoCLP : Math.round((+d.montoUF || 0) * v); monto = (d.retiene || 'Receptor') === 'Receptor' ? tot - Math.round(tot * (RET_ANIO[+d.fecha.slice(0, 4)] || RET)) : tot; }
+    let f = pagada ? d.fechaPago : (cf.fechas || {})[d.id];
+    if (!pagada) { const m = sinTilde((proy.get(d.proyectoId) || {}).mandante), p = m && plazos.find(x => x.c && m.includes(sinTilde(x.c))), dias = p ? +p.d : +cf.plazo || 0;
+      if (!f && dias) f = addDias(d.fecha, dias); if (f && f < hoyS) f = hoyS; }   // atrasada: se espera desde hoy
+    if (f) ing.push({mes: f.slice(0, 7), monto, fac, futuro: !pagada}); });
+  docs('facturas', true); docs('boletas', false);
+  de('lukas_ingresos').forEach(({data: d}) => { if (!d.ejemplo) { const fac = d.tipo !== 'Boleta', m = +d.monto || 0; ing.push({mes: d.mes, monto: fac ? m : Math.round(m * (1 - RET)), fac, futuro: (d.fecha || '') > hoyS}); } });
+  const gastosMes = m => de('lukas_gastos').reduce((s, {data: g}) => { let v = null; if (g.activo !== false) (g.montos || []).forEach(x => { if (x.desde <= m && (!v || x.desde >= v.desde)) v = x; }); return s + (v && +v.monto || 0); }, 0);
+  const pagado = de('lukas_pagos').reduce((s, {data: p}) => s + (p.mes === m0 ? +p.monto || 0 : 0), 0);
+  let ini = +cf.caja || 0;
+  return {cf, meses: [0, 1, 2].map(k => { const m = sumaMes(m0, k), xs = ing.filter(x => x.mes === m && (k || x.futuro));
+    const ent = xs.reduce((s, x) => s + x.monto, 0), ppm = xs.reduce((s, x) => s + (x.fac ? Math.round(x.monto * ppmFlujo()) : 0), 0), sal = k ? gastosMes(m) : Math.max(0, gastosMes(m) - pagado);
+    const r = {m, ini, ent, sal, fin: ini + ent - sal - ppm}; ini = r.fin; return r; })};
+}
+function flujoHtml() {
+  if (!FL.rows) return `<div class="vacio">${FL.err ? esc(FL.err) : 'Cargando…'}</div>`;
+  const {cf, meses} = flujo(), sg = v => (v < 0 ? '−' : '') + clp(Math.abs(v)), M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fila = (t, k, c) => `<tr${c ? ` class="${c}"` : ''}><td>${t}</td>${meses.map(r => `<td class="${r[k] < 0 ? 'neg' : ''}">${sg(r[k])}</td>`).join('')}</tr>`;
+  return `<div class="fxc"><h2>Flujo próximos meses</h2><p class="note">Saldo en cuenta hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos los gastos del presupuesto. El saldo líquido ya descuenta el PPM de las facturas (${String(+(ppmFlujo() * 100).toFixed(3)).replace('.', ',')}&nbsp;%). Rojo: saldo en contra. Toque la tabla para poner el saldo de hoy.</p>${FL.err ? `<div class="err">${esc(FL.err)} Se muestra la última lectura.</div>` : ''}
+    <table class="fx3" id="bCaja"><tr><th></th>${meses.map(r => `<th>${M[+r.m.slice(5) - 1]}</th>`).join('')}</tr>${fila('Saldo inicial', 'ini')}${fila('+ Entra', 'ent')}${fila('− Gastos', 'sal')}${fila('= Saldo líquido<small>(−PPM)</small>', 'fin', 'tot')}</table>
+    ${cf.caja == null ? '<p class="note">Falta ingresar el saldo en cuenta de hoy.</p>' : ''}</div>`;
+}
+// saldo de hoy: es el mismo dato de Lukas; se relee antes de guardar para no pisar sus otros parámetros
+function dlgCaja() {
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<form class="bx"><h3>Saldo en cuenta hoy</h3><p>Suma de lo que hay hoy en las cuentas de la casa y la oficina. También cambia en Lukas.</p><label>Monto<input id="cj" inputmode="numeric" value="${+flujo().cf.caja || ''}"></label><div class="err" id="ce"></div>
+    <div class="bts"><button type="button" class="b" id="cc">Cancelar</button><button type="submit" class="b pr" id="co">✓ Guardar</button></div></form>`;
+  document.body.appendChild(d); d.querySelector('#cc').onclick = () => d.remove();
+  d.querySelector('form').onsubmit = async e => { e.preventDefault(); const t = d.querySelector('#cj').value, n = t.replace(/[^\d]/g, ''), b = d.querySelector('#co');
+    if (!n) { d.querySelector('#ce').textContent = 'Escriba el monto.'; return; } b.disabled = true;
+    try { const q = 'docs?col=eq.lukas_config&id=eq.app', r = await rest('GET', q + '&select=data'); if (!r || !r[0]) throw new Error('Ingrese el saldo la primera vez en Lukas.');
+      const out = await rest('PATCH', q, {data: {...r[0].data, caja: (/^\s*[-−]/.test(t) ? -1 : 1) * n, cajaFecha: hoy()}, updated_at: new Date().toISOString()}, 'return=representation');
+      if (!out || !out.length) throw new Error('Su usuario no tiene permiso para cambiar el saldo.');
+      d.remove(); toast('Saldo guardado'); cargarFlujo(); } catch (er) { d.querySelector('#ce').textContent = er.message; b.disabled = false; } };
+}
+
 /* ---------------- pantallas ---------------- */
 function login(msg) {
   $('#app').innerHTML = `<div class="login"><form class="bx" id="lf"><img class="i" src="icon-180.png?v=2" alt=""><h2>EDP</h2><div class="s">Estados de pago · ING Estructural</div>
@@ -232,7 +297,7 @@ function login(msg) {
     try { const m = $('#lm').value.trim(); await authCall('password', {email: m, password: $('#lp').value}); LS.set('edp_mail', m); recienActivado = true; inicio(); }
     catch (err) { er.textContent = /invalid/i.test(err.message) ? 'Correo o contraseña incorrectos.' : !navigator.onLine ? 'Sin conexión.' : 'No se pudo ingresar: ' + err.message; b.disabled = false; } };
 }
-function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; } PDFS.clear(); S.items = []; S.sii = {}; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
+function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; } PDFS.clear(); S.items = []; S.sii = {}; FL.rows = null; S.tab = 'pend'; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
 
 function inicio() {
   $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png?v=2" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
@@ -261,7 +326,9 @@ function pinta() {
   const clis = [...grupos.keys()].sort((a, b) => a.localeCompare(b, 'es'));
   const abierto = k => S.q || clis.length === 1 || S.abiertos.has(k);
   const est = S.err ? '⚠ ' + S.err : !S.cargado ? 'Cargando…' : `Actualizado ${S.hora.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}${S.uf ? ` · UF ${clp2(S.uf)}${S.ufFecha ? ' (' + fdate(S.ufFecha) + ')' : ''}; los pesos son referenciales` : ''}`;
-  L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS (${S.items.length - nP})</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS (${S.items.length})</button></div>
+  const esFl = S.tab === 'flujo' && verFlujo();
+  L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS (${S.items.length - nP})</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS (${S.items.length})</button>${verFlujo() ? `<button data-tab="flujo" class="${esFl ? 'on' : ''}">FLUJO</button>` : ''}</div>
+    ${esFl ? flujoHtml() : `
     <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
     <div class="est" id="est">${esc(est)}</div>
     ${S.cargado && items.length ? (() => { const t = items.reduce((a, x) => a + monto(x), 0); const P = new Map(); items.forEach(x => { if (x.ocNL != null && !P.has(x.pid || x.id)) P.set(x.pid || x.id, +x.ocNL); });
@@ -272,8 +339,9 @@ function pinta() {
     ${!S.cargado ? '' : !clis.length ? `<div class="vacio">${S.q ? 'Sin resultados.' : S.tab === 'pend' ? 'No hay estados de pago por facturar.' : 'No hay estados de pago en esta vista.'}</div>` :
       clis.map(k => { const xs = grupos.get(k), t = xs.reduce((a, x) => a + monto(x), 0), ab = abierto(k);
         return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(xs)}</span><span class="cnt">${xs.length}</span></button>
-          ${ab ? `<div class="eps">${xs.map(tarjeta).join('')}</div>` : ''}</div>`; }).join('')}`;
-  L.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; pinta(); });
+          ${ab ? `<div class="eps">${xs.map(tarjeta).join('')}</div>` : ''}</div>`; }).join('')}`}`;
+  L.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; pinta(); if (S.tab === 'flujo') cargarFlujo(); });
+  if (esFl) { const t = $('#bCaja'); if (t) t.onclick = dlgCaja; if (dosPaneles() && !S.sel) visorVacio(); return; }
   const q = $('#q'); q.oninput = () => { S.q = q.value; const p = q.selectionStart; pinta(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
   $('#bAct').onclick = () => cargar();
   L.querySelectorAll('[data-cli]').forEach(b => b.onclick = () => { const k = b.dataset.cli; S.abiertos.has(k) ? S.abiertos.delete(k) : S.abiertos.add(k); LS.set('edp_abiertos', [...S.abiertos]); pinta(); });
@@ -403,10 +471,11 @@ function lockPanel() {
   const L = LK.get(), d = document.createElement('div'); d.className = 'lk'; d.style.background = 'rgba(17,17,17,.5)';
   d.innerHTML = `<div class="bx"><h2 style="font-size:1.1rem">🔒 Bloqueo con ${bioName()}</h2><p>${L ? 'Activado en este equipo.' : 'Pide ' + bioName() + ' al abrir EDP en este equipo. Se activa por separado en cada equipo y es independiente del de POWER.'}</p>
     <label>Pedir de nuevo al volver a EDP después de<select id="lkMin"><option value="0">cada vez que se abre</option><option value="1">1 minuto</option><option value="5">5 minutos</option><option value="15">15 minutos</option><option value="60">1 hora</option></select></label>
-    ${L ? '<button class="b pr" id="lkSv">Guardar</button><button class="b" id="lkOff">Desactivar</button>' : `<button class="b pr" id="lkOn">Activar ${bioName()}</button>`}<button class="b" id="lkX">Cerrar</button><div class="err" id="lkE"></div></div>`;
+    ${L ? '<button class="b pr" id="lkSv">Guardar</button><button class="b" id="lkOff">Desactivar</button>' : `<button class="b pr" id="lkOn">Activar ${bioName()}</button>`}<button class="b" id="lkFl">${verFlujo() ? 'Ocultar' : 'Mostrar'} la pestaña FLUJO en este equipo</button><button class="b" id="lkX">Cerrar</button><div class="err" id="lkE"></div></div>`;
   document.body.appendChild(d);
   const sel = d.querySelector('#lkMin'); sel.value = String(L ? L.min : 5);
   const cerrar = () => d.remove(); d.querySelector('#lkX').onclick = cerrar; d.onclick = e => { if (e.target === d) cerrar(); };
+  d.querySelector('#lkFl').onclick = () => { const v = !verFlujo(); LS.set('edp_flujo', v); S.tab = v ? 'flujo' : 'pend'; if (!v) FL.rows = null; cerrar(); pinta(); cargarFlujo(); };
   const on = d.querySelector('#lkOn'), off = d.querySelector('#lkOff'), sv = d.querySelector('#lkSv');
   if (on) on.onclick = async () => { const er = d.querySelector('#lkE');
     if (!(await bioDisponible())) { er.textContent = 'Este equipo no tiene ' + bioName() + ' disponible para la app. Revise que esté activado en Ajustes del iPad o iPhone.'; return; }
