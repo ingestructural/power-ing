@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0a2540">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Lukas">
+<meta name="apple-mobile-web-app-title" content="LUKAS">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex">
 <link rel="apple-touch-icon" href="ic2-180.png">
@@ -118,11 +118,26 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .add{min-height:38px;margin-top:6px;border-radius:10px}
 .msg{padding:8px 10px;font-size:13px;margin-top:8px}
 nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-height:42px;font-size:12px}
+
+.fl{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:3px 0;min-height:30px;color:var(--ink);text-align:left;font-size:14.5px;line-height:1.15}
+.fl small{display:block;font-size:10px;color:var(--mut)}.fl.tot{font-weight:700;border-top:2px solid var(--ink)}
+.fx{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.fx th{font-weight:600;text-align:right;color:var(--mut);padding:2px 0}
+.fx td{text-align:right;padding:3px 0;border-top:1px solid var(--line)}.fx td:first-child,.fx th:first-child{text-align:left}.fx tr.tot td{font-weight:700;border-top:2px solid var(--ink)}.fx .neg{color:var(--pinkd)}
+.gx td{padding:4px 0}.gx td small{display:block;font-size:10px;color:var(--mut)}.gx tr[data-ir]{cursor:pointer}.gx+.fl{margin-top:8px}
+
+.col td:nth-child(2),.col th:nth-child(2){color:#17753a}.col td:nth-child(3),.col th:nth-child(3){color:#c62828}
+.trio b.vd{color:#7ee2a0}.trio b.rj{color:#ff8a8a}
+.p-ok{background:#e3f5e8;color:#17753a}.p-no{background:#fde7e7;color:#c62828}
+.bar i{background:#2e9d55}
+
+.fx{line-height:1.1}.fx td{padding:2px 0}.fx th{padding:0 0 1px}.gx td{padding:2px 0}.gx td small{font-size:9px;line-height:1}
+.fl{min-height:26px;padding:2px 0}.fl small{font-size:9px;line-height:1}
+.hero .big{font-size:30px}.trio{margin-top:4px}.card .note{margin:0}
 </style>
 </head>
 <body>
 <header>
-<div class="top"><h1>Lukas</h1>
+<div class="top"><h1>LUKAS</h1>
 <div class="mes"><button id="prev" aria-label="Mes anterior">‹</button><span id="mesTxt">—</span><button id="next" aria-label="Mes siguiente">›</button></div></div>
 <div class="sub"><span id="estado">Conectando…</span><button id="bLock" aria-label="Bloqueo con Face ID">🔓</button><button id="bSalir">Salir</button></div>
 </header>
@@ -175,17 +190,38 @@ function render() {
   if (tab === 'resumen') {
     const tot = lista.reduce((s, g) => s + monto(g), 0);
     const reg = lista.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
-    const fijosPend = lista.filter(g => !esEst(g.seccion) && !pag(g)).sort((a, b) => (a.dia || 99) - (b.dia || 99));
-    const tc = lista.filter(g => g.medio === 'Tarjeta de crédito').reduce((s, g) => s + monto(g), 0);
-    const grupos = [['Familiares fijos', ['fam-fijo']], ['Familiares variables', ['fam-var']], ['Personales', ['personal']], ['Oficina', ['oficina']]].map(([n, ss]) => {
-      const x = lista.filter(g => ss.includes(g.seccion)); const t = x.reduce((s, g) => s + monto(g), 0); const p = x.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
-      return `<div class="grp"><span>${n}</span><span>${clp(p)} de ${clp(t)}</span></div><div class="bar"><i style="width:${t ? Math.min(100, Math.round(p / t * 100)) : 0}%"></i></div>`; }).join('');
-    const ing = ingresos.reduce((s, x) => s + liq(x), 0);
-    $('#main').innerHTML = `<section class="hero"><div class="lbl">Saldo de ${esc(mesNom(mes).toLowerCase())}: ingresos menos presupuesto</div><div class="big">${ing - tot < 0 ? '−' : ''}${clp(Math.abs(ing - tot))}</div>
-      <div class="trio"><div><small>Ingresos líquidos</small><b>${clp(ing)}</b></div><div><small>Presupuesto</small><b>${clp(tot)}</b></div><div><small>Ingresos del mes</small><b>${ingresos.length}</b></div></div>
-      <div class="trio"><div><small>Pagado o gastado</small><b>${clp(reg)}</b></div><div><small>Falta</small><b>${clp(Math.max(0, tot - reg))}</b></div><div><small>Con tarjeta</small><b>${tot ? Math.round(tc / tot * 100) : 0}%</b></div></div></section>
-      ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados con *). Reemplácelos por los reales tocando cada gasto.</div>' : ''}<div class="card"><h2>Por grupo</h2><p class="note">Lo registrado en el mes contra el presupuesto.</p>${grupos}</div>
-      <div class="card"><h2>Fijos por pagar</h2><p class="note">${fijosPend.length ? 'Toque uno para marcarlo pagado.' : 'Todos los fijos del mes están pagados.'}</p>${fijosPend.map(filaHtml).join('')}</div>`;
+    const cf = D.config.get('app') || {};
+    const disp = +cf.disponible > 0 ? +cf.disponible : tot;
+    const GR = [['Familiares fijos', 'fam-fijo', 'fam'], ['Familiares variables', 'fam-var', 'fam'], ['Personales', 'personal', 'personal'], ['Oficina', 'oficina', 'oficina']];
+    const filas = GR.map(([n, sc, t0]) => { const x = lista.filter(g => g.seccion === sc); const t = x.reduce((s, g) => s + monto(g), 0); const p = x.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
+      return `<tr data-ir="${t0}"><td>${n}<small>presupuesto ${clp(t)}</small></td><td>${clp(p)}</td><td>${clp(Math.max(0, t - p))}</td></tr>`; }).join('');
+    const saldo = disp - reg, sg = v => (v < 0 ? '−' : '') + clp(Math.abs(v));
+    // flujo: plata hoy + lo que entra − lo que falta pagar, mes actual y dos siguientes
+    const hoyS = hoy(), caja = +cf.caja || 0;
+    const ingMes = (m, soloFuturo) => [...D.ingresos.values()].filter(x => x.mes === m && (!soloFuturo || (x.fecha || '') > hoyS)).reduce((s, x) => s + liq(x), 0);
+    const gasMes = m => delMes(m).reduce((s, g) => s + ((vigente(g, m) || {}).monto || 0), 0);
+    const m0 = mesDe(hoyS); let ini = caja; const flujo = [0, 1, 2].map(k => { const m = sumaMes(m0, k);
+      const ent = ingMes(m, k === 0), sal = k === 0 ? Math.max(0, gasMes(m) - [...D.pagos.values()].filter(x => x.mes === m).reduce((s, x) => s + (+x.monto || 0), 0)) : gasMes(m);
+      const r = {m, ini, ent, sal, fin: ini + ent - sal}; ini = r.fin; return r; });
+    const mc = m => MESES[+m.slice(5) - 1].slice(0, 3);
+    $('#main').innerHTML = `<section class="hero"><div class="lbl">Presupuesto disponible de ${esc(mesNom(mes).toLowerCase())}</div><div class="big" id="bDisp">${clp(disp)}</div>
+      <div class="trio"><div><small>Gastos del mes</small><b>${clp(tot)}</b></div><div><small>Pagado</small><b class="vd">${clp(reg)}</b></div><div><small>Saldo por pagar</small><b class="rj">${sg(saldo)}</b></div></div></section>
+      ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados con *). Reemplácelos por los reales tocando cada gasto.</div>' : ''}
+      <div class="card"><h2>Por grupo</h2><p class="note">Lo pagado hasta hoy y lo que queda por pagar. Toque un grupo para marcar sus pagos.</p>
+        <table class="fx gx col"><tr><th></th><th>Pagado</th><th>Por pagar</th></tr>${filas}
+        <tr class="tot"><td>Total</td><td>${clp(reg)}</td><td>${clp(Math.max(0, tot - reg))}</td></tr></table>
+        <button class="fl" id="bDisp2"><span>Presupuesto disponible${+cf.disponible > 0 ? '' : '<small>igual a la suma de los gastos · toque para cambiarlo</small>'}</span><span>${clp(disp)}</span></button>
+        <div class="fl tot"><span>Saldo disponible<small>disponible menos lo pagado; llega a $0 al pagar todo</small></span><span>${sg(saldo)}</span></div></div>
+      <div class="card"><h2>Flujo próximos meses</h2><p class="note">Plata en cuentas hoy${cf.cajaFecha ? ' (al ' + esc(cf.cajaFecha.slice(8, 10) + '-' + cf.cajaFecha.slice(5, 7)) + ')' : ''}, más lo que entra, menos lo que falta pagar. Toque la tabla para poner la plata de hoy.</p>
+        <table class="fx" id="bCaja"><tr><th></th>${flujo.map(r => `<th>${mc(r.m)}</th>`).join('')}</tr>
+        <tr><td>Inicio</td>${flujo.map(r => `<td class="${r.ini < 0 ? 'neg' : ''}">${sg(r.ini)}</td>`).join('')}</tr>
+        <tr><td>+ Entra</td>${flujo.map(r => `<td>${clp(r.ent)}</td>`).join('')}</tr>
+        <tr><td>− Sale</td>${flujo.map(r => `<td>${clp(r.sal)}</td>`).join('')}</tr>
+        <tr class="tot"><td>= Queda</td>${flujo.map(r => `<td class="${r.fin < 0 ? 'neg' : ''}">${sg(r.fin)}</td>`).join('')}</tr></table>
+        ${cf.caja == null ? '<p class="note">Falta ingresar la plata que hay hoy en las cuentas.</p>' : ''}</div>`;
+    $('#main').querySelectorAll('[data-ir]').forEach(x => x.onclick = () => { tab = x.dataset.ir; render(); scrollTo(0, 0); });
+    $('#bDisp2').onclick = () => editarCfg('disponible', 'Presupuesto disponible del mes', disp, 'Déjelo en 0 para usar la suma de los gastos.');
+    $('#bCaja').onclick = () => editarCfg('caja', 'Plata en cuentas hoy', caja, 'Suma de lo que hay hoy en las cuentas de la casa y la oficina.');
   } else if (tab === 'ingresos') {
     const L = ingresos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
     const f = L.filter(x => x.tipo === 'Factura'), b = L.filter(x => x.tipo === 'Boleta');
@@ -208,6 +244,16 @@ function render() {
   $('#main').querySelectorAll('[data-g]').forEach(b => b.onclick = () => abrir(b.dataset.g));
   $('#main').querySelectorAll('[data-add]').forEach(b => b.onclick = () => abrir(null, b.dataset.add));
 }
+function editarCfg(k, titulo, val, nota) {
+  $('#frm').innerHTML = `<h3>${esc(titulo)}</h3><p class="note" style="margin:0;color:var(--mut)">${esc(nota)}</p>
+    <label>Monto<input id="cVal" inputmode="numeric" value="${val || ''}"></label><div class="err" id="fErr"></div>
+    <div class="acts"><button class="btn" id="bSave">Guardar</button><button class="btn g" id="bClose">Cerrar</button></div>`;
+  $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
+  $('#bSave').onclick = async e => { e.preventDefault(); const cf = {...(D.config.get('app') || {})}; cf[k] = num($('#cVal').value); if (k === 'caja') cf.cajaFecha = hoy();
+    try { await put('config', 'app', cf); $('#dlg').close(); } catch (er) { $('#fErr').textContent = 'No se pudo guardar.'; } };
+  $('#dlg').showModal();
+}
+
 function filaHtml(g) {
   const v = vigente(g, mes), m = v ? v.monto : 0, p = pagos.get(g.id);
   const fch = f => esc((f || '').slice(8, 10) + '-' + (f || '').slice(5, 7));
@@ -396,7 +442,7 @@ async function importarSiHay() {
 
 /* ---------- ingreso y salida ---------- */
 function login(msg) {
-  $('#lg').innerHTML = `<form class="bx" id="lf"><img class="i" src="ic2-180.png" alt=""><h2>Lukas</h2><div class="s">Gastos de la casa</div>
+  $('#lg').innerHTML = `<form class="bx" id="lf"><img class="i" src="ic2-180.png" alt=""><h2>LUKAS</h2><div class="s">Gastos de la casa</div>
     <label>Correo<input id="lm" type="email" autocomplete="username" required value="${esc(LS.get('lukas_mail') || '')}"></label>
     <label>Contraseña<input id="lp" type="password" autocomplete="current-password" required></label>
     <button type="submit" id="lb">Entrar</button><div class="err" id="le">${esc(msg || '')}</div></form>`;
@@ -440,7 +486,7 @@ function lockMarca() { const b = $('#bLock'); if (!b) return; const on = !!LK.ge
 function lockPantalla() {
   if (bloqueado) return; bloqueado = true;
   const d = document.createElement('div'); d.className = 'lk'; d.id = 'lk';
-  d.innerHTML = `<div class="bx"><img class="i" src="ic2-180.png" alt=""><h2>Lukas</h2><p>Bloqueado. Use ${bioName()} para ver los gastos.</p>
+  d.innerHTML = `<div class="bx"><img class="i" src="ic2-180.png" alt=""><h2>LUKAS</h2><p>Bloqueado. Use ${bioName()} para ver los gastos.</p>
     <button class="b pr" id="lkGo">🔓 Desbloquear con ${bioName()}</button><button class="b" id="lkPw">Usar contraseña</button>
     <form id="lkF" hidden><label>Contraseña<input id="lkIn" type="password" autocomplete="current-password"></label><button class="b pr" type="submit">Entrar</button></form>
     <div class="err" id="lkErr"></div></div>`;
@@ -482,7 +528,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0015';
+const VERSION = '20270102-0026';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
