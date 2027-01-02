@@ -2272,6 +2272,54 @@ function archivarAnio() {
     try { await putConfig('archivo', {cerrado: y, fecha: today(), n}); } catch (e) {}
     if (n) toast(`Cierre ${y}: ${n} proyecto${n === 1 ? '' : 's'} resuelto${n === 1 ? '' : 's'} pasado${n === 1 ? '' : 's'} al Archivo histórico ${y}.`); })();
 }
+/* Plantas de los EP por facturar en EDP (ING 2027-01-02, una sola vez): al publicar la ventana de plantas, los EP que ya estaban
+   por facturar en EDP no tenían planta. Regla de ING: los que dicen «Trupan» en la glosa → TRUPAN; los demás → CHOLGUÁN.
+   Solo proyectos de clientes con plantas (Arauco); los de otros clientes no se tocan. Si el proyecto ya tiene otra planta
+   escrita, se respeta. Antes de escribir muestra la lista para que ING la confirme. Luego rehace el PDF de cada EP en EDP
+   (mismo N°, fecha y montos; si los montos recalculados no calzan con los de EDP, el PDF no se toca y se informa).
+   Se marca hecho en config 'plantas_edp'. */
+let migPE = false;
+function migrarPlantasEDP() {
+  if (migPE || LOCAL || VISOR() || !db || !db.putDirect || !['proyectos', 'facturas', 'boletas', 'edp', 'config'].every(c => S.loaded[c]) || (S.firmaCot === undefined && performance.now() < 30000)) return;
+  if ((S.imp.plantas_edp || {}).hecho) return; migPE = true;
+  const txt = (p, x, e) => [p.proyecto, p.glosaFact, p.descripcion, x.proyecto, x.obs, e && e.obs].join(' ');
+  const plan = [], omit = [];
+  for (const x of S.edp.filter(q => q.estado !== 'facturado')) {
+    const p = proyById(x.pid), e = p && (p.eps || []).find(q => +q.n === +x.n);
+    if (!p || !e) { omit.push(`EP ${x.num}: proyecto o EP no encontrado`); continue; }
+    if (!plantasDe(p.mandante)) { omit.push(`EP ${x.num} · ${p.codigo} (${p.mandante}): otro cliente, sin planta`); continue; }
+    const pl = /TRUPAN/i.test(txt(p, x, e)) ? 'TRUPAN' : 'CHOLGUÁN', ya = UP(String(p.planta || '').trim());
+    if (ya && ya !== pl) { omit.push(`EP ${x.num} · ${p.codigo}: ya tiene planta ${ya}, se respeta`); plan.push({x, p, e, pl: ya, solo: 1}); continue; }
+    plan.push({x, p, e, pl});
+  }
+  const marca = async (r) => { try { await putConfig('plantas_edp', {hecho: today(), ...r}); } catch (e) {} };
+  if (!plan.length) { marca({n: 0}); return; }
+  const nT = plan.filter(q => !q.solo && q.pl === 'TRUPAN').length;
+  const lista = plan.filter(q => !q.solo).map(q => `• EP ${q.x.num} · ${q.p.codigo} ${projNameVis(q.p)} → ${q.pl}`).join('\n');
+  setTimeout(async () => {
+    if (!confirm(`Plantas para los estados de pago por facturar en EDP (una sola vez):\n\n${lista || '(ninguno por asignar)'}${omit.length ? '\n\nNo se cambian:\n' + omit.map(t => '• ' + t).join('\n') : ''}${nT !== 2 ? `\n\n⚠ Se esperaban 2 con Trupan y hay ${nT}.` : ''}\n\nTambién se rehace el PDF de cada uno en EDP (mismo N°, fecha y montos) para que muestre la planta.\n\n¿Aplicar?`)) { marca({cancelado: 1}); return toast('Plantas de EDP: no se aplicó nada.'); }
+    const bien = [], mal = [];
+    for (const q of plan) {
+      try {
+        const cur = proyById(q.p.id) || q.p, {id, ...old} = cur;
+        if (!q.solo) await put('proyectos', id, {...old, montoUF: cur._cot ? cur._orig.montoUF : cur.montoUF, documento: cur._cot ? cur._orig.documento : cur.documento, planta: q.pl});
+        const p2 = {...cur, planta: q.pl}, eps = p2.eps || [], last = eps[eps.length - 1];
+        const {id: xid, ...xd} = S.edp.find(z => z.id === q.x.id) || q.x;
+        const ficha = {...xd, planta: q.pl, actualizado: new Date().toISOString()};
+        if (!last || +last.n !== +q.x.n) { await db.putDirect('edp', xid, ficha); await put('edp', xid, ficha); mal.push(`EP ${q.x.num}: no es el último del proyecto, PDF sin cambiar`); continue; }
+        const E = epCalc(p2, last.av || {}, last.obs || '', true);
+        if (E.num !== q.x.num || Math.abs(E.C - (+q.x.baseUF || 0)) > 0.01) { await db.putDirect('edp', xid, ficha); await put('edp', xid, ficha); mal.push(`EP ${q.x.num}: los montos de hoy no calzan con los del PDF enviado (${uf(E.C)} vs ${uf(+q.x.baseUF || 0)} UF), PDF sin cambiar`); continue; }
+        try { E.firmar = localStorage.getItem('ep_firmar') !== '0' && !!(S.firmaCot && S.firmaCot.png); } catch (e) { E.firmar = !!(S.firmaCot && S.firmaCot.png); }
+        const blob = await epPDF(E);
+        await db.putDirect('edp_pdf', xid, {b64: await blobB64(blob), nombre: epNombrePDF(E), num: E.num});
+        await db.putDirect('edp', xid, ficha); await put('edp', xid, ficha);
+        bien.push(`EP ${q.x.num} → ${q.pl}`);
+      } catch (err) { mal.push(`EP ${q.x.num}: ${err.code || err.message || err}`); }
+    }
+    await marca({n: bien.length, bien, mal});
+    alert(`Plantas de EDP listas: ${bien.length} estado${bien.length === 1 ? '' : 's'} de pago con planta y PDF nuevo en EDP.${bien.length ? '\n\n' + bien.join('\n') : ''}${mal.length ? '\n\nRevisar:\n' + mal.join('\n') : ''}`);
+  }, 1200);
+}
 /* Verificación antes de facturar (ING 2026-12-28): check verde en cada proyecto en «Facturar» para confirmar que la OC, la HES
    y el WE son los correctos. Solo es un recordatorio: no bloquea la emisión. Se guarda con los números verificados; si después
    cambia la OC, la HES, la HAS o el WE, el check vuelve a quedar sin marcar. */
@@ -2343,7 +2391,7 @@ function render() {
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
-  migrarSuspendidos(); migrarClientesSII(); archivarAnio(); migrarFechaPagado();
+  migrarSuspendidos(); migrarClientesSII(); archivarAnio(); migrarFechaPagado(); migrarPlantasEDP();
   try { coAuto(); } catch (e) {}
   try { bjAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, codigos: vCodigos, estadisticas: vEstadisticas, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
@@ -4726,7 +4774,7 @@ async function edpDar(E, blob) {
   const p = proyById(E.p.id) || E.p, id = edpId(p, E.n), ant = S.edp.find(x => x.id === id), r = E.isF ? 0 : E.r;
   await db.putDirect('edp_pdf', id, {b64: await blobB64(blob), nombre: epNombrePDF(E), num: E.num});
   const ficha = {pid: p.id, n: E.n, num: E.num, fecha: E.fecha, codigo: p.codigo || '', cliente: UP(p.mandante || 'SIN CLIENTE'), proyecto: projNameVis(p),
-    oc: p.oc || '', hes: p.hes || '', has: p.has || '', we: p.we || '', tipo: E.isF ? 'F' : 'B', avance: Math.round(E.avAc * 10) / 10,
+    oc: p.oc || '', hes: p.hes || '', has: p.has || '', we: p.we || '', planta: UP(String(p.planta || '').trim()), tipo: E.isF ? 'F' : 'B', avance: Math.round(E.avAc * 10) / 10,
     baseUF: Math.round(E.C * 10000) / 10000, ivaUF: Math.round(E.ivaUF * 10000) / 10000, totalUF: Math.round(E.tot * 10000) / 10000,
     retPct: r, ocNL: edpOcNL(p, E.isF, r), retUF: Math.round(E.C * r * 10000) / 10000, liqUF: Math.round((E.C - E.C * r) * 10000) / 10000, obs: E.obs || '', nombre: epNombrePDF(E),
     estado: 'por_facturar', dadoEl: (ant && ant.dadoEl) || hoyCL(), ...(ant ? {corregido: hoyCL()} : {}), actualizado: new Date().toISOString()};
@@ -4749,7 +4797,8 @@ async function edpSincronizar() {
         .filter(d => d.edpId !== x.id && String(d.fecha || '') >= String(e.fecha || '')).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))[0];   // la creada desde este mismo EP no cuenta (si se desmarcó en EDP, se quita)
       if (doc) { const {id, ...d} = x; await put('edp', id, {...d, estado: 'facturado', fact: {numero: String(doc.numero), fecha: doc.fecha, el: new Date().toISOString(), por: 'Power'}}).catch(() => {}); }
       else { const oc = edpOcNL(p, x.tipo === 'F', +x.retPct || 0);   // valor de la OC al día (EP enviados antes no lo traían, o cambió el monto del proyecto)
-        if (Math.abs((+x.ocNL || 0) - oc) > 0.00005) { const {id, ...d} = x; await put('edp', id, {...d, ocNL: oc}).catch(() => {}); } }
+        const pl = UP(String(p.planta || '').trim());   // planta del proyecto (ventana de plantas): EDP la muestra; un solo put con ocNL
+        if (Math.abs((+x.ocNL || 0) - oc) > 0.00005 || (x.planta || '') !== pl) { const {id, ...d} = x; await put('edp', id, {...d, ocNL: oc, planta: pl}).catch(() => {}); } }
     }
     await edpRegistrarDocs();
   } finally { edpSincOcup = false; }
