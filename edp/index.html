@@ -59,6 +59,8 @@ button{font:inherit;cursor:pointer}
 .tag.f{background:#15803D}.tag.c{background:#fff;color:var(--mu);border:1px solid var(--ac)}
 .ep .uf{text-align:right;font-weight:700;white-space:nowrap}.ep .uf small{display:block;font-weight:400;color:var(--mu);font-size:.72rem}
 .ep .p{font-size:.98rem;font-weight:700;line-height:1.25;margin:4px 0 2px}.ep .ti{min-width:0}
+/* planta del proyecto (ING 2027-01-02): la asigna Power (p.planta) y llega en la ficha del EP; sin planta no se muestra */
+.ep .pl{font-size:.82rem;color:#3f4650;margin:0 0 2px}.ep .pl b{color:var(--tx)}
 .ep .m{font-size:.78rem;color:#3f4650;line-height:1.45}
 .oc{color:#0b3d91;font-weight:700;border:1px solid #0b3d91;border-radius:3px;padding:0 3px}
 .ep .fa{font-size:.78rem;color:var(--bd);margin-top:3px;font-weight:600}
@@ -207,7 +209,7 @@ async function ufDelDia(forzar) {
   await Promise.all([lee('https://mindicador.cl/api/uf', j => [j.serie[0].valor, j.serie[0].fecha]), lee('../uf.json?t=' + Date.now(), j => [j.valor, j.fecha])]);
 }
 async function pdfDe(x, doc) {   // doc: 'ep' = estado de pago · 'sii' = factura o boleta del SII
-  const sii = doc === 'sii', ref = sii && siiDe(x), id = sii ? ref && ref.id : x.id, k = (sii ? 'sii:' : '') + id;
+  const sii = doc === 'sii', ref = sii && siiDe(x), id = sii ? ref && ref.id : x.id, k = (sii ? 'sii:' : '') + id + (sii ? '' : '|' + (x.actualizado || ''));   // si Power reemplaza el PDF del EP, se baja de nuevo
   if (sii && !id) throw new Error('La copia del SII no está en la nube.');
   if (PDFS.has(k)) return PDFS.get(k);
   const r = await rest('GET', `docs?select=data&col=eq.${sii ? 'sii_pdf' : 'edp_pdf'}&id=eq.${encodeURIComponent(id)}`);
@@ -313,9 +315,9 @@ const esPend = x => x.estado !== 'facturado';
 // (se calcula con la tasa y no con liqUF, que viene redondeado a 4 decimales: así da el mismo peso que Power)
 const monto = x => x.tipo === 'F' ? (+x.baseUF || 0) : (x.retPct == null && x.liqUF != null ? +x.liqUF : (+x.baseUF || 0) * (1 - (+x.retPct || 0)));
 function filtrar() {
-  const q = S.q.trim().toLowerCase();
+  const q = sinTilde(S.q);
   return S.items.filter(x => S.tab === 'todos' || (S.tab === 'pend') === esPend(x))
-    .filter(x => !q || [x.cliente, x.proyecto, x.codigo, x.num, x.oc, x.hes, x.has, x.we, x.fact && x.fact.numero].join(' ').toLowerCase().includes(q));
+    .filter(x => !q || sinTilde([x.cliente, x.planta, x.proyecto, x.codigo, x.num, x.oc, x.hes, x.has, x.we, x.fact && x.fact.numero].join(' ')).includes(q));
 }
 function pintaEstado(t) { const e = $('#est'); if (e) e.textContent = t; }
 function pinta() {
@@ -329,7 +331,7 @@ function pinta() {
   const esFl = S.tab === 'flujo' && verFlujo();
   L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS (${S.items.length - nP})</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS (${S.items.length})</button>${verFlujo() ? `<button data-tab="flujo" class="${esFl ? 'on' : ''}">FLUJO</button>` : ''}</div>
     ${esFl ? flujoHtml() : `
-    <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
+    <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, planta, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
     <div class="est" id="est">${esc(est)}</div>
     ${S.cargado && items.length ? (() => { const t = items.reduce((a, x) => a + monto(x), 0); const P = new Map(); items.forEach(x => { if (x.ocNL != null && !P.has(x.pid || x.id)) P.set(x.pid || x.id, +x.ocNL); });
       const oc = [...P.values()].reduce((a, v) => a + v, 0), falta = items.some(x => x.ocNL == null);
@@ -354,7 +356,7 @@ function tarjeta(x) {
   const det = f ? `Factura · neto ${uf(x.baseUF)} + IVA ${uf(x.ivaUF)} = total ${uf(x.totalUF)} UF` : `Boleta de honorarios · bruto ${uf(x.baseUF)} UF · líquido ${uf(x.liqUF)} UF`;
   const cs = siiDe(x), otro = cs && cs.pids.length && !cs.pids.includes(String(x.pid));
   return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
-    <div class="l1"><div class="ti"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span><div class="p">${esc(x.proyecto)}</div></div>
+    <div class="l1"><div class="ti"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span><div class="p">${esc(x.proyecto)}</div>${x.planta ? `<div class="pl">Planta: <b>${esc(x.planta)}</b></div>` : ''}</div>
       <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos([x])}</span></div>
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
     ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}${cs ? `<button class="sii" data-a="sii" data-id="${esc(x.id)}">👁 Ver ${f ? 'factura' : 'boleta'} SII</button>${otro ? '<small>Revise el N°: en Power figura en otro proyecto.</small>' : ''}` : ''}</div>`}
@@ -382,7 +384,7 @@ async function bajar(x, doc) {
 }
 function dlgFacturado(x) {
   const f = x.tipo === 'F', d = document.createElement('div'); d.className = 'dlg';
-  d.innerHTML = `<form class="bx"><h3>EP N° ${esc(x.num)} facturado</h3><p>${esc(x.cliente)} · ${esc(x.proyecto)}<br>${f ? 'Factura' : 'Boleta de honorarios'} por ${uf(x.baseUF)} UF ${f ? 'neto' : 'bruto'}</p>
+  d.innerHTML = `<form class="bx"><h3>EP N° ${esc(x.num)} facturado</h3><p>${esc(x.cliente)}${x.planta ? ' · Planta ' + esc(x.planta) : ''} · ${esc(x.proyecto)}<br>${f ? 'Factura' : 'Boleta de honorarios'} por ${uf(x.baseUF)} UF ${f ? 'neto' : 'bruto'}</p>
     <label>N° de ${f ? 'factura' : 'boleta'}<input id="fn" inputmode="numeric" required></label>
     <label>Fecha de emisión<input id="ff" type="date" value="${hoy()}" required></label>
     <div class="err" id="fe"></div>
