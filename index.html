@@ -1166,6 +1166,8 @@ nav.tabs .tgrp{font-size:.66rem}
 .et-sum .ps{display:block;font-size:.72rem;color:var(--muted);font-family:var(--ff-m)}
 .lreal{display:block;font-size:.72rem;color:#1d4ed8;font-weight:700;font-family:var(--ff-m);white-space:nowrap}
 .et .lreal,.pc-mon .lreal{font-size:.64rem;white-space:normal;line-height:1.15}
+.lreal i{font-style:normal;font-weight:600;margin-left:4px;font-family:var(--ff-b,inherit);font-size:.9em}
+.mto .lreal{font-size:.72rem;line-height:1.25}.mto .l2 i,.mto .lreal i{display:inline-block;width:3.4em;text-align:left;margin-left:3px;font-size:.64rem}
 .etapas{display:flex;gap:8px;margin:0 0 8px;flex-wrap:wrap}
 /* OC en negrita en la columna Proyecto, mismo tamaño (ING 2026-12-28) */
 .refl b.ocb{font-weight:800;color:#0b3d91;border:1px solid #93b4e0;padding:0 4px;border-radius:3px}
@@ -2017,8 +2019,8 @@ const hayPPM = () => ppmFor(new Date().getFullYear()) > 0;
 const tNL = p => p.documento === 'F' ? 'neto' : 'líquido';
 // línea azul «Líquido real» (ING 2027-01-02): bajo cada neto/líquido en $, el neto de facturas menos PPM; boletas igual a su líquido
 const kR = p => p.documento === 'F' ? 1 - ppmFor(new Date().getFullYear()) : 1;
-const lReal = v => hayPPM() && Math.round(v) ? `<span class="lreal" title="Líquido real: neto de facturas menos PPM ${pct(ppmFor(new Date().getFullYear()))} (se paga en el F29) · boletas: bruto menos retención">Líquido real ${clp(Math.round(v))}</span>` : '';
-const lRealY = (v, y) => ppmFor(y) > 0 ? `<span class="lreal" title="Líquido real: neto menos PPM ${pct(ppmFor(y))} (se paga en el F29)">Líquido real ${clp(Math.round(v * (1 - ppmFor(y))))}</span>` : '';
+const lReal = v => hayPPM() && Math.round(v) ? `<span class="lreal" title="Líquido real: neto de facturas menos PPM ${pct(ppmFor(new Date().getFullYear()))} (se paga en el F29) · boletas: bruto menos retención">${clp(Math.round(v))}<i>(−PPM)</i></span>` : '';
+const lRealY = (v, y) => ppmFor(y) > 0 ? `<span class="lreal" title="Líquido real: neto menos PPM ${pct(ppmFor(y))} (se paga en el F29)">${clp(Math.round(v * (1 - ppmFor(y))))}<i>(−PPM)</i></span>` : '';
 const tFac = () => hayPPM() ? 'facturas: neto − PPM ' + pct(ppmFor(new Date().getFullYear())) : 'facturas sin IVA';
 // por facturar ahora (neto/líquido, UF): en «Facturar», si el último EP aún no tiene factura/boleta en Power, lo que se cobra es ese EP
 // (misma cifra que EDP: neto del EP o bruto − retención del año del EP); si no hay EP pendiente, el saldo del proyecto
@@ -2055,7 +2057,7 @@ function etapasHtml(base, act, nArch) {
   let h = `<div class="et-sum">
     <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar · neto/líquido</small><b>${uf(adj.pfN)} UF</b><em>proyectos en «Facturar»</em><span class="ps">${clp(adj.pfA || 0)} · total OC ${uf(adj.ufN)} UF</span>${lReal(adj.pfR || 0)}</div>
     <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y En proceso de pago. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em>${lReal(ingR)}<span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
-    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>emitidas · c/IVA o bruto</em><span class="ps">neto/líq. ${clp(tot.ppL || 0)}</span>${lReal(tot.ppR || 0)}</div>
+    <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>emitidas · c/IVA o bruto</em><span class="ps">${clp(tot.ppL || 0)} neto/líq.</span>${lReal(tot.ppR || 0)}</div>
     <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span>${ppmFor(yI) > 0 ? `<span class="ir" title="PPM ${pct(ppmFor(yI))} sobre el neto de las facturas del mes (se paga en el F29). Tasa en Parámetros."><i>PPM ${pct(ppmFor(yI))} <span class="f">facturas</span></i><b>${clp(ppmM)}</b></span>` : ''}<span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
     h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t + (g.ts ? ' ' + g.ts : ''))}: ${esc(g.d)}"><span class="t">${g.t}${g.ts ? ` <small class="ts">${g.ts}</small>` : ''}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
