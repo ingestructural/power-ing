@@ -60,6 +60,7 @@ button{font:inherit;cursor:pointer}
 .ep .m{font-size:.78rem;color:#3f4650;line-height:1.45}
 .oc{color:#0b3d91;font-weight:700;border:1px solid #0b3d91;border-radius:3px;padding:0 3px}
 .ep .fa{font-size:.78rem;color:var(--bd);margin-top:3px;font-weight:600}
+.ep .fa .sii{margin-left:8px;padding:6px 10px;border-radius:6px;border:1px solid var(--bd);background:#fff;color:var(--bd);font-weight:700;font-size:.78rem}.ep .fa small{display:block;font-weight:400;color:var(--mu);margin-top:2px}
 .bts{display:flex;gap:6px;margin-top:9px}
 .b{flex:1;padding:9px 4px;border-radius:7px;font-size:.82rem;font-weight:700;border:1px solid #c6cad0;background:#fff;color:var(--tx)}
 .b.pr{background:var(--bd);border-color:var(--bd2);color:#fff}
@@ -109,7 +110,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&am
 const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
 const K_SESS = 'edp_sess';   // sesión propia de EDP (no comparte la de POWER aunque estén en el mismo sitio)
 let sess = LS.get(K_SESS);
-const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, uf: null, ufFecha: '', cargado: false, err: ''};
+const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, doc: 'ep', sii: {}, uf: null, ufFecha: '', cargado: false, err: ''};
 const PDFS = new Map();   // id → Blob (solo en memoria)
 
 /* ---------------- números y fechas (formato chileno) ---------------- */
@@ -149,17 +150,40 @@ async function cargar(silencioso) {
     const rows = await rest('GET', 'docs?select=id,data&col=eq.edp&order=id.asc&limit=5000');
     S.items = (rows || []).map(r => ({...r.data, id: r.id})); S.cargado = true; S.err = ''; S.hora = new Date();
   } catch (e) { if (e.code === 'auth') return; S.err = navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión'; }
-  pinta();
+  pinta(); cargarSII();
 }
+/* copia del SII (factura o boleta emitida): la captura y la guarda Power (colección sii_pdf, id F-N° o B-N°). EDP solo la muestra.
+   Vínculo con el EP: tipo + N° de la factura o boleta con que se marcó facturado (un proyecto puede tener varios EP: el proyecto solo no basta).
+   Aquí se consulta únicamente qué copias existen; el PDF se baja al abrirlo. Si falla o no hay permiso, el botón no aparece. */
+const numDoc = x => String((x.fact && x.fact.numero) || '').replace(/\D/g, '').replace(/^0+/, '');
+const claveSII = x => !esPend(x) && numDoc(x) ? (x.tipo === 'F' ? 'F-' : 'B-') + numDoc(x) : '';
+async function cargarSII() {
+  const ks = [...new Set(S.items.map(claveSII).filter(Boolean))], sii = {};
+  try {
+    for (let i = 0; i < ks.length; i += 80) {   // por tramos: la dirección de la consulta tiene largo limitado
+      const t = ks.slice(i, i + 80), nums = l => t.filter(k => k[0] === l).map(k => k.slice(2)).join(',');
+      const reg = (col, l) => nums(l) ? rest('GET', `docs?select=numero:data->>numero,pid:data->>proyectoId,pdf:data->pdf&col=eq.${col}&data->>numero=in.(${nums(l)})`) : [];
+      const [hay, F, B] = await Promise.all([rest('GET', `docs?select=id&col=eq.sii_pdf&id=in.(${t.join(',')})`), reg('facturas', 'F'), reg('boletas', 'B')]);
+      (hay || []).forEach(r => { sii[r.id] = {id: r.id, pids: []}; });
+      [['F-', F], ['B-', B]].forEach(([l, rs]) => (rs || []).forEach(r => { const k = l + r.numero;
+        if (!sii[k] && r.pdf && r.pdf.col === 'sii_pdf' && r.pdf.id) sii[k] = {id: r.pdf.id, pids: []};
+        if (sii[k] && r.pid) sii[k].pids.push(String(r.pid)); }));
+    }
+  } catch (e) { return; }
+  if (JSON.stringify(sii) !== JSON.stringify(S.sii)) { S.sii = sii; pinta(); }
+}
+const siiDe = x => S.sii[claveSII(x)];
 async function cargarUF() {
   try { const j = await (await fetch('../uf.json', {cache: 'no-store'})).json(); if (j && j.valor > 0) { S.uf = +j.valor; S.ufFecha = j.fecha || ''; } } catch (e) {}
 }
-async function pdfDe(id) {
-  if (PDFS.has(id)) return PDFS.get(id);
-  const r = await rest('GET', `docs?select=data&col=eq.edp_pdf&id=eq.${encodeURIComponent(id)}`);
-  const d = r && r[0] && r[0].data; if (!d || !d.b64) throw new Error('El PDF no está en la nube. Pida que lo vuelvan a enviar para facturar desde Power.');
+async function pdfDe(x, doc) {   // doc: 'ep' = estado de pago · 'sii' = factura o boleta del SII
+  const sii = doc === 'sii', ref = sii && siiDe(x), id = sii ? ref && ref.id : x.id, k = (sii ? 'sii:' : '') + id;
+  if (sii && !id) throw new Error('La copia del SII no está en la nube.');
+  if (PDFS.has(k)) return PDFS.get(k);
+  const r = await rest('GET', `docs?select=data&col=eq.${sii ? 'sii_pdf' : 'edp_pdf'}&id=eq.${encodeURIComponent(id)}`);
+  const d = r && r[0] && r[0].data; if (!d || !d.b64) throw new Error(sii ? 'La copia del SII no está en la nube.' : 'El PDF no está en la nube. Pida que lo vuelvan a enviar para facturar desde Power.');
   const bin = atob(d.b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-  const b = new Blob([u8], {type: 'application/pdf'}); PDFS.set(id, b); return b;
+  const b = new Blob([u8], {type: 'application/pdf'}); PDFS.set(k, b); return b;
 }
 // marca o desmarca «facturado» (solo cambia la ficha del EP; Power lo ve en la lista «EP emitidos»)
 async function guardarEstado(x, cambio) {
@@ -182,7 +206,7 @@ function login(msg) {
     try { const m = $('#lm').value.trim(); await authCall('password', {email: m, password: $('#lp').value}); LS.set('edp_mail', m); recienActivado = true; inicio(); }
     catch (err) { er.textContent = /invalid/i.test(err.message) ? 'Correo o contraseña incorrectos.' : !navigator.onLine ? 'Sin conexión.' : 'No se pudo ingresar: ' + err.message; b.disabled = false; } };
 }
-function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; } PDFS.clear(); S.items = []; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
+function salir(expiro) { sess = null; LS.set(K_SESS, null); const lk = $('#lk'); if (lk) { lk.remove(); bloqueado = false; } PDFS.clear(); S.items = []; S.sii = {}; S.sel = null; login(expiro ? 'Su sesión expiró. Ingrese nuevamente.' : ''); }
 
 function inicio() {
   $('#app').innerHTML = `<div class="hd"><img class="ic" src="icon-180.png?v=2" alt=""><div><h1>EDP</h1><div class="s">Estados de pago · ING Estructural</div></div><span class="sp"></span>
@@ -233,12 +257,13 @@ function tarjeta(x) {
   const f = x.tipo === 'F', pend = esPend(x), fa = x.fact || {};
   const nums = [x.oc ? `<span class="oc">OC ${esc(x.oc)}</span>` : '', x.hes ? 'HES ' + esc(x.hes) : '', x.has ? 'HAS ' + esc(x.has) : '', x.we ? 'WE ' + esc(x.we) : ''].filter(Boolean).join(' · ');
   const det = f ? `Factura · neto ${uf(x.baseUF)} + IVA ${uf(x.ivaUF)} = total ${uf(x.totalUF)} UF` : `Boleta de honorarios · bruto ${uf(x.baseUF)} UF · líquido ${uf(x.liqUF)} UF`;
+  const cs = siiDe(x), otro = cs && cs.pids.length && !cs.pids.includes(String(x.pid));
   return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
     <div class="l1"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span>
       <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos(monto(x))}</span></div>
     <div class="p">${esc(x.proyecto)}</div>
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
-    ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}</div>`}
+    ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}${cs ? `<button class="sii" data-a="sii" data-id="${esc(x.id)}">👁 Ver ${f ? 'factura' : 'boleta'} SII</button>${otro ? '<small>Revise el N°: en Power figura en otro proyecto.</small>' : ''}` : ''}</div>`}
     <div class="bts"><button class="b pr" data-a="ver" data-id="${esc(x.id)}">👁 Ver PDF</button><button class="b" data-a="bajar" data-id="${esc(x.id)}">⬇ Bajar / compartir</button>
       ${pend ? `<button class="b" data-a="fact" data-id="${esc(x.id)}">✓ Facturado</button>` : `<button class="b" data-a="desf" data-id="${esc(x.id)}">↩ Por facturar</button>`}</div></div>`;
 }
@@ -247,14 +272,17 @@ function tarjeta(x) {
 async function accion(a, x) {
   if (!x) return;
   if (a === 'ver') return ver(x);
+  if (a === 'sii') return ver(x, 'sii');
   if (a === 'bajar') return bajar(x);
   if (a === 'fact') return dlgFacturado(x);
   if (a === 'desf') { if (!confirm(`¿Devolver el EP N° ${x.num} a «Por facturar»?`)) return;
     try { await guardarEstado(x, {estado: 'por_facturar', fact: null}); toast(`EP N° ${x.num} vuelve a Por facturar`); pinta(); } catch (e) { toast(e.message); } }
 }
-async function bajar(x) {
-  try { const b = await pdfDe(x.id), nom = x.nombre || `Estado_de_pago_${x.num}.pdf`, file = new File([b], nom, {type: 'application/pdf'});
-    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: 'Estado de pago N° ' + x.num}); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }
+const nomSII = x => `${x.tipo === 'F' ? 'Factura' : 'Boleta'} N° ${numDoc(x)}`;
+async function bajar(x, doc) {
+  const sii = doc === 'sii';
+  try { const b = await pdfDe(x, doc), nom = sii ? nomSII(x).replace(' N° ', '_') + '.pdf' : x.nombre || `Estado_de_pago_${x.num}.pdf`, file = new File([b], nom, {type: 'application/pdf'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: sii ? nomSII(x) : 'Estado de pago N° ' + x.num}); } catch (e) { if (e.name !== 'AbortError') throw e; } return; }
     const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
   } catch (e) { toast(e.message); }
 }
@@ -269,7 +297,7 @@ function dlgFacturado(x) {
   d.querySelector('#fc').onclick = () => d.remove();
   d.querySelector('form').onsubmit = async e => { e.preventDefault(); const bo = d.querySelector('#fo'); bo.disabled = true;
     try { await guardarEstado(x, {estado: 'facturado', fact: {numero: d.querySelector('#fn').value.trim(), fecha: d.querySelector('#ff').value, el: new Date().toISOString(), por: sess.email || ''}});
-      d.remove(); toast(`EP N° ${x.num} marcado como facturado`); pinta(); }
+      d.remove(); toast(`EP N° ${x.num} marcado como facturado`); pinta(); cargarSII(); }
     catch (err) { d.querySelector('#fe').textContent = err.message; bo.disabled = false; } };
 }
 
@@ -281,18 +309,18 @@ async function pdfjs() {
   PDFJS = window.pdfjsLib; PDFJS.GlobalWorkerOptions.workerSrc = '../pdfjs.worker.min.js'; return PDFJS;
 }
 function visorVacio() { const v = $('#visor'); if (v) v.innerHTML = `<div class="vmsg">Toque «👁 Ver PDF» en un estado de pago para verlo aquí.</div>`; }
-async function ver(x) {
-  S.sel = x.id; let v;
+async function ver(x, cual) {
+  const sii = cual === 'sii'; S.sel = x.id; S.doc = sii ? 'sii' : 'ep'; let v;
   if (dosPaneles()) { v = $('#visor'); pinta(); }
   else { const o = document.createElement('div'); o.className = 'ov'; o.id = 'ov'; document.body.appendChild(o); v = o; }
   const pend = esPend(x);
-  v.innerHTML = `<div class="vbar"><span class="t">EP N° ${esc(x.num)} · ${esc(x.cliente)}</span><button data-v="ajuste" title="Cambia entre ver la hoja completa y verla al ancho de la pantalla">${S.hojaCompleta ? '↔ Al ancho' : '⤢ Hoja completa'}</button><button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>'}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
-  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const a = b.dataset.v; if (a === 'cerrar') { v.remove(); S.sel = null; pinta(); } else if (a === 'ajuste') { S.hojaCompleta = !S.hojaCompleta; LS.set('edp_hoja', S.hojaCompleta); if (!dosPaneles()) v.remove(); ver(x); } else if (a === 'bajar') bajar(x); else dlgFacturado(x); });
+  v.innerHTML = `<div class="vbar"><span class="t">${sii ? esc(nomSII(x)) + ' · ' : ''}EP N° ${esc(x.num)} · ${esc(x.cliente)}</span><button data-v="ajuste" title="Cambia entre ver la hoja completa y verla al ancho de la pantalla">${S.hojaCompleta ? '↔ Al ancho' : '⤢ Hoja completa'}</button><button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>'}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
+  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const a = b.dataset.v; if (a === 'cerrar') { v.remove(); S.sel = null; pinta(); } else if (a === 'ajuste') { S.hojaCompleta = !S.hojaCompleta; LS.set('edp_hoja', S.hojaCompleta); if (!dosPaneles()) v.remove(); ver(x, cual); } else if (a === 'bajar') bajar(x, cual); else dlgFacturado(x); });
   const box = v.querySelector('.pags');
   try {
-    const [lib, b] = await Promise.all([pdfjs(), pdfDe(x.id)]);
+    const [lib, b] = await Promise.all([pdfjs(), pdfDe(x, cual)]);
     const doc = await lib.getDocument({data: new Uint8Array(await b.arrayBuffer())}).promise;
-    if (S.sel !== x.id) return; box.innerHTML = '';
+    if (S.sel !== x.id || S.doc !== (sii ? 'sii' : 'ep')) return; box.innerHTML = '';
     const anchoMax = Math.min(box.clientWidth - 28, 1100), altoMax = box.clientHeight - 28, dpr = Math.min(window.devicePixelRatio || 1, 2);
     for (let i = 1; i <= doc.numPages; i++) {
       const pg = await doc.getPage(i), vp0 = pg.getViewport({scale: 1}), esc_ = S.hojaCompleta ? Math.min(anchoMax / vp0.width, altoMax / vp0.height) : anchoMax / vp0.width, vp = pg.getViewport({scale: esc_ * dpr});
@@ -302,7 +330,7 @@ async function ver(x) {
   } catch (e) { box.innerHTML = `<div class="vmsg">${esc(e.message)}</div>`; }
 }
 addEventListener('keydown', e => { if (e.key === 'Escape') { const o = $('#ov'); if (o) { o.remove(); S.sel = null; pinta(); } } });
-let rot; addEventListener('resize', () => { clearTimeout(rot); rot = setTimeout(() => { const o = $('#ov'); if (o && dosPaneles()) { o.remove(); } pinta(); if (S.sel && dosPaneles()) { const x = S.items.find(q => q.id === S.sel); if (x) ver(x); } }, 250); });
+let rot; addEventListener('resize', () => { clearTimeout(rot); rot = setTimeout(() => { const o = $('#ov'); if (o && dosPaneles()) { o.remove(); } pinta(); if (S.sel && dosPaneles()) { const x = S.items.find(q => q.id === S.sel); if (x) ver(x, S.doc); } }, 250); });
 
 /* ---------------- bloqueo con Face ID / Touch ID (WebAuthn, autenticador del propio equipo) ----------------
    Igual que en POWER, pero con su propia clave (edp_lock): activarlo en EDP no lo activa en POWER ni al revés.
