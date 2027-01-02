@@ -53,6 +53,7 @@ main{max-width:640px;margin:0 auto;padding:8px 14px 110px}
 .bar{height:8px;background:#e6edf4;border-radius:4px;overflow:hidden;margin:4px 0 10px}
 .bar i{display:block;height:8px;background:var(--ok)}
 .grp{display:flex;justify-content:space-between;font-size:14px}
+.gr{display:block;width:100%;background:none;border:0;padding:4px 0 0;text-align:left;color:var(--ink)}.gr .bar{display:block}.grp small{color:var(--mut);font-size:11.5px}
 .add{width:100%;margin-top:8px;min-height:46px;border-radius:12px;border:1.5px dashed #9fb2c6;background:#f6f9fc;color:var(--ink);font-weight:600}
 nav{position:fixed;left:0;right:0;bottom:0;background:#071a2e;border-top:1px solid #1d3d63;padding:6px 6px calc(8px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 nav button{background:none;border:0;color:#9db7d1;min-height:50px;font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
@@ -175,17 +176,15 @@ function render() {
   if (tab === 'resumen') {
     const tot = lista.reduce((s, g) => s + monto(g), 0);
     const reg = lista.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
-    const fijosPend = lista.filter(g => !esEst(g.seccion) && !pag(g)).sort((a, b) => (a.dia || 99) - (b.dia || 99));
-    const tc = lista.filter(g => g.medio === 'Tarjeta de crédito').reduce((s, g) => s + monto(g), 0);
-    const grupos = [['Familiares fijos', ['fam-fijo']], ['Familiares variables', ['fam-var']], ['Personales', ['personal']], ['Oficina', ['oficina']]].map(([n, ss]) => {
-      const x = lista.filter(g => ss.includes(g.seccion)); const t = x.reduce((s, g) => s + monto(g), 0); const p = x.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
-      return `<div class="grp"><span>${n}</span><span>${clp(p)} de ${clp(t)}</span></div><div class="bar"><i style="width:${t ? Math.min(100, Math.round(p / t * 100)) : 0}%"></i></div>`; }).join('');
+    const grupos = [['Familiares fijos', 'fam-fijo', 'fam'], ['Familiares variables', 'fam-var', 'fam'], ['Personales', 'personal', 'personal'], ['Oficina', 'oficina', 'oficina']].map(([n, sc, t0]) => {
+      const x = lista.filter(g => g.seccion === sc); const t = x.reduce((s, g) => s + monto(g), 0); const p = x.reduce((s, g) => s + (pag(g) ? (+pag(g).monto || 0) : 0), 0);
+      const pend = esEst(sc) ? '' : (x.filter(g => !pag(g)).length ? x.filter(g => !pag(g)).length + ' por pagar' : 'todo pagado');
+      return `<button class="gr" data-ir="${t0}"><span class="grp"><span>${n}${pend ? ` <small>· ${pend}</small>` : ''}</span><span>${clp(p)} de ${clp(t)} ›</span></span><span class="bar"><i style="width:${t ? Math.min(100, Math.round(p / t * 100)) : 0}%"></i></span></button>`; }).join('');
     const ing = ingresos.reduce((s, x) => s + liq(x), 0);
     $('#main').innerHTML = `<section class="hero"><div class="lbl">Saldo de ${esc(mesNom(mes).toLowerCase())}: ingresos menos presupuesto</div><div class="big">${ing - tot < 0 ? '−' : ''}${clp(Math.abs(ing - tot))}</div>
-      <div class="trio"><div><small>Ingresos líquidos</small><b>${clp(ing)}</b></div><div><small>Presupuesto</small><b>${clp(tot)}</b></div><div><small>Ingresos del mes</small><b>${ingresos.length}</b></div></div>
-      <div class="trio"><div><small>Pagado o gastado</small><b>${clp(reg)}</b></div><div><small>Falta</small><b>${clp(Math.max(0, tot - reg))}</b></div><div><small>Con tarjeta</small><b>${tot ? Math.round(tc / tot * 100) : 0}%</b></div></div></section>
-      ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados con *). Reemplácelos por los reales tocando cada gasto.</div>' : ''}<div class="card"><h2>Por grupo</h2><p class="note">Lo registrado en el mes contra el presupuesto.</p>${grupos}</div>
-      <div class="card"><h2>Fijos por pagar</h2><p class="note">${fijosPend.length ? 'Toque uno para marcarlo pagado.' : 'Todos los fijos del mes están pagados.'}</p>${fijosPend.map(filaHtml).join('')}</div>`;
+      <div class="trio"><div><small>Ingresos líquidos</small><b>${clp(ing)}</b></div><div><small>Presupuesto</small><b>${clp(tot)}</b></div><div><small>Pagado o gastado</small><b>${clp(reg)}</b></div></div></section>
+      ${lista.some(g => (vigente(g, mes) || {}).ejemplo) ? '<div class="msg">Hay montos de ejemplo (marcados con *). Reemplácelos por los reales tocando cada gasto.</div>' : ''}<div class="card"><h2>Por grupo</h2><p class="note">Pagado contra presupuesto. Toque un grupo para ver y marcar sus gastos.</p>${grupos}</div>`;
+    $('#main').querySelectorAll('[data-ir]').forEach(x => x.onclick = () => { tab = x.dataset.ir; render(); scrollTo(0, 0); });
   } else if (tab === 'ingresos') {
     const L = ingresos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
     const f = L.filter(x => x.tipo === 'Factura'), b = L.filter(x => x.tipo === 'Boleta');
