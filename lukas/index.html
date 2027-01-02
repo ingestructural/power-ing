@@ -133,6 +133,11 @@ nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-heigh
 .fx{line-height:1.1}.fx td{padding:2px 0}.fx th{padding:0 0 1px}.gx td{padding:2px 0}.gx td small{font-size:9px;line-height:1}
 .fl{min-height:26px;padding:2px 0}.fl small{font-size:9px;line-height:1}
 .hero .big{font-size:30px}.trio{margin-top:4px}.card .note{margin:0}
+
+.hero .lbl{text-transform:uppercase;font-size:15px;font-weight:600;letter-spacing:.04em}
+.sub #estado{font-size:12px}
+
+#bDisp2{font-size:16px;font-weight:700;border-top:2px solid var(--ink);background:#eef4fb;padding:4px 6px;margin-top:8px;border-radius:6px}#bDisp2 small{font-weight:400}
 </style>
 </head>
 <body>
@@ -418,7 +423,7 @@ async function cargar(silencioso) {
     for (const c in D) D[c] = new Map();
     (rows || []).forEach(r => { const c = inv[r.col]; if (c) D[c].set(r.id, r.data); });
     guardarCopia(); listo = true; derivar(); render();
-    estado('Al día · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}));
+    estado('Al día · ' + new Date().toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}) + ' · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}));
     await importarSiHay();
   } catch (e) { if (e.code === 'auth') return; estado(navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión: se muestra la última copia'); }
 }
@@ -528,7 +533,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0033';
+const VERSION = '20270102-0036';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
