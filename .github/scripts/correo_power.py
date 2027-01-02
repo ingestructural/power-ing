@@ -199,8 +199,24 @@ def leer_dte(t, cfg):
         if m: out['bruto'] = pesos(m.group(1))
         g = re.search(r'(?i)Por\s+atenci[oó]n\s+profesional\s*:?\s*(.{4,200})', t)
         if g: out['glosa'] = re.sub(r'\s+', ' ', g.group(1)).strip(' .:-')
-    oc = extraer(t).get('oc')
-    if oc: out['oc'] = oc[0]
+    # Referencias de la factura del SII: «Orden Compra N° …», «TipoDoc.HES N° …» (puede haber varias HES), «HAS N° …»
+    m = re.search(r'(?i)Orden\s+(?:de\s+)?(?:Compra|Servicios?)\s*N\s*[°ºo]?\.?\s*:?\s*(\d{6,12})', t)
+    if m: out['oc'] = m.group(1)
+    else:
+        oc = extraer(t).get('oc')
+        if oc: out['oc'] = oc[0]
+    for k in ('hes', 'has', 'we'):
+        L = list(dict.fromkeys(re.findall(r'(?i)\b' + k + r'\b\s*N\s*[°ºo]?\.?\s*:?\s*(\d{6,12})', t)))
+        if L: out[k] = L
+    if out['dte'] == 'F' and not out.get('glosa'):   # líneas de detalle entre «Codigo / Descripcion …» y «Referencias» / «MONTO NETO»
+        L, dentro = [], False
+        for ln in t.split('\n'):
+            if re.search(r'(?i)descripci[oó]n', ln) and re.search(r'(?i)cantidad|precio|valor|c[oó]digo', ln): dentro = True; continue
+            if dentro and re.search(r'(?i)^\s*(referencias|forma\s+de\s+pago|monto\s+neto|total|timbre)', ln): break
+            if dentro:
+                x = re.sub(r'(\s+[\d.,]+)+\s*$', '', ln).strip(' -\t')
+                if len(x) >= 3: L.append(re.sub(r'\s+', ' ', x))
+        if L: out['glosa'] = ' · '.join(L[:3])[:200]
     if not out.get('glosa'):
         d = descripciones([t])
         if d: out['glosa'] = d[0]
