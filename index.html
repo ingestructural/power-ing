@@ -1291,6 +1291,8 @@ function estActual(e, oc) { if (e === 'Adjudicado') return oc ? 'En ejecución' 
 const MOTIVOS = ['Detenido por el mandante','No se ejecutó','Detenido por ING Estructural','Otro (ver observaciones)'];
 const DEF_PARAMS = { iva: 0.19, ufRef: 41040.82, uta: 834504, gp: 0.30, gpTope: 15, semRojo: 3, semAmarillo: 10,
   rates: {2024: 0.1375, 2025: 0.145, 2026: 0.1525, 2027: 0.16, 2028: 0.17},
+  // PPM de la empresa por año (fracción): solo para mostrar el líquido disponible de facturas; lo ingresa el usuario en Parámetros
+  ppm: {},
   // UTA de diciembre de cada año (SII, valores_y_fechas/utm): la del año de las rentas se usa en la declaración de abril siguiente
   utas: {2025: 834504, 2026: 873624},
   // Impuesto de primera categoría, régimen Pro Pyme General (LIR art. 14 D N°3): 12,5 % AC 2024–2027 (Ley 21.755), 15 % AC 2028; 23 % desde AC 2029 (Ley 21.850)
@@ -1941,6 +1943,8 @@ const mandCorto = n => String(n || '').replace(/[\s,]+(S\.?\s?A\.?(\s?C\.?)?|S\.
 // facturas y boletas antiguas sin valor UF propio: siguen con la UF fija que tenían antes de pasar a la UF del día (ufDocs); las nuevas guardan la UF del día al emitirse
 const ufDoc = () => P().ufDocs || P().ufRef;
 function rateFor(y) { const r = P().rates || {}; const ys = Object.keys(r).map(Number).sort((a,b)=>a-b); if (!ys.length) return 0.1525; if (r[y] != null) return r[y]; return y > ys[ys.length-1] ? r[ys[ys.length-1]] : r[ys[0]]; }
+// tasa de PPM vigente en el año y (la del último año ≤ y ingresado en Parámetros); 0 si no hay. Solo informativa: no toca documentos ni EP
+function ppmFor(y) { const r = P().ppm || {}; const ys = Object.keys(r).map(Number).filter(x => x <= y && r[x] != null && r[x] !== '').sort((a,b)=>a-b); return ys.length ? +r[ys[ys.length-1]] || 0 : 0; }
 function calcFactura(f) { const v = f.valorUF || ufDoc(); const total = Math.round((f.montoUF || 0) * v); const neto = Math.round(total / (1 + P().iva)); return {total, neto, iva: total - neto, v}; }
 function calcBoleta(b) { const v = b.valorUF || ufDoc(); const total = Math.round((b.montoUF || 0) * v); const y = +(b.fecha || today()).slice(0, 4); const r = rateFor(y); const ret = Math.round(total * r); return {total, ret, liq: total - ret, r, v}; }
 function sigla(nombre) {
@@ -2004,22 +2008,26 @@ const ufClp = u => `<span class="ps">${clp(Math.round((u || 0) * P().ufRef))}</s
 // Totales de una etapa. Además del total (factura con IVA · boleta bruto), lo «neto / líquido»: factura sin IVA (÷ 1 + IVA) y
 // boleta menos la retención (tasa de retención del año en curso).
 // cifra común de Power y EDP (ING 2027-01-01): factura = neto (sin IVA) · boleta = líquido (bruto − retención del año en curso)
-const kNL = p => p.documento === 'F' ? 1 / (1 + P().iva) : 1 - rateFor(new Date().getFullYear());
-const tNL = p => p.documento === 'F' ? 'neto' : 'líquido';
+// PPM (ING 2027-01-02): el líquido de una factura = neto − PPM del año (dinero disponible; el PPM se paga en el F29). Sin tasa, queda el neto.
+const kF = y => (1 - ppmFor(y)) / (1 + P().iva);
+const kNL = p => p.documento === 'F' ? kF(new Date().getFullYear()) : 1 - rateFor(new Date().getFullYear());
+const hayPPM = () => ppmFor(new Date().getFullYear()) > 0;
+const tNL = p => p.documento === 'F' && !hayPPM() ? 'neto' : 'líquido';
+const tFac = () => hayPPM() ? 'facturas: neto − PPM ' + pct(ppmFor(new Date().getFullYear())) : 'facturas sin IVA';
 // por facturar ahora (neto/líquido, UF): en «Facturar», si el último EP aún no tiene factura/boleta en Power, lo que se cobra es ese EP
 // (misma cifra que EDP: neto del EP o bruto − retención del año del EP); si no hay EP pendiente, el saldo del proyecto
 function pfAhoraNL(p, m) {
   const eps = p.estado === 'Facturar' ? (p.eps || []) : [], e = eps[eps.length - 1];
   if (e && ![...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) {
-    if (p.documento === 'F') return e.netoUF != null ? +e.netoUF : (+e.aPagarUF || 0) / (1 + P().iva);
-    const r = rateFor(+String(e.fecha || today()).slice(0, 4));
+    const r = rateFor(+String(e.fecha || today()).slice(0, 4)), kp = 1 - ppmFor(+String(e.fecha || today()).slice(0, 4));
+    if (p.documento === 'F') return (e.netoUF != null ? +e.netoUF : (+e.aPagarUF || 0) / (1 + P().iva)) * kp;
     return e.brutoUF != null ? +e.brutoUF * (1 - r) : (+e.aPagarUF || 0);
   }
   return (m.porFacturar || 0) * kNL(p);
 }
 function sumProy(ps) {
   const y = new Date().getFullYear(), v = P().ufRef;
-  return ps.reduce((a, p) => { const m = proyMetrics(p), F = p.documento === 'F', k = F ? 1 / (1 + P().iva) : 1 - rateFor(y);
+  return ps.reduce((a, p) => { const m = proyMetrics(p), F = p.documento === 'F', k = F ? kF(y) : 1 - rateFor(y);
     a.uf += p.montoUF || 0; a.pf += m.porFacturar || 0; a.pag += m.pagado || 0; a.pp += m.porPagar || 0;
     a.ufL += Math.round(m.totalCLP * k); a.pfL += Math.round((m.porFacturar || 0) * v * k);
     a.ufN += (p.montoUF || 0) * k; const pn = pfAhoraNL(p, m); a.pfN += pn; a.pfA = (a.pfA || 0) + Math.round(pn * v);
@@ -2030,20 +2038,21 @@ function etapasHtml(base, act, nArch) {
   // total a ingresar: proyectos adjudicados en curso, monto − lo ya pagado (total y neto/líquido)
   let ingC = 0, ingL = 0; { const y = new Date().getFullYear();
     base.filter(p => ING_ET.includes(etapaDe(p.estado))).forEach(p => { const m = proyMetrics(p), f = Math.max(m.totalCLP - m.pagado, 0);
-      ingC += f; ingL += Math.round(f * (p.documento === 'F' ? 1 / (1 + P().iva) : 1 - rateFor(y))); }); }
+      ingC += f; ingL += Math.round(f * (p.documento === 'F' ? kF(y) : 1 - rateFor(y))); }); }
   const ingU = ingC / P().ufRef;
   // impuestos del mes en curso (mismo criterio que «Resumen mensual»: fecha del documento, sin anuladas)
   const hoyD = new Date(), yI = hoyD.getFullYear(), mI = hoyD.getMonth(), preI = `${yI}-${String(mI + 1).padStart(2, '0')}`;
   const ivaM = S.facturas.filter(f => (f.fecha || '').startsWith(preI) && f.estado !== 'Anulada').reduce((a, f) => a + calcFactura(f).iva, 0);
+  const ppmM = S.facturas.filter(f => (f.fecha || '').startsWith(preI) && f.estado !== 'Anulada').reduce((a, f) => a + Math.round(calcFactura(f).neto * ppmFor(yI)), 0);
   const retM = S.boletas.filter(b => (b.fecha || '').startsWith(preI) && b.estado !== 'Anulada').reduce((a, b) => a + calcBoleta(b).ret, 0);   // = cuadro «Facturar»
   let h = `<div class="et-sum">
-    <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar · neto/líquido</small><b>${uf(adj.pfN)} UF</b><em>proyectos en «Facturar»</em><span class="ps">${clp(adj.pfA || 0)} · total OC ${uf(adj.ufN)} UF</span></div>
-    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y En proceso de pago. Líquido: facturas sin IVA y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>neto facturas + líquido boletas</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
+    <div style="--c:#c2410c" title="Saldo por facturar de los proyectos en estado Facturar / Emitir boleta (igual al cuadro «Facturar»)"><small>Por facturar · ${hayPPM() ? 'líquido' : 'neto/líquido'}</small><b>${uf(adj.pfN)} UF</b><em>proyectos en «Facturar»</em><span class="ps">${clp(adj.pfA || 0)} · total OC ${uf(adj.ufN)} UF</span></div>
+    <div role="button" tabindex="0" class="ing${act === 'ingresar' ? ' on' : ''}" data-etapa="ingresar" style="--c:#0f2a4a" title="Clic: ver los proyectos de este total. Lo adjudicado que aún no ha ingresado (monto − pagado) en Facturar, Solicitar HES/WE/HAS · ODC, En ejecución y En proceso de pago. Líquido: ${tFac()} y boletas menos la retención del año."><small>Total a ingresar · adjudicado sin pagar</small><b style="color:#15803d">${clp(ingL)}</b><em>${hayPPM() ? 'líquido facturas y boletas' : 'neto facturas + líquido boletas'}</em><span class="ps">${uf(ingU)} UF · ${clp(ingC)} total c/IVA o bruto</span></div>
     <div style="--c:#b91c1c" title="Facturas y boletas emitidas aún sin pago (total con IVA o bruto)"><small>Emitido sin pago</small><b>${clp(tot.pp)}</b><em>facturas y boletas emitidas</em></div>
-    <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span><span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
+    <div class="imp" style="--c:#6d28d9" title="Documentos emitidos en ${MESES[mI]} ${yI} (sin anuladas). IVA: débito de las facturas del mes, sin descontar crédito fiscal. Retención: de las boletas del mes."><small>Impuestos · ${MESES[mI].toLowerCase()} ${yI}</small><span class="ir"><i>IVA a pagar <span class="f">facturas</span></i><b>${clp(ivaM)}</b></span>${ppmFor(yI) > 0 ? `<span class="ir" title="PPM ${pct(ppmFor(yI))} sobre el neto de las facturas del mes (se paga en el F29). Tasa en Parámetros."><i>PPM ${pct(ppmFor(yI))} <span class="f">facturas</span></i><b>${clp(ppmM)}</b></span>` : ''}<span class="ir"><i>Impuesto retenido <span class="f">boletas</span></i><b>${clp(retM)}</b></span></div></div><div class="etapas">`;
   ETAPAS.forEach(g => { const ps = base.filter(p => g.e.includes(p.estado)), t = sumProy(ps);
     h += `<button type="button" class="et${act === g.k ? ' on' : ''}" data-etapa="${g.k}" style="--c:${g.c}" title="${esc(g.t + (g.ts ? ' ' + g.ts : ''))}: ${esc(g.d)}"><span class="t">${g.t}${g.ts ? ` <small class="ts">${g.ts}</small>` : ''}</span><span class="nu"><span class="n">${ps.length}</span><span class="pr">proyecto${ps.length === 1 ? '' : 's'}</span></span><span class="d">${g.d}</span>
-      <span class="tl">${g.k === 'factu' ? `<i title="Factura sin IVA · boleta menos retención">Neto/líq.</i><span class="tl2"><em>Total OC</em> ${uf(t.ufN)} UF</span><span class="tl2"><em>Por facturar</em> <b>${uf(t.pfN)} UF</b></span><span class="ps">${clp(t.pfA || 0)}</span>` : `<i title="Factura sin IVA · boleta menos retención">Monto · neto/líq.</i><span>${uf(t.ufN)} UF<span class="ps">${clp(t.ufL)}</span></span>`}</span></button>`; });
+      <span class="tl">${g.k === 'factu' ? `<i title="${tFac()} · boletas menos retención">${hayPPM() ? 'Líquido' : 'Neto/líq.'}</i><span class="tl2"><em>Total OC</em> ${uf(t.ufN)} UF</span><span class="tl2"><em>Por facturar</em> <b>${uf(t.pfN)} UF</b></span><span class="ps">${clp(t.pfA || 0)}</span>` : `<i title="${tFac()} · boletas menos retención">${hayPPM() ? 'Monto · líquido' : 'Monto · neto/líq.'}</i><span>${uf(t.ufN)} UF<span class="ps">${clp(t.ufL)}</span></span>`}</span></button>`; });
   h += `<button type="button" class="et all${act === 'todos' ? ' on' : ''}" data-etapa="todos" style="--c:#0f2a4a"><span class="t">Todos</span><span class="nu"><span class="n">${base.length}</span></span></button>
     <button type="button" class="et all arch${act === 'archivo' ? ' on' : ''}" data-etapa="archivo" style="--c:#334155" title="Archivo histórico por año: proyectos pagados, cancelados y no adjudicados de años anteriores"><span class="t">🗄 Archivo</span><span class="nu"><span class="n">${nArch || 0}</span><span class="pr">histórico</span></span></button></div>`;
   return h;
@@ -2426,7 +2435,7 @@ function vProyectos() {
   </div>
   ${etapasHtml(base, act, arch.length)}${archSub}
   ${rows.length ? `<div class="pcards">${rows.map(cardProy).join('')}</div><div class="tbl wide"><table>
-    <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto','th-oc')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen','UF neto (factura) o líquido (boleta) · $')}${sortTh('creado','Emisión')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
+    <thead><tr>${sortTh('codigo','Código')}${sortTh('mandante','Empresa mandante')}${sortTh('proyecto','Proyecto','th-oc')}${sortTh('contacto','Contacto')}${sortTh('documento','Documento')}${sortTh('montoUF','Monto','n cen',hayPPM() ? 'UF líquido (factura: neto − PPM · boleta: bruto − retención) · $' : 'UF neto (factura) o líquido (boleta) · $')}${sortTh('creado','Emisión')}${sortTh('estado','Estado')}${sortTh('pctF','% fact.','n h-pct')}</tr></thead>
     <tbody>${rows.map(p => { const m = proyMetrics(p);
       return `<tr class="click ${p.estado==='Cancelado'?'cancel':''} ${estCls(p.estado, p.documento)}" data-edit="proyectos" data-id="${p.id}">
       <td class="code keep" style="color:${p.documento==='F'?'var(--ing)':'var(--ga)'}">${esc(p.codigo)}</td><td class="mand" title="${esc(p.mandante)}">${esc(mandCorto(p.mandante))}${rutDe(p.mandante) ? `<span class="rutm">${esc(rutDe(p.mandante))}</span>` : ''}</td><td class="pname">${esc(projNameVis(p))}${cotDe(p).length ? `<span class="refl">Cotizaciones: ${cotDe(p).length}</span>` : ''}${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].some(x=>x[1]) ? `<span class="refl">${[['OC',p.oc],['HES',p.hes],['HAS',p.has],['WE',p.we]].filter(x=>x[1]).map(x=>x[0]==='OC'?`<b class="ocb">OC ${esc(x[1])}</b>`:x[0]+' '+esc(x[1])).join(' · ')}</span>` : ''}${edpEnvioTag(p)}</td><td>${esc(TITLE(p.contacto || ''))}</td>
@@ -3916,6 +3925,7 @@ function vCodigos() {
   <div class="cod-sec"><h3>Avisos de los proyectos</h3><ul><li>📋 SOLICITAR ODC: pedir al cliente la orden de compra</li><li>📄 FACTURAR / EMITIR BOLETA: proyecto entregado con saldo por documentar (clic en el aviso para emitir)</li><li>📋 SOLICITAR HES/WE/HAS: pedir las referencias del cliente antes de facturar (indica cuáles faltan)</li><li>💲 COBRAR: proyecto facturado con pagos pendientes. Al marcarlo «Pagado» deja de cobrarse.</li></ul></div>
   <div class="cod-sec"><h3>Código del proyecto</h3><p>Código: SIGLA del mandante – correlativo del mandante – correlativo general del año – año (2 dígitos). Se asigna al crear el proyecto; se reasigna si cambia el mandante o el año, o si el proyecto se mueve a otro archivo (queda registrado el código anterior). Un proyecto cancelado conserva su código, su saldo por facturar pasa a cero y lo ya facturado o cobrado se mantiene.</p></div>`;
 }
+const ppmYs = () => { const y = new Date().getFullYear(), s = new Set([y - 1, y, y + 1, ...Object.keys(P().ppm || {}).map(Number)]); return [...s].sort((a,b)=>a-b); };
 function vParametros() {
   const p = P(); const ys = Object.keys(p.rates).map(Number).sort((a,b)=>a-b);
   const f = (id, v, step) => `<input id="${id}" data-par="${id}" value="${v}" inputmode="decimal">`;
@@ -3929,6 +3939,8 @@ function vParametros() {
     <p class="note">UF del día: es la única UF de POWER y del Cotizador. Se actualiza sola desde mindicador.cl al abrir POWER (y con ↻ en el encabezado); queda guardada con su fecha y se usa en proyectos, cotizaciones y en facturas o boletas sin valor UF propio. UTA diciembre 2025: $834.504 (rentas 2025); para las rentas de 2026 use la UTA de diciembre 2026.</p></div>
     <div><h2>Retención de boletas por año</h2><div class="kv">${ys.map(y => `<div>${y}</div><div class="v"><input id="rt-${y}" data-rate="${y}" value="${p.rates[y]}" inputmode="decimal"></div>`).join('')}</div>
     <p class="note">Fuente: SII, aumento gradual de la retención (Ley 21.133): 0,75 puntos por año hasta 17% en 2028. Años posteriores usan la última tasa.</p>
+    <h2 style="margin-top:16px">PPM de ING Estructural · líquido de facturas</h2><div class="kv">${ppmYs().map(y => `<div>${y} (%)</div><div class="v"><input data-ppm="${y}" value="${(p.ppm || {})[y] != null ? String(+((p.ppm[y]) * 100).toFixed(3)).replace('.', ',') : ''}" placeholder="${ppmFor(y) > 0 ? String(+(ppmFor(y) * 100).toFixed(3)).replace('.', ',') + ' (ant.)' : 'sin PPM'}" inputmode="decimal"></div>`).join('')}</div>
+    <p class="note">En porcentaje (7,2 = 7,2 %). Solo informativo: el líquido de cada factura (dinero disponible) = neto − PPM, porque el PPM se paga en el F29. No cambia facturas, boletas ni estados de pago. Un año vacío usa la tasa del año anterior; cada factura usa la del año de su fecha. La pestaña Tributario mantiene su propia casilla de PPM.</p>
     <h2 style="margin-top:16px">Año típico (estimación tributaria sin datos del año)</h2><div class="kv">${[['gastoPct','Gastos pagados / ingresos (fracción)'],['retPct','Retiros / utilidad (fracción)'],['ppmTasa','Tasa de PPM / ventas netas (fracción)'],['retParte','Su parte de los retiros (fracción)'],['cotTasa','Cotizaciones de honorarios / renta imponible (fracción)'],['cotTopeUF','Tope imponible mensual (UF)'],['credFac','Parte de los retiros con crédito de 1ª categoría (fracción; 1 = todo)']].map(([k, l]) => `<div>${l}</div><div class="v"><input data-tip="${k}" value="${({...DEF_PARAMS.tipico, ...(p.tipico || {})})[k] ?? ''}" placeholder="sin dato" inputmode="decimal"></div>`).join('')}</div>
     <p class="note">Se usan solo en las casillas que estén vacías en Tributario. Se guardan con su sesión (no quedan en el código de la página). Cotizaciones: pensión 10 % + comisión AFP + SIS + salud 7 % + accidentes y SANNA ≈ 20,5 % (aprox.); tope 87,8 UF de la Operación Renta 2026 (Previsión Social).</p>
     <h2 style="margin-top:16px">Impuesto de 1ª categoría · Pro Pyme General</h2><div class="kv">${Object.keys(p.idpc || {}).map(Number).sort((a,b)=>a-b).map(y => `<div>Año comercial ${y}</div><div class="v"><input data-idpc="${y}" value="${p.idpc[y]}" inputmode="decimal"></div>`).join('')}</div>
@@ -4057,12 +4069,13 @@ async function act(a, b) {
       toast(`Cliente renombrado (${ps.length} proyecto${ps.length === 1 ? '' : 's'})`); } catch (e) { toast('No se pudo renombrar: ' + (e.message || e)); }
     return; }
   if (a === 'delCli') { try { await del('clientes', b.dataset.id); toast('Cliente eliminado'); } catch (e) { toast('No se pudo eliminar'); } return; }
-  if (a === 'savePar') { const p = {...P(), rates: {...P().rates}, utas: {...(P().utas || {})}, idpc: {...(P().idpc || {})}};
+  if (a === 'savePar') { const p = {...P(), rates: {...P().rates}, ppm: {...(P().ppm || {})}, utas: {...(P().utas || {})}, idpc: {...(P().idpc || {})}};
     p.tipico = {...DEF_PARAMS.tipico, ...(P().tipico || {})}; document.querySelectorAll('[data-tip]').forEach(i => { const v = numIn(i.value); if (v != null) p.tipico[i.dataset.tip] = v; });
     document.querySelectorAll('[data-uta]').forEach(i => { const v = numIn(i.value); if (v != null) p.utas[i.dataset.uta] = v; });
     document.querySelectorAll('[data-idpc]').forEach(i => { const v = numIn(i.value); if (v != null) p.idpc[i.dataset.idpc] = v; });
     document.querySelectorAll('[data-par]').forEach(i => { const v = numIn(i.value); if (v != null) p[i.dataset.par] = v; });
     document.querySelectorAll('[data-rate]').forEach(i => { const v = numIn(i.value); if (v != null) p.rates[i.dataset.rate] = v; });
+    document.querySelectorAll('[data-ppm]').forEach(i => { const v = numIn(i.value); if (v == null) delete p.ppm[i.dataset.ppm]; else p.ppm[i.dataset.ppm] = Math.round(v * 1000) / 100000; });
     try { await putConfig('params', p); toast('Parámetros guardados'); } catch (e) { toast('No se pudo guardar'); } }
 }
 (() => { const st = document.getElementById('stickTop'); let on = false; addEventListener('scroll', () => { const c = scrollY > 60; if (c !== on) { on = c; st.classList.toggle('compact', c); } }, {passive: true}); })();
@@ -5163,7 +5176,7 @@ function updateCalc(kind, rec) {
       const U = x => uf(x) + ' UF', C = x => clp(x * u);
       let h = m == null ? K(F ? 'Monto neto' : 'Monto bruto', '—', 'UF del día ' + clp(u))
         : K(F ? 'Monto neto' : 'Monto bruto', U(F ? m / (1 + iva) : m), C(F ? m / (1 + iva) : m))
-          + (F ? K('Total con IVA', U(m), C(m) + ' · IVA ' + clp(m * u - m / (1 + iva) * u)) : K(`Líquido (−${pct(r)})`, U(m * (1 - r)), C(m * (1 - r)), 'ok'));
+          + (F ? K('Total con IVA', U(m), C(m) + ' · IVA ' + clp(m * u - m / (1 + iva) * u)) + (ppmFor(y) > 0 ? K(`Líquido (−PPM ${pct(ppmFor(y))})`, U(m / (1 + iva) * (1 - ppmFor(y))), C(m / (1 + iva) * (1 - ppmFor(y))) + ' · PPM ' + clp(m / (1 + iva) * ppmFor(y) * u), 'ok') : '') : K(`Líquido (−${pct(r)})`, U(m * (1 - r)), C(m * (1 - r)), 'ok'));
       if (rec) { const mm = proyMetrics({...rec, estado: val('estado')}), n = x => F ? x / (1 + iva) : x, t = F ? ' neto' : '', tot = n(mm.facturadoUF) + n(mm.porFacturar), pc = tot > 0 ? Math.min(100, n(mm.facturadoUF) / tot * 100) : 0;
         h += K('Facturado' + t, U(n(mm.facturadoUF)), C(n(mm.facturadoUF)), '', `<span class="pf-bar"><i style="width:${pc.toFixed(0)}%"></i></span>`)
           + K('Por facturar' + t, U(n(mm.porFacturar)), C(n(mm.porFacturar)), n(mm.porFacturar) > 0.005 ? 'wa' : '')
