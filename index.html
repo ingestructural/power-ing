@@ -1026,7 +1026,7 @@ html.pw-visor .co-panel .actions{display:none !important}
 .bjo-uf{display:inline-flex;flex-direction:column;font-weight:700;font-size:1rem;margin-left:6px}.bjo-uf span{font-weight:400;font-size:.75rem;color:var(--muted)}
 .bjo-prop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:4px;padding:8px 12px;border:1px solid #8cc9a0;border-radius:6px;background:#f0f7f2}.bjo-prop .t{flex:1;min-width:300px;font-size:.92rem}.bjo-prop .t em{display:block;font-style:normal;color:#166534;font-size:.8rem;margin-top:2px}.bjo-prop.duda{background:#fff4ec;border-color:#f0b48a}.bjo-prop.duda .t em{color:#9a3412}.bjo-prop select{min-width:300px;max-width:520px}.bjo-prop .bjm-desc{margin-left:0}.bjo-prop .bjm-docs .bj-verpdf,.bjo-prop .bjm-docs .bj-vercot{padding:6px 10px;font-size:.85rem}
 .bjo-ok{background:#15803d!important;border-color:#15803d!important;color:#fff!important;font-weight:700}.bjo-ok:disabled{opacity:.45}
-.bjl-w{overflow-x:auto}.bjl{width:100%;border-collapse:collapse;font-size:.88rem;background:var(--panel)}.bjl th{background:#f8fafc;color:#475569;font-size:.72rem;text-transform:uppercase;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}.bjl th span{text-transform:none;font-weight:400}.bjl td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.bjl td.n{font-family:var(--ff-m)}.bjl .ok-t{color:#15803d}.bjl-acc{white-space:nowrap}.bjl-acc .bj-verpdf{padding:3px 8px;margin:0 4px 4px 0;font-size:.8rem}.bjl-acc .bjm-desc{margin:0;padding:3px 8px;font-size:.8rem}.bjl-x td{opacity:.55}
+.bjl-w{overflow-x:auto}.bjl{width:100%;border-collapse:collapse;font-size:.88rem;background:var(--panel)}.bjl th{background:#f8fafc;color:#475569;font-size:.72rem;text-transform:uppercase;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}.bjl th span{text-transform:none;font-weight:400}.bjl td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.bjl td.n{font-family:var(--ff-m)}.bjl .ok-t{color:#15803d}.bjl-acc{white-space:nowrap}.bjl-acc .bj-verpdf{padding:3px 8px;margin:0 4px 4px 0;font-size:.8rem}.bjl-acc .bjm-desc{margin:0;padding:3px 8px;font-size:.8rem}.bjl-x td{opacity:.55}.pf-pdf{margin-left:4px;padding:1px 5px;border:0;border-radius:3px;background:#b91c1c;color:#fff;font-family:inherit;font-size:.68rem;font-weight:700;letter-spacing:.04em;cursor:pointer;vertical-align:middle}.pf-pdf:hover{background:#7f1d1d}
 .bj-esp{margin-top:14px;border:1px dashed #94a3b8;border-radius:6px;padding:8px 12px;background:#f8fafc;font-size:.9rem;color:#475569}.bj-esp summary{cursor:pointer}.bj-esp-b{margin-top:10px}
 .bj-card{background:var(--panel);border:2px solid #475569;border-left-width:7px;border-radius:8px;padding:12px 16px;margin:0 0 22px;box-shadow:0 2px 6px rgba(15,23,42,.12)}
 .bj-card.bj-done{opacity:.6}
@@ -2820,7 +2820,7 @@ function vImpEmpresa() {
 /* ------------------------------------------------------------------ bandeja de correo (propuestas preparadas por Claude desde Gmail) */
 const BJ_TIPOS = {nuevo: ['Proyecto nuevo', '#1d4ed8'], actualizar: ['Actualizar proyecto', '#b45309'], info: ['Información', '#475569']};
 const bjItems = () => ((S.imp.bandeja && S.imp.bandeja.items) || []).slice();
-const bjPend = () => bjItems().filter(i => { if (i.hecho) return false; const c = typeof bjClasif === 'function' ? bjClasif(i) : null; return !c || c.k === 'confirmar'; }).length;   // espera y automáticos no cuentan
+const bjPend = () => bjItems().filter(i => { if (i.hecho) return false; const c = typeof bjClasif === 'function' ? bjClasif(i) : null; return !c || c.k === 'confirmar' || c.k === 'dteReg'; }).length;   // espera y automáticos no cuentan
 const bjNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\b(S\.?A\.?|SPA|LTDA\.?|LIMITADA|S\.?P\.?A\.?)\b/g, '').replace(/[^A-Z0-9]+/g, ' ').trim();
 const bjDig = s => String(s || '').replace(/\D/g, '');
 async function bjSave(items) { await putConfig('bandeja', {items, actualizado: new Date().toISOString()}); }
@@ -3204,7 +3204,7 @@ function bindCotizaciones(pane) {
 }
 /* lectura automática de correo (GitHub Action «Correo → Bandeja POWER», cada hora por IMAP): estado y qué se revisa */
 const CO_CTAS = {ing: 'jgaguilera@ingestructural.cl', vtr: 'jgaguilera@vtr.net'};
-const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], _reiniciar: c._reiniciar || null, _pedido: c._pedido || null,
+const coCfg = () => { const c = S.imp.correo || {}; return {dias: c.dias || 30, remitentes: c.remitentes || [], excluir: c.excluir || [], rutFactura: c.rutFactura || '', rutBoleta: c.rutBoleta || '', remitentesSII: c.remitentesSII || ['sii.cl'], _reiniciar: c._reiniciar || null, _pedido: c._pedido || null,
   cuentas: Object.fromEntries(Object.keys(CO_CTAS).map(k => [k, {activa: true, carpetas: ['INBOX'], ...((c.cuentas || {})[k] || {})}]))}; };
 const coLista = t => String(t || '').split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
 /* revisión al instante (ING 2026-12-15): Power lanza el lector en GitHub con una clave limitada (fine-grained, solo «Actions» de power-ing),
@@ -3243,6 +3243,11 @@ function coPanel() {
       <label class="small">Días hacia atrás<input id="coDias" type="number" min="1" max="365" value="${c.dias}"></label>
       <label class="small">Solo de estos remitentes o dominios <span class="muted">(vacío = todos)</span><textarea id="coRem" rows="2" data-noupper placeholder="cmpc.com, arauco.com">${esc(c.remitentes.join(', '))}</textarea></label>
       <label class="small">Nunca leer de<textarea id="coExc" rows="2" data-noupper placeholder="netlify.com">${esc(c.excluir.join(', '))}</textarea></label></div>
+    <div class="co-grid" style="grid-template-columns:minmax(200px,1fr) minmax(200px,1fr) minmax(200px,1.4fr)" title="Facturas y boletas emitidas en el SII: solo se toman las que tienen uno de estos RUT como emisor (así no se confunden con facturas de proveedores)">
+      <label class="small">RUT emisor de las <b>facturas</b> <span class="muted">(ING Estructural)</span><input id="coRutF" data-noupper placeholder="12.345.678-9" value="${esc(c.rutFactura)}"></label>
+      <label class="small">RUT emisor de las <b>boletas</b> <span class="muted">(personal)</span><input id="coRutB" data-noupper placeholder="12.345.678-9" value="${esc(c.rutBoleta)}"></label>
+      <label class="small">Remitentes de facturas y boletas <span class="muted">(se leen aunque no estén arriba)</span><textarea id="coSii" rows="1" data-noupper placeholder="sii.cl">${esc(c.remitentesSII.join(', '))}</textarea></label></div>
+    ${!c.rutFactura && !c.rutBoleta ? '<p class="small warn">⚠ Para guardar las facturas y boletas del SII que llegan por correo, escriba arriba los RUT emisores y presione Guardar.</p>' : ''}
     <div class="co-gh"><label class="small">Clave de GitHub para revisar al instante <span class="muted">(solo permiso «Actions» del repositorio power-ing)</span>
       <input id="coGh" type="password" data-noupper autocomplete="off" placeholder="${gh.token ? '•••••••• guardada el ' + esc(fdate(String(gh.guardado || '').slice(0, 10)) || '') + ' · pegue otra para cambiarla' : 'github_pat_…'}"></label>
       ${S.coTokErr ? `<span class="warn small">⚠ ${esc(S.coTokErr)}</span>` : gh.token ? '<span class="ok-t small">✓ Clave guardada: «Revisar ahora» revisa al instante</span>' : '<span class="muted small">Sin clave, la revisión pedida espera a la corrida automática de GitHub.</span>'}</div>
@@ -3280,7 +3285,38 @@ const BJ_OC_EST = ['Solicitar ODC', 'En oferta', 'En ejecución'];
 const bjOcs = p => String(p.oc || '').split(/\s*[\/,;]\s*/).map(bjDig).filter(x => x.length >= 6);
 const bjPorOC = oc => { const d = bjDig(oc); return d.length >= 6 ? S.proyectos.filter(p => bjOcs(p).includes(d)) : []; };
 const bjTiene = (p, k, v) => !!bjDig(v) && String(p[k] || '').split(' / ').concat(posDe(p).map(r => r[k] || '')).some(x => bjDig(x) && bjDig(x) === bjDig(v));
-function bjClasif(it) {   // null (otro tipo o procesado) | {k: 'auto'|'yaoc', p} | {k: 'confirmar'} | {k: 'espera'}
+/* Facturas y boletas emitidas en el SII que llegan por correo (ING 2027-01-02). El lector (correo_power.py) guarda el PDF en la
+   colección sii_pdf con id «F-<N°>» (factura) o «B-<N°>» (boleta de honorarios) y deja una tarjeta tipo 'dte'. Solo toma documentos
+   cuyo RUT emisor es uno de los configurados (Bandeja → Configurar). Si la factura o boleta ya está registrada en Power con ese N°,
+   el PDF queda solo en su ficha (campo pdf = {col, id, nombre, kb, fecha, origen, recibido}); si no, Power propone el proyecto
+   (OC exacta, código en el documento o único proyecto por facturar del cliente según su RUT) y pregunta: nunca la registra sola.
+   Lukas y EDP leen el mismo PDF: registro facturas/boletas → campo pdf → colección sii_pdf. */
+const DTE_COL = {F: 'facturas', B: 'boletas'};
+const dteNom = it => (it.dte === 'F' ? 'Factura' : 'Boleta') + ' N° ' + (it.numero || '');
+const dteRut = r => String(r || '').replace(/[^\dkK]/g, '').toUpperCase().replace(/^0+/, '');
+const dtePdfRef = it => { const f = (it.pdfs || [])[0]; return f ? {col: f.col || 'sii_pdf', id: f.id, nombre: f.nombre || '', kb: f.kb || null, fecha: it.fecha || '', origen: 'correo', recibido: it.recibido || ''} : null; };
+const dteReg = it => (S[DTE_COL[it.dte]] || []).find(d => +d.numero === +it.numero);
+const dteCliente = it => it.rutReceptor ? S.clientes.find(c => dteRut(c.rut) && dteRut(c.rut) === dteRut(it.rutReceptor)) : null;
+function dteProy(it) {   // {p, por} si hay un solo proyecto que calza; cand = otros posibles (para el selector)
+  const ok = p => !archivado(p) && (p.documento || 'B') === it.dte;
+  if (it.oc) { const L = bjPorOC(it.oc).filter(ok); if (L.length === 1) return {p: L[0], por: 'la OC ' + it.oc + ' del documento es la de este proyecto', cand: L}; }
+  if (it.codigo) { const p = S.proyectos.find(x => String(x.codigo).toUpperCase() === String(it.codigo).toUpperCase()); if (p) return {p, por: 'el código ' + p.codigo + ' aparece en el documento', cand: [p]}; }
+  const c = dteCliente(it);
+  const cand = c ? S.proyectos.filter(p => ok(p) && p.mandante === c.nombre && ['Facturar', 'Solicitar HES/WE/HAS', 'En ejecución', 'Facturado'].includes(p.estado)) : [];
+  // sin OC (empresas que no emiten OC, ING 2027-01-02): cliente + monto. Monto esperado = último estado de pago o monto del proyecto
+  // (neto para factura, bruto para boleta) a la UF del día; tolerancia 2 % por la diferencia de UF entre la emisión y hoy
+  const doc = it.dte === 'F' ? +it.neto : +it.bruto;
+  if (doc > 0) {
+    const esper = p => { const e = (p.eps || []).slice(-1)[0], u = it.dte === 'F' ? (e && +e.netoUF) || (+p.montoUF || 0) / (1 + P().iva) : (e && +e.brutoUF) || (+p.montoUF || 0); return u * P().ufRef; };
+    const m = cand.filter(p => { const v = esper(p); return v > 0 && Math.abs(v - doc) <= v * 0.02; });
+    if (m.length === 1) return {p: m[0], por: 'cliente ' + c.nombre + ' y monto igual al ' + ((m[0].eps || []).length ? 'último estado de pago' : 'monto del proyecto'), cand};
+  }
+  const fac = cand.filter(p => p.estado === 'Facturar');
+  if (fac.length === 1) return {p: fac[0], por: 'es el único proyecto de ' + c.nombre + ' en «Facturar»', cand};
+  return {p: null, por: '', cand, cli: c};
+}
+function bjClasif(it) {   // null (otro tipo o procesado) | {k: 'auto'|'yaoc', p} | {k: 'confirmar'} | {k: 'espera'} | {k: 'dteAuto', r} | {k: 'dteReg'}
+  if (it && it.tipo === 'dte' && !it.hecho && it.origen === 'correo') { const r = dteReg(it); return r ? {k: 'dteAuto', r} : {k: 'dteReg'}; }
   if (!it || it.hecho || it.tipo !== 'actualizar' || it.origen !== 'correo') return null;
   if (it._noAuto) return {k: 'espera'};
   const po = it.oc ? bjPorOC(it.oc) : [];
@@ -3314,13 +3350,21 @@ const bjPropOC = c => c[0] && c[0].n >= 4 && (!c[1] || c[0].n - c[1].n >= 2) ? c
 let BJ_AUTO = false;
 async function bjAuto() {   // carga sola las HES/WE/HAS cuya OC ya está en un proyecto
   if (BJ_AUTO || !S.imp.bandeja) return;
-  const L = bjItems().map(it => ({it, c: bjClasif(it)})).filter(x => x.c && (x.c.k === 'auto' || x.c.k === 'yaoc'))
+  const L = bjItems().map(it => ({it, c: bjClasif(it)})).filter(x => x.c && (x.c.k === 'auto' || x.c.k === 'yaoc' || x.c.k === 'dteAuto'))
     .sort((a, b) => String(a.it.recibido || '').localeCompare(String(b.it.recibido || '')));
   if (!L.length) return;
   BJ_AUTO = true;
   try {
     const items = bjItems(), mod = {}; let n = 0;
     for (const {it, c} of L) {
+      if (c.k === 'dteAuto') {   // factura/boleta ya registrada con ese N°: su PDF del SII queda en la ficha
+        const col = DTE_COL[it.dte], {id: rid, ...old} = c.r, ref = dtePdfRef(it), pr = proyById(old.proyectoId), i = items.findIndex(x => x.id === it.id);
+        const pone = ref && !(old.pdf && old.pdf.id === ref.id && old.pdf.col === ref.col);
+        if (pone) { await put(col, rid, {...old, pdf: ref}); n++; }
+        items[i] = {...it, hecho: (ref ? 'PDF guardado en ' : 'Registrada (PDF muy grande para guardarlo) · ') + dteNom(it).toLowerCase() + (pr ? ' · ' + pr.codigo : '') + ' · ' + fdate(today()), _apl: old.proyectoId || '',
+          _auto: {el: today(), dte: true, txt: ref ? (pone ? 'PDF del SII guardado en la ficha de la ' + dteNom(it).toLowerCase() : 'la ficha ya tenía este PDF') : 'sin PDF'}};
+        continue;
+      }
       const p0 = mod[c.p.id] || c.p, {id, ...old} = p0, fc = it.fechaCorreo || [];
       // una fecha tomada del correo (no del documento) no reemplaza la que ya tiene el proyecto para ese número
       const fe = k => it[k + 'Fecha'] && !(fc.includes(k) && bjTiene(p0, k, it[k])) ? it[k + 'Fecha'] : '';
@@ -3345,6 +3389,17 @@ async function bjAuto() {   // carga sola las HES/WE/HAS cuya OC ya está en un 
     await bjSave(items);
     if (n) toast(n + (n === 1 ? ' documento cargado' : ' documentos cargados') + ' solo desde la Bandeja');
   } catch (e) { console.warn('Bandeja automática:', e); } finally { BJ_AUTO = false; }
+}
+function dteRegistrar(it, pid) {   // abre la ficha de factura/boleta nueva con lo leído del PDF; al guardarla, el PDF queda en ella
+  if (!it) return; const kind = DTE_COL[it.dte]; if (!kind) return;
+  if (dteReg(it)) return toast(dteNom(it) + ' ya está registrada: su PDF se guarda solo');
+  S.dtePend = {item: it.id, kind, numero: +it.numero, pdf: dtePdfRef(it)};
+  openEditor(kind, null, pid || '');
+  const pon = (id, v) => { const el = document.getElementById(id); if (el && v != null && v !== '') { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); } };
+  pon('e-numero', it.numero); pon('e-fecha', it.fecha); if (it.glosa) pon('e-glosa', it.glosa);
+  if (kind === 'boletas' && it.bruto) { pon('e-moneda', 'CLP'); const cb = document.getElementById('clpBox'); if (cb) cb.hidden = false; pon('e-montoCLP', it.bruto.toLocaleString('es-CL')); }
+  const frm = document.getElementById('frm');
+  if (frm) frm.insertAdjacentHTML('afterbegin', `<p class="note full" style="grid-column:1/-1">📄 Datos leídos del PDF del SII (${esc(dteNom(it))}${it.fecha ? ', ' + esc(fdate(it.fecha)) : ''}${kind === 'facturas' && it.neto ? ', neto ' + esc(clp(it.neto)) : ''}${kind === 'boletas' && it.bruto ? ', bruto ' + esc(clp(it.bruto)) : ''}). Revise${kind === 'facturas' ? ' y escriba el monto neto en UF' : ''} y presione Guardar: el PDF queda en la ficha.</p>`);
 }
 function vBandeja() {
   const all = bjItems().sort((a, b) => String(b.recibido || '').localeCompare(String(a.recibido || '')));
@@ -3419,7 +3474,8 @@ function vBandeja() {
   /* ING 2026-12-28: ① OC por confirmar · ② Cargado automáticamente (con Deshacer) · plegado: correos cuya OC no está en Power */
   const cls = {}; all.forEach(i => { cls[i.id] = bjClasif(i); });
   const kk = i => (cls[i.id] || {}).k;
-  const conf = all.filter(i => kk(i) === 'confirmar'), esp = all.filter(i => kk(i) === 'espera'), enCola = all.filter(i => kk(i) === 'auto' || kk(i) === 'yaoc');
+  const dteP = all.filter(i => kk(i) === 'dteReg');
+  const conf = all.filter(i => kk(i) === 'confirmar'), esp = all.filter(i => kk(i) === 'espera'), enCola = all.filter(i => kk(i) === 'auto' || kk(i) === 'yaoc' || kk(i) === 'dteAuto');
   const otros = list.filter(i => !cls[i.id] && (!i.hecho || !i._auto));
   const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   const log = all.filter(i => i._auto && String(i._auto.el) >= d30).sort((a, b) => String(b._auto.el).localeCompare(String(a._auto.el)) || String(b.recibido || '').localeCompare(String(a.recibido || '')));
@@ -3446,16 +3502,34 @@ function vBandeja() {
       ${bjClave(it) ? `<div class="bjm-clave">${esc(bjClave(it))}</div>` : ''}
       <div class="bjm-nums"><span class="bjm-n bjm-nf"><small>${esc(it.ocTipo || 'OC')}</small>${esc(it.oc)}${fDoc(it, 'oc')}</span>${mUF}</div>${box}</article>`;
   };
-  const docs = it => ['hes', 'we', 'has', 'oc'].filter(k => it[k] && (k !== 'oc' || !(it.hes || it.we || it.has))).map(k => `<b>${k.toUpperCase()} ${esc(it[k])}</b>${it[k + 'Fecha'] ? '<br>' + fDoc(it, k) : ''}`).join('<br>');
+  const cardDte = it => {   // factura/boleta del SII que todavía no está registrada en Power
+    const F = it.dte === 'F', x = dteProy(it), cambiar = (S.bjCambiar || {})[it.id], sel = it._pid || (x.p && x.p.id) || '', p = S.proyectos.find(q => q.id === sel), cli = dteCliente(it);
+    const op = q => `<option value="${q.id}" ${q.id === sel ? 'selected' : ''}>${esc(q.codigo)} · ${esc(projName(q)).slice(0, 60)} · ${esc(estadoTxt(q.estado, q.documento))}</option>`;
+    const resto = S.proyectos.filter(q => !archivado(q) && (q.documento || 'B') === it.dte && !x.cand.some(c => c.id === q.id)).sort((a, b) => String(b.codigo).localeCompare(String(a.codigo)));
+    const opts = (x.cand.length ? `<optgroup label="Candidatos">${x.cand.map(op).join('')}</optgroup>` : '') + `<optgroup label="Otros proyectos">${resto.map(op).join('')}</optgroup>`;
+    const monto = F ? (it.neto ? clp(it.neto) + ' neto' + (it.total ? `<span>${clp(it.total)} con IVA</span>` : '') : '') : (it.bruto ? clp(it.bruto) + ' bruto' : '');
+    const ver = (it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}" title="Ver el PDF del SII (${f.kb} KB)"><span class="bj-verpdf-i">PDF</span> Ver ${F ? 'factura' : 'boleta'}</button>`).join('');
+    const desc = `<button class="bjm-desc" data-bja="descartar" data-id="${esc(it.id)}" title="Quita esta tarjeta (no cambia nada en Power; el PDF sigue guardado)">🗑 Descartar</button>`;
+    const box = p && !cambiar
+      ? `<div class="bjo-prop"><div class="t">${x.p && x.p.id === p.id ? 'Proyecto propuesto' : 'Proyecto elegido'}: <b>${esc(p.codigo)} · ${esc(projNameVis(p))}</b> ${pillProy(p.estado, p.documento)}<em>${x.p && x.p.id === p.id ? '✓ ' + esc(x.por) : 'elegido a mano'}</em></div>
+          <button class="btn bjo-ok" data-bja="dteReg" data-id="${esc(it.id)}" data-pid="${esc(p.id)}">✓ Registrar ${F ? 'factura' : 'boleta'}…</button><button class="btn ghost" data-bja="cambiarP" data-id="${esc(it.id)}">Otro proyecto ▾</button><span class="bjm-docs"><span class="bjm-lbl">Ver</span>${ver}</span>${desc}</div>`
+      : `<div class="bjo-prop duda"><div class="t">¿A qué proyecto corresponde? <em>${x.cand.length ? x.cand.length + ' proyecto' + (x.cand.length === 1 ? '' : 's') + ' de ' + esc((x.cli || cli || {}).nombre || 'este cliente') + ' puede' + (x.cand.length === 1 ? '' : 'n') + ' ser' : 'Ni la OC, ni el código, ni el cliente identifican el proyecto'}</em></div>
+          <select data-bjp="${esc(it.id)}"><option value="">Elegir proyecto…</option>${opts}</select><button class="btn bjo-ok" disabled>✓ Registrar ${F ? 'factura' : 'boleta'}…</button><span class="bjm-docs"><span class="bjm-lbl">Ver</span>${ver}</span>${desc}</div>`;
+    return `<article class="bj-card bjm bjo"><div class="bjm-top"><span class="bjm-emp">${esc(cli ? cli.nombre : (it.rutReceptor ? 'RUT ' + rutFmt(it.rutReceptor) : 'Cliente sin identificar'))}</span><span class="small muted">correo recibido ${esc(fdate(it.recibido) || '')}</span></div>
+      ${it.glosa ? `<div class="bjm-clave">${esc(it.glosa)}</div>` : ''}
+      <div class="bjm-nums"><span class="bjm-n bjm-nf"><small>${F ? 'FACTURA' : 'BOLETA'}</small>${esc(it.numero)}${it.fecha ? `<em class="bjf">${esc(fdate(it.fecha))}</em>` : '<em class="bjf w">⚠ sin fecha</em>'}</span>${it.oc ? `<span class="bjm-n"><small>OC</small>${esc(it.oc)}</span>` : ''}${monto ? `<span class="bjo-uf">${monto}</span>` : ''}</div>${box}</article>`;
+  };
+  const docs = it => it.tipo === 'dte' ? `<b>${esc(dteNom(it))}</b>${it.fecha ? '<br><em class="bjf">' + esc(fdate(it.fecha)) + '</em>' : ''}` : ['hes', 'we', 'has', 'oc'].filter(k => it[k] && (k !== 'oc' || !(it.hes || it.we || it.has))).map(k => `<b>${k.toUpperCase()} ${esc(it[k])}</b>${it[k + 'Fecha'] ? '<br>' + fDoc(it, k) : ''}`).join('<br>');
   const filaLog = it => { const p = S.proyectos.find(x => x.id === it._apl), a = it._auto || {};
     return `<tr class="${a.deshecho ? 'bjl-x' : ''}"><td>${esc(fdate(it.recibido) || '')}</td><td>${docs(it)}</td><td class="n">${esc(it.oc || '—')}</td><td>${p ? `<b>${esc(p.codigo)}</b> · ${esc(projName(p)).slice(0, 60)}` : '—'}</td>
-      <td class="${a.antes ? 'ok-t' : 'muted'}"><b>${a.conf ? 'OC confirmada' : a.antes ? 'Cargado' : 'Sin cambios'}</b>${a.txt ? ': ' + esc(a.txt) : ''}${a.deshecho ? `<br><span class="warn">Deshecho el ${esc(fdate(a.deshecho))}</span>` : ''}</td>
+      <td class="${a.antes || a.dte || a.reg ? 'ok-t' : 'muted'}"><b>${a.reg ? 'Registrada' : a.dte ? 'PDF guardado' : a.conf ? 'OC confirmada' : a.antes ? 'Cargado' : 'Sin cambios'}</b>${a.txt ? ': ' + esc(a.txt) : ''}${a.deshecho ? `<br><span class="warn">Deshecho el ${esc(fdate(a.deshecho))}</span>` : ''}</td>
       <td class="bjl-acc">${(it.pdfs || []).map(f => `<button class="bj-verpdf" data-bja="verpdf" data-id="${esc(it.id)}" data-pdf="${esc(f.id)}"><span class="bj-verpdf-i">PDF</span> Ver</button>`).join('')}${a.antes && !a.deshecho ? `<button class="bjm-desc" data-bja="deshacer" data-id="${esc(it.id)}" title="Devuelve el proyecto a como estaba antes de esta carga">↶ Deshacer</button>` : ''}</td></tr>`; };
   const secOC = `<h3 class="bj-sec">① OC por confirmar <span class="bj-cnt">${conf.length}</span><small>— un clic y la OC queda en el proyecto; lo que llegue después con esa OC se carga solo</small></h3>
     ${conf.length ? conf.map(cardOC).join('') : '<p class="small muted bj-vacio">No hay órdenes de compra nuevas por confirmar.</p>'}`;
   const secLog = `<h3 class="bj-sec">② Cargado automáticamente <span class="bj-cnt g">${log.length}</span><small>— HES, WE y HAS que calzaron con una OC ya registrada, y OC confirmadas (últimos 30 días)</small></h3>
     ${enCola.length ? `<p class="small muted">⟳ Cargando ${enCola.length} documento${enCola.length === 1 ? '' : 's'}…</p>` : ''}
     ${log.length ? `<div class="bjl-w"><table class="bjl"><tr><th>Recibido</th><th>Documento · fecha del documento<br><span>(va a la ficha y al estado de pago)</span></th><th>OC</th><th>Proyecto</th><th>Qué se hizo</th><th></th></tr>${log.map(filaLog).join('')}</table></div>` : '<p class="small muted bj-vacio">Todavía no hay cargas automáticas.</p>'}`;
+  const secDte = dteP.length ? `<h3 class="bj-sec">③ Facturas y boletas por registrar <span class="bj-cnt">${dteP.length}</span><small>— llegaron del SII y no están en Power con ese N°; al registrarlas, su PDF queda en la ficha</small></h3>${dteP.map(cardDte).join('')}` : '';
   const secEsp = esp.length ? `<details class="bj-esp" ${S.bjEspAb ? 'open' : ''}><summary><b>${esp.length} correo${esp.length === 1 ? '' : 's'} con OC que no está en Power</b> (no se muestran como tarjetas). Si después confirma esa OC en un proyecto, sus HES/WE/HAS se cargan solas. <u>Ver lista</u></summary>
       <div class="bj-esp-b">${bjAgrupa(esp).map(x => Array.isArray(x) ? cardGrupo(x, BJ_TIPOS.actualizar) : card(x)).join('')}</div></details>` : '';
   const secOtros = otros.length ? `<h3 class="bj-sec">Otros avisos <span class="bj-cnt">${otros.length}</span></h3>${otros.map(card).join('')}` : '';
@@ -3465,8 +3539,9 @@ function vBandeja() {
       <label class="btn">Cargar archivo…<input type="file" id="bjFile" accept=".json,application/json" hidden></label>
       <button class="btn ghost" data-bja="pegar">Pegar</button>
       ${all.some(i => i.hecho) ? '<button class="btn ghost" data-bja="limpiar">Borrar procesados</button>' : ''}</div>
-    ${secOC}${secLog}${secEsp}${secOtros}
+    ${secOC}${secDte}${secLog}${secEsp}${secOtros}
     ${!all.length ? `<div class="empty">La bandeja está vacía.<br><span class="small">Las OC, HES, WE y HAS de los buzones jgaguilera@ingestructural.cl y jgaguilera@vtr.net llegan aquí solas cada hora (ver «Lectura automática de correo»).</span></div>` : ''}
+    <p class="note"><b>Facturas y boletas del SII:</b> se reconocen por el RUT emisor (Configurar). Si ya están registradas en Power con ese N°, su PDF queda solo en la ficha; si no, aparecen en ③ para elegir el proyecto y registrarlas.</p>
     <p class="note"><b>Fechas:</b> cada OC, HES, WE y HAS se carga con la fecha impresa en su documento; si el documento no la trae se usa la del correo y se marca ⚠ para revisarla. Esas fechas quedan en la ficha del proyecto (y en cada posición) y salen en el estado de pago. Las HES, WE y HAS se asignan solo por el N° de OC exacto. «Deshacer» devuelve el proyecto a como estaba antes de esa carga.</p>`;
 }
 async function bjVerCot(p) {   // cotización del proyecto desde Archivo ING (el más reciente; los demás, como botones)
@@ -3480,9 +3555,12 @@ async function bjVerCot(p) {   // cotización del proyecto desde Archivo ING (el
   const f = x => ({id: x.id, col: 'cotizaciones_pdf', pid: p.id, nombre: 'Cotización ' + (x.numero || x.codigo || p.codigo) + (x.rev != null && x.rev !== '' ? ' Rev ' + x.rev : '') + (x.fecha ? ' · ' + (fdate(x.fecha) || x.fecha) : '')});
   bjVerPdf(f(L[0]), L.length > 1 ? L.slice(1, 6).map(f) : null);
 }
+function dteVer(kind, d) { bjVerPdf({...d.pdf, encima: true, nombre: (kind === 'facturas' ? 'Factura' : 'Boleta') + ' N° ' + d.numero + (d.fecha ? ' · ' + fdate(d.fecha) : '')}); }
 async function bjVerPdf(f, otros) {   // vista previa del PDF adjunto del correo (se trae desde la nube solo al abrirlo)
-  $('#overlayRoot').innerHTML = `<div class="overlay bj-pdf-ov" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><b>📄 ${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a>${f.pid ? `<button class="bj-pdf-no" id="bjPdfNo" title="Deja de mostrar esta cotización para el proyecto. El PDF no se borra de Archivo ING.">✕ No corresponde a este proyecto</button>` : ''}<button class="bj-pdf-x" id="bjPdfX" title="Cerrar el documento y volver a la bandeja (tecla Esc)">✕ Cerrar documento</button></div>${otros ? `<div class="small bj-pdf-sub">Otras versiones: ${otros.map((o, i) => `<button class="btn ghost mini" data-otro="${i}">${esc(o.nombre)}</button>`).join(' ')}</div>` : ''}<div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
-  let url = null; const esc_ = e => { if (e.key === 'Escape') cerrar(); }; const cerrar = () => { document.removeEventListener('keydown', esc_); if (url) URL.revokeObjectURL(url); closeEditor(); }; document.addEventListener('keydown', esc_);
+  // f.encima: se abre sobre la ficha abierta (p. ej. PDF del SII de una factura) y al cerrarlo la ficha sigue ahí
+  let top = null; if (f.encima) { top = document.createElement('div'); top.id = 'bjPdfTop'; top.style.cssText = 'position:fixed;inset:0;z-index:9000'; const v = document.getElementById('bjPdfTop'); if (v) v.remove(); document.body.appendChild(top); }
+  (top || $('#overlayRoot')).innerHTML = `<div class="overlay bj-pdf-ov" id="bjPdfOv"><div class="drawer bj-pdf" role="dialog" aria-modal="true"><div class="bj-pdf-h"><b>📄 ${esc(f.nombre)}</b><span class="grow"></span><a class="btn ghost mini" id="bjPdfTab" target="_blank" rel="noopener" hidden>Abrir en pestaña nueva</a><a class="btn ghost mini" id="bjPdfDl" hidden>Descargar</a>${f.pid ? `<button class="bj-pdf-no" id="bjPdfNo" title="Deja de mostrar esta cotización para el proyecto. El PDF no se borra de Archivo ING.">✕ No corresponde a este proyecto</button>` : ''}<button class="bj-pdf-x" id="bjPdfX" title="Cerrar el documento y volver a la bandeja (tecla Esc)">✕ Cerrar documento</button></div>${otros ? `<div class="small bj-pdf-sub">Otras versiones: ${otros.map((o, i) => `<button class="btn ghost mini" data-otro="${i}">${esc(o.nombre)}</button>`).join(' ')}</div>` : ''}<div class="bj-pdf-b" id="bjPdfB"><p class="muted">Cargando PDF…</p></div></div></div>`;
+  let url = null; const esc_ = e => { if (e.key === 'Escape') cerrar(); }; const cerrar = () => { document.removeEventListener('keydown', esc_); if (url) URL.revokeObjectURL(url); if (top) top.remove(); else closeEditor(); }; document.addEventListener('keydown', esc_);
   $('#bjPdfX').onclick = cerrar; $('#bjPdfOv').onclick = e => { if (e.target.id === 'bjPdfOv') cerrar(); };
   { const no = $('#bjPdfNo'); if (no) no.onclick = async () => { const p = S.proyectos.find(x => x.id === f.pid); if (!p) return; const {id, ...old} = p;
       try { await put('proyectos', p.id, {...old, cotNo: [...new Set([...(old.cotNo || []), f.id])]}); } catch (e) { return toast('No se pudo guardar (' + (e.code || e.message) + ')'); }
@@ -3534,6 +3612,7 @@ function bindBandeja(pane) {
           c.cuentas[k].carpetas = f.length ? f : ['INBOX']; });
         c.dias = Math.min(365, Math.max(1, parseInt($('#coDias', pane).value) || 30));
         c.remitentes = coLista($('#coRem', pane).value); c.excluir = coLista($('#coExc', pane).value);
+        if ($('#coRutF', pane)) { c.rutFactura = $('#coRutF', pane).value.trim(); c.rutBoleta = $('#coRutB', pane).value.trim(); const sii = coLista($('#coSii', pane).value); c.remitentesSII = sii.length ? sii : ['sii.cl']; }
         if (a === 'coReset') { if (!confirm('¿Volver a leer ahora todos los correos de los últimos ' + c.dias + ' días?')) return; c._reiniciar = new Date().toISOString(); }
         if (a === 'coAhora') c._pedido = new Date().toISOString();
         const tk = ($('#coGh', pane) || {}).value; if (tk && tk.trim()) { S.coTokErr = ''; await putConfig('correo_gh', {token: tk.trim(), guardado: new Date().toISOString()}); }
@@ -3544,7 +3623,8 @@ function bindBandeja(pane) {
       }
       if (a === 'cambiarP') { S.bjCambiar = {...(S.bjCambiar || {}), [b.dataset.id]: true}; return render(); }
       if (a === 'vercot') { const p = S.proyectos.find(x => x.id === b.dataset.pid); if (!p) return; return bjVerCot(p); }
-      if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(f); }
+      if (a === 'verpdf') { const f = ((it && it.pdfs) || []).find(x => x.id === b.dataset.pdf); if (!f) return; return bjVerPdf(it && it.tipo === 'dte' ? {...f, nombre: dteNom(it) + (it.fecha ? ' · ' + fdate(it.fecha) : '')} : f); }
+      if (a === 'dteReg') return dteRegistrar(it, b.dataset.pid);
       if (a === 'limpiar') { if (!confirm('¿Borrar de la bandeja los correos ya procesados?')) return; const fuera = bjItems().filter(x => x.hecho); await bjSave(bjItems().filter(x => !x.hecho)); for (const x of fuera) for (const f of (x.pdfs || [])) { try { await del('correo_pdf', f.id); } catch (e) {} } return toast('Procesados borrados'); }
       if (!it) return;
       if (a === 'agregar') return bjAgregarForm(it);
@@ -4038,7 +4118,7 @@ function openEditor(kind, id, preProy, pre) {
     const docTag = e => `<span class="pf-tag ${e === 'Pagada' ? 'ok' : e === 'Anulada' ? 'an' : 'pe'}">${esc(e || '—')}</span>`;
     const docsHtml = rec ? `<section class="pfc c-doc"><h4>Boletas y facturas <span class="r">${docsP.length ? docsP.length + (docsP.length === 1 ? ' documento' : ' documentos') : 'ninguno'}</span></h4><div class="pfb">
         ${docsP.length ? `<table class="pf-dt"><tbody>${docsP.map(([k, d]) => { const F = k === 'facturas', u = (F ? d.montoUF / (1 + P().iva) : d.montoUF) || 0, v = d.valorUF || P().ufRef;
-          return `<tr class="click" data-pfdoc="${k}" data-id="${d.id}" title="Abrir"><td>${F ? 'Factura' : 'Boleta'} N° <b>${esc(d.numero ?? '')}</b></td><td class="mono">${esc(fdate(d.fecha) || '')}</td><td class="n">${uf(u)} UF${F ? ' neto' : ''}<small>${clp(u * v)}</small></td><td>${docTag(d.estado)}</td></tr>`; }).join('')}</tbody></table>` : ''}
+          return `<tr class="click" data-pfdoc="${k}" data-id="${d.id}" title="Abrir"><td>${F ? 'Factura' : 'Boleta'} N° <b>${esc(d.numero ?? '')}</b>${d.pdf ? ` <button type="button" class="pf-pdf" data-pfpdf="${k}" data-id="${d.id}" title="Ver el PDF del SII guardado desde el correo">PDF</button>` : ''}</td><td class="mono">${esc(fdate(d.fecha) || '')}</td><td class="n">${uf(u)} UF${F ? ' neto' : ''}<small>${clp(u * v)}</small></td><td>${docTag(d.estado)}</td></tr>`; }).join('')}</tbody></table>` : ''}
         <div class="pf-row"><button type="button" class="btn g" id="bNewB">+ Nueva boleta</button><button type="button" class="btn i" id="bNewF">+ Nueva factura</button>${LOCAL && FS.supported ? `<button type="button" class="btn ghost" id="bMove">Mover a otra carpeta…</button>` : ''}</div></div></section>` : '';
     const tercN = (r.terceros || []).length, tercUF = (r.terceros || []).reduce((x, t) => x + (+t.montoUF || 0), 0);
     const datos = `<details class="pfc c-dat" id="pfDat" open><summary><h4>Datos del proyecto <span class="r" title="Si cambia la empresa mandante o el año, el código se reasigna al guardar">Código: <span id="prevCode" class="code"></span></span></h4></summary><div class="pfb pf-g">
@@ -4109,7 +4189,7 @@ function openEditor(kind, id, preProy, pre) {
     </form>`;
   }
   const top = true;   // Guardar/Cerrar arriba en todas las fichas
-  const saveBtns = `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${cls}" id="bSave">Guardar</button><button class="btn ghost" id="bCancel">Cerrar</button>${kind !== 'proyectos' ? `<button type="button" class="btn ghost" id="bDocOut" title="Ver el recuadro del documento para imprimirlo o enviarlo">🖨 Imprimir / Enviar</button>` : ''}</div>`;
+  const saveBtns = `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${cls}" id="bSave">Guardar</button><button class="btn ghost" id="bCancel">Cerrar</button>${kind !== 'proyectos' ? `<button type="button" class="btn ghost" id="bDocOut" title="Ver el recuadro del documento para imprimirlo o enviarlo">🖨 Imprimir / Enviar</button>` : ''}${kind !== 'proyectos' && rec && rec.pdf ? `<button type="button" class="bj-verpdf" data-pfpdf="${kind}" data-id="${rec.id}" title="PDF emitido en el SII, guardado desde el correo"><span class="bj-verpdf-i">PDF</span> Ver PDF del SII</button>` : ''}</div>`;
   root.innerHTML = `<div class="overlay" id="ov"><div class="drawer ${cls}${kind === 'proyectos' ? ' pfw' : ''}" role="dialog" aria-modal="true">${kind === 'proyectos' ? '<div class="pf-fito"><div class="pf-fit" id="pfFit">' : ''}${top ? `<div class="topact">${saveBtns}<div class="err" id="err"></div></div>` : ''}${html}
     ${top ? '' : '<div class="err" id="err"></div>'}
     <div class="actions">${top ? '<span></span>' : saveBtns}
@@ -4127,6 +4207,7 @@ function openEditor(kind, id, preProy, pre) {
     if (document.getElementById('cpFx')) { Object.assign(CPX, {doc: null, ini: null}); ['e-mandante', 'e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('change', () => { CPX.doc = null; CPX.ini = null; cpFxDraw(); }); }); { const pr = document.getElementById('e-proyecto'); if (pr) pr.addEventListener('input', () => { if (CPX.doc) cpFxDraw(); }); } cpFxDraw(); }
     document.querySelectorAll('[data-cpdocbtn],[data-cpplbtn]').forEach(b => b.onclick = async () => { const L = CP_LADOS[b.dataset.cpplbtn ? 1 : 0]; await cpModal(rec.id, L); openEditor('proyectos', rec.id); }); { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
   if (kind === 'proyectos' && pre) { const ms = $('#e-mandante'); if (pre._newCli && ms) { ms.value = '__new'; ms.dispatchEvent(new Event('change')); const nc = $('#e-newCli'); if (nc) { nc.value = pre._newCli; nc.dispatchEvent(new Event('input')); } } const ri = $('#e-rut'); if (ri && pre._rut && !ri.value) ri.value = pre._rut; }
+  root.querySelectorAll('[data-pfpdf]').forEach(bt => bt.onclick = e => { e.stopPropagation(); e.preventDefault(); const k = bt.dataset.pfpdf, d = (S[k] || []).find(x => x.id === bt.dataset.id); if (d && d.pdf) dteVer(k, d); });
   if (kind === 'proyectos' && rec) { root.querySelectorAll('[data-pfdoc]').forEach(tr => tr.onclick = () => openEditor(tr.dataset.pfdoc, tr.dataset.id)); const pd = $('#pfDat'); if (pd && matchMedia('(max-width:760px)').matches) pd.open = false; }
   if (kind === 'proyectos' && rec) { wireEP(rec); $('#bNewF').onclick = () => openEditor('facturas', null, rec.id); $('#bNewB').onclick = () => openEditor('boletas', null, rec.id); const bm = $('#bMove'); if (bm) bm.onclick = () => moveProject(rec.id); }
   upd();
@@ -5111,11 +5192,15 @@ async function save(kind, rec) {
       if (m == null) return err.textContent = 'Ingrese el monto en UF.';
       if (S[kind].some(d => +d.numero === numero && (!rec || d.id !== rec.id))) return err.textContent = 'Ese número ya está registrado.';
       const data = {fecha, numero, proyectoId: val('proyectoId'), glosa: val('glosa').trim(), tipoCobro: val('tipoCobro'), montoUF: m, valorUF: v || (rec ? null : P().ufRef), estado: val('estado'), fechaPago: val('fechaPago'), obs: val('obs')};
+      if (rec && rec.pdf) data.pdf = rec.pdf;   // PDF del SII guardado desde el correo (lo leen también Lukas y EDP)
+      const dtp = !rec && S.dtePend && S.dtePend.kind === kind && S.dtePend.numero === numero ? S.dtePend : null;
+      if (dtp && dtp.pdf) data.pdf = dtp.pdf;
       if (kind === 'boletas') { data.retiene = val('retiene');
         if (val('moneda') === 'CLP') { const c = (d => d ? +d : null)(String(val('montoCLP') || '').replace(/[^\d]/g, '')); if (c == null) return err.textContent = 'Ingrese el monto bruto en $.'; const vv = v || P().ufRef; data.ingreso = 'CLP'; data.montoCLP = Math.round(c); data.valorUF = vv; data.montoUF = c / vv; }
         else { data.ingreso = 'UF'; data.montoCLP = null; } }
       const prA = proyById(data.proyectoId), saldoDesp = prA ? saldoProy(prA, rec).sal - (data.estado === 'Anulada' ? 0 : (m || 0)) : 0;   // saldo por facturar tras este documento
       await put(kind, rec ? rec.id : uid(), data);
+      if (dtp) { S.dtePend = null; try { await bjMark(dtp.item, 'Registrada ' + (kind === 'facturas' ? 'factura' : 'boleta') + ' N° ' + numero + (proyById(data.proyectoId) ? ' · ' + proyById(data.proyectoId).codigo : '') + ' · ' + fdate(today()), {_apl: data.proyectoId, _auto: {el: today(), reg: true, txt: 'registrada en Power con su PDF del SII'}}); } catch (e) {} }
       let msgEst = '';
       { // al emitir la factura/boleta, el proyecto pasa a «Facturado» (si estaba en una etapa anterior).
         // Cobro parcial (anticipo / estado de pago) de un proyecto aún no entregado y con saldo por facturar: mantiene su estado.

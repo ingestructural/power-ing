@@ -3,6 +3,7 @@
 
 Entra por IMAP a los buzones configurados (claves en GitHub Secrets), busca números HES, WE, HAS y OC/ODC
 en el asunto, el cuerpo y los PDF adjuntos de los correos recientes, y deja propuestas en la Bandeja de POWER
+(además reconoce las facturas y boletas emitidas en el SII con los RUT configurados: PDF en la colección sii_pdf, ver leer_dte)
 (documento config/bandeja en Supabase). No modifica proyectos: el usuario revisa y presiona «Aplicar cambios».
 
 Repositorio público: los registros (logs) solo muestran conteos, nunca asuntos, remitentes ni números.
@@ -114,7 +115,7 @@ def pdf_oficial(fn, texto):
     return bool(PDF_SI.search(fn) or PDF_SI.search(cab))
 
 def partes(msg):
-    cuerpo, adj, pdfs = [], [], []
+    cuerpo, adj, pdfs, dtes = [], [], [], []
     for p in msg.walk():
         if p.is_multipart(): continue
         ct = p.get_content_type(); fn = dec(p.get_filename() or '')
@@ -124,13 +125,86 @@ def partes(msg):
                 data = p.get_payload(decode=True) or b''
                 if len(data) < 8_000_000:
                     t = pdf_texto(data)
-                    if pdf_oficial(fn, t): pdfs.append((fn, t, data))
+                    if dte_tipo(t): dtes.append((fn, t, data))   # factura o boleta del SII: se revisa aparte (leer_dte)
+                    elif pdf_oficial(fn, t): pdfs.append((fn, t, data))
             continue
         if ct in ('text/plain', 'text/html'):
             raw = p.get_payload(decode=True) or b''
             t = txt(raw, p.get_content_charset())
             cuerpo.append(texto_html(t) if ct == 'text/html' else t)
-    return '\n'.join(cuerpo), adj, pdfs
+    return '\n'.join(cuerpo), adj, pdfs, dtes
+
+# ------------------------------------------------------------------ facturas y boletas emitidas en el SII (ING 2027-01-02)
+# Lo que llega de Impuestos Internos son facturas (RUT de ING Estructural, emisor) y boletas de honorarios (RUT personal de ING).
+# Se reconocen por el título impreso del documento y solo se toman si el RUT EMISOR es uno de los configurados en POWER
+# (Bandeja → Configurar: config/correo.rutFactura / rutBoleta). Así no se confunden con facturas de proveedores, donde ING es el receptor.
+# Los RUT no van en el código: el repositorio es público.
+DTE_TIT = {'F': re.compile(r'(?i)FACTURA\s+(?:NO\s+AFECTA\s+O\s+)?(?:EXENTA\s+)?ELECTR[OÓ]NICA'),
+           'B': re.compile(r'(?i)BOLETA\s+(?:DE\s+)?HONORARIOS\s+ELECTR[OÓ]NICA')}
+DTE_NO = re.compile(r'(?i)NOTA\s+DE\s+(?:CR[EÉ]DITO|D[EÉ]BITO)\s+ELECTR|GU[IÍ]A\s+DE\s+DESPACHO')
+RUT_RE = re.compile(r'(?<![\d.])(\d{1,2}\.?\d{3}\.?\d{3})\s*-\s*([\dkK])(?![\dA-Za-z])')
+REC_RE = re.compile(r'(?i)SE[ÑN]OR(?:\s*\(\s*ES\s*\)|ES)?|RECEPTOR|RAZ[OÓ]N\s+SOCIAL\s+RECEPTOR')
+
+def rut_norm(s):
+    s = re.sub(r'[^\dkK]', '', str(s or '')).upper()
+    return s.lstrip('0')
+
+def ruts_cfg(v):
+    return {rut_norm(x) for x in re.split(r'[\s,;/]+', v) if rut_norm(x)} if isinstance(v, str) else {rut_norm(x) for x in (v or []) if rut_norm(x)}
+
+def dte_tipo(t):
+    """'F' (factura electrónica), 'B' (boleta de honorarios electrónica) o '' según el título del documento (primera parte del PDF)."""
+    cab = (t or '')[:2500]
+    if not cab or DTE_NO.search(cab): return ''
+    for k, rx in DTE_TIT.items():
+        if rx.search(cab): return k
+    return ''
+
+def pesos(s):
+    try: return int(re.sub(r'\D', '', s))
+    except ValueError: return None
+
+def leer_dte(t, cfg):
+    """Datos de una factura o boleta emitida por ING: {'dte': 'F'|'B', 'numero', 'fecha', 'rutEmisor', 'rutReceptor', 'neto'/'bruto', 'total', 'oc', 'glosa'}.
+    None si no es un documento emitido con los RUT configurados (p. ej. factura de un proveedor)."""
+    k = dte_tipo(t)
+    if not k: return None
+    propios = ruts_cfg(cfg.get('rutFactura' if k == 'F' else 'rutBoleta'))
+    if not propios: return {'_sinRut': k}
+    ruts = [(m.start(), rut_norm(m.group(1) + m.group(2))) for m in RUT_RE.finditer(t)]
+    # receptor = el primer RUT escrito después de «Señor(es)» / «Receptor»
+    rec = ''
+    for m in REC_RE.finditer(t):
+        r = next((x for p0, x in ruts if m.end() <= p0 <= m.end() + 400), '')
+        if r: rec = r; break
+    emis = next((x for _, x in ruts if x != rec), '')
+    if emis not in propios: return None   # no lo emitió ING (o ING es el receptor: compra)
+    out = {'dte': k, 'rutEmisor': emis, 'rutReceptor': rec}
+    tit = DTE_TIT[k].search(t)
+    # folio: «N° 123» / «Nº 123» junto al título (antes o después, según cómo se extrae el texto del PDF)
+    best = None
+    for m in re.finditer(r'(?i)\bN\s*[°ºo]\.?\s*:?\s*(\d{1,10})\b', t):
+        d = abs(m.start() - tit.start())
+        if d <= 300 and (best is None or d < best[0]): best = (d, m.group(1))
+    if best: out['numero'] = str(int(best[1]))
+    f = fecha_rotulada(t) or (fecha_en(t) or ('',))[0]
+    if f: out['fecha'] = f
+    if k == 'F':
+        m = re.search(r'(?i)MONTO\s+NETO\s*:?\s*\$?\s*([\d.]{1,15})', t)
+        if m: out['neto'] = pesos(m.group(1))
+        tot = [m for m in re.finditer(r'(?i)(?<![A-Za-z])TOTAL\s*:?\s*\$?\s*([\d.]{1,15})', t) if not re.search(r'(?i)(SUB|NETO)\s*$', t[max(0, m.start() - 6):m.start()])]
+        if tot: out['total'] = pesos(tot[-1].group(1))
+    else:
+        m = re.search(r'(?i)TOTAL\s+HONORARIOS\s*:?\s*\$?\s*:?\s*([\d.]{1,15})', t)
+        if m: out['bruto'] = pesos(m.group(1))
+        g = re.search(r'(?i)Por\s+atenci[oó]n\s+profesional\s*:?\s*(.{4,200})', t)
+        if g: out['glosa'] = re.sub(r'\s+', ' ', g.group(1)).strip(' .:-')
+    oc = extraer(t).get('oc')
+    if oc: out['oc'] = oc[0]
+    if not out.get('glosa'):
+        d = descripciones([t])
+        if d: out['glosa'] = d[0]
+    return out
 
 # ------------------------------------------------------------------ extracción de números
 SEP = r'[\s:#.\-–/]*(?i:N[°ºo.]?|NRO\.?|N[ÚU]MERO|NUM\.?)?[\s:#.\-–]*'
@@ -315,8 +389,13 @@ def pasa_cabecera(hdr, cfg, d0=None):
     _, de_dir = email.utils.parseaddr(dec(msg.get('From')))
     if not de_dir: return True
     if coincide(de_dir, cfg.get('excluir') or []): return False
-    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return False
+    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes'] + remitentes_sii(cfg)): return False
     return True
+
+def remitentes_sii(cfg):
+    """Remitentes de las facturas y boletas del SII: se leen aunque no estén en «Solo de estos remitentes» (config/correo.remitentesSII)."""
+    r = cfg.get('remitentesSII')
+    return list(r) if isinstance(r, list) and r else ['sii.cl']
 
 def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
     msg = email.message_from_bytes(raw)
@@ -330,9 +409,9 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
         est['publicidad'] = est.get('publicidad', 0) + 1; return
     de_nom, de_dir = email.utils.parseaddr(dec(msg.get('From')))
     if coincide(de_dir, cfg.get('excluir') or []): return
-    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes']): return
+    if cfg.get('remitentes') and not coincide(de_dir, cfg['remitentes'] + remitentes_sii(cfg)): return
     asunto = dec(msg.get('Subject'))
-    cuerpo, adj, pdfs = partes(msg)
+    cuerpo, adj, pdfs, dtes = partes(msg)
     # el asunto y los PDF mandan; en el cuerpo se ignora el texto citado de correos anteriores
     cuerpo_nuevo = re.split(r'(?im)^(?:-{2,}\s*(?:original|mensaje)|de:\s.*\n\s*enviado|from:\s.*\n\s*sent|el .{5,80} escribió:)', cuerpo)[0]
     nums, fuentes, lineas = {}, {}, []
@@ -342,10 +421,29 @@ def procesar(raw, carpeta, vid, cfg, proyectos, ahora, est, items, d0=None):
             if k not in nums: nums[k] = v; fuentes[k] = {'donde': donde, 'texto': ctx}
             if antes and donde not in ('el asunto', 'el nombre de un adjunto') and antes not in lineas: lineas.append(antes)
     pdf = '\n'.join(t for _, t, _ in pdfs)
-    if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
     try: rec = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone(CL).strftime('%Y-%m-%d')   # fecha del correo, hora de Chile
     except Exception: rec = ahora.astimezone(CL).strftime('%Y-%m-%d')
     mid = (msg.get('Message-ID') or vid).strip()
+    # facturas y boletas emitidas por ING: una tarjeta por documento (id fijo por tipo y N°: el mismo documento en dos buzones es una sola)
+    for fn, t, data in dtes:
+        d = leer_dte(t, cfg)
+        if not d: continue
+        if d.get('_sinRut'): est['dteSinRut'] = est.get('dteSinRut', 0) + 1; continue
+        if not d.get('numero'): est['dteSinNumero'] = est.get('dteSinNumero', 0) + 1; continue
+        pid = d['dte'] + '-' + d['numero']
+        di = {'id': 'dte-' + pid, 'tipo': 'dte', 'origen': 'correo', 'cuenta': est['cuenta'], 'carpeta': carpeta, 'recibido': rec,
+              'de': (de_nom + ' <' + de_dir + '>') if de_nom else de_dir, 'asunto': asunto, **d}
+        cd = codigos_proyecto('\n'.join([asunto, t]), proyectos)
+        if cd: di['codigo'] = cd[0]
+        di['pdfs'] = []; di['_pdfdata'] = []
+        if len(data) <= MAX_PDF_BYTES:
+            di['pdfs'].append({'id': pid, 'col': 'sii_pdf', 'nombre': fn, 'kb': round(len(data) / 1024)})
+            di['_pdfdata'].append((pid, {'b64': base64.b64encode(data).decode(), 'nombre': fn, 'kb': round(len(data) / 1024), 'origen': 'correo',
+                                         'correo': {'id': 'm' + hashlib.sha1(mid.encode()).hexdigest()[:14], 'recibido': rec, 'cuenta': est['cuenta']},
+                                         'guardado': ahora.isoformat(), **{k: v for k, v in d.items() if not k.startswith('_')}}, 'sii_pdf'))
+        items.append(di); est['documentos'] = est.get('documentos', 0) + 1
+    if not any(k in nums for k in ('hes', 'we', 'has', 'oc')): return
+    if dtes and not pdfs: return   # el N° de OC citado en una factura no es una OC nueva
     cods = codigos_proyecto('\n'.join([asunto, cuerpo_nuevo, pdf]), proyectos)
     it = {'id': 'm' + hashlib.sha1(mid.encode()).hexdigest()[:14], 'tipo': 'actualizar', 'origen': 'correo',
           'cuenta': est['cuenta'], 'carpeta': carpeta, 'recibido': rec,
@@ -504,7 +602,7 @@ def main():
         if not ((cfg.get('cuentas') or {}).get(clave) or {}).get('activa', True): estados[clave] = {'cuenta': CUENTAS[clave], 'inactiva': True}; continue
         its, est = revisar(clave, cfg, vistos, proyectos, ahora)
         nuevos += its; estados[clave] = est
-        print(f'[{clave}] revisados={est["revisados"]} con_numeros={est["nuevos"]} error={"sí" if est["error"] else "no"}')
+        print(f'[{clave}] revisados={est["revisados"]} con_numeros={est["nuevos"]} facturas_boletas={est.get("documentos", 0)} error={"sí" if est["error"] else "no"}')
     agregados = actualizadas = 0
     if nuevos:
         band = conf.get('bandeja') or {}
@@ -512,8 +610,8 @@ def main():
         ids = {x.get('id') for x in items}
         for it in nuevos:
             datos = it.pop('_pdfdata', [])
-            for pid, d in datos:
-                try: pw.put('correo_pdf', pid, d)
+            for pid, d, *col in datos:
+                try: pw.put(col[0] if col else 'correo_pdf', pid, d)
                 except Exception as e: print('PDF no guardado:', type(e).__name__); it['pdfs'] = [x for x in it['pdfs'] if x['id'] != pid]
             if not it['pdfs']: it.pop('pdfs')
             if it['id'] not in ids: items.append(it); ids.add(it['id']); agregados += 1
