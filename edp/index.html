@@ -72,6 +72,7 @@ button{font:inherit;cursor:pointer}
 .vbar{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#2f3338;color:#fff}
 .vbar .t{flex:1;font-weight:700;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vbar button{border-radius:6px;padding:8px 12px;font-weight:700;font-size:.82rem;border:1px solid #6b7178;background:#fff;color:#111}
+.vbar.iph{gap:6px}.vbar.iph button{padding:8px 7px}
 .vbar .cerrar{background:#dc2626;border-color:#b91c1c;color:#fff}
 .vbar .pr{background:var(--bd);border-color:var(--bd);color:#fff}
 .pags{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -335,7 +336,10 @@ async function ver(x, cual) {
   if (dosPaneles()) { v = $('#visor'); pinta(); }
   else { const o = document.createElement('div'); o.className = 'ov'; o.id = 'ov'; document.body.appendChild(o); v = o; }
   const pend = esPend(x);
-  v.innerHTML = `<div class="vbar"><span class="t">${sii ? esc(nomSII(x)) + ' · ' : ''}EP N° ${esc(x.num)} · ${esc(x.cliente)}</span><button data-v="ajuste" title="Cambia entre ver la hoja completa y verla al ancho de la pantalla">${S.hojaCompleta ? '↔ Al ancho' : '⤢ Hoja completa'}</button><button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>'}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
+  // solo en iPhone (ING 2027-01-02): «Cerrar» a la izquierda y «Ancho» a la derecha; en iPad y computador, al revés
+  const iph = /iPhone/.test(navigator.userAgent), bCerrar = dosPaneles() ? '' : '<button class="cerrar" data-v="cerrar">✕ Cerrar documento</button>',
+    bAjuste = `<button data-v="ajuste" title="Cambia entre ver la hoja completa y verla al ancho de la pantalla">${S.hojaCompleta ? '↔ Al ancho' : '⤢ Hoja completa'}</button>`;
+  v.innerHTML = `<div class="vbar${iph ? ' iph' : ''}">${iph ? bCerrar : ''}<span class="t">${sii ? esc(nomSII(x)) + ' · ' : ''}EP N° ${esc(x.num)} · ${esc(x.cliente)}</span>${iph ? '' : bAjuste}<button data-v="bajar">⬇ Bajar / compartir</button>${pend ? '<button class="pr" data-v="fact">✓ Facturado</button>' : ''}${iph ? bAjuste : bCerrar}</div><div class="pags"><div class="vmsg">Abriendo documento…</div></div>`;
   v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const a = b.dataset.v; if (a === 'cerrar') { v.remove(); S.sel = null; pinta(); } else if (a === 'ajuste') { S.hojaCompleta = !S.hojaCompleta; LS.set('edp_hoja', S.hojaCompleta); if (!dosPaneles()) v.remove(); ver(x, cual); } else if (a === 'bajar') bajar(x, cual); else dlgFacturado(x); });
   const box = v.querySelector('.pags');
   try {
