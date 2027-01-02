@@ -480,6 +480,21 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(reg => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); }); }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !recargo && !bloqueado && !$('#dlg').open) { recargo = true; location.reload(); } });
 }
+
+/* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
+const VERSION = '20270102-0015';
+async function revisarVersion() {
+  try {
+    const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
+    if (!j || !j.v || j.v === VERSION || sessionStorage.getItem('lukas_v') === j.v) return;
+    sessionStorage.setItem('lukas_v', j.v);
+    for (const k of await caches.keys()) { if (k.startsWith('lukas-')) await caches.delete(k); else { const c = await caches.open(k); for (const r of await c.keys()) if (/\/lukas\//.test(r.url)) await c.delete(r); } }
+    const reg = await navigator.serviceWorker?.getRegistration?.(); if (reg) await reg.update().catch(() => {});
+    if (!bloqueado && !$('#dlg').open) location.replace('./?v=' + j.v);
+  } catch (e) {}
+}
+revisarVersion();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
 sess ? inicio() : login();
 
 })();
