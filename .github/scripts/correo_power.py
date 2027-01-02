@@ -654,7 +654,7 @@ def main():
                             if it.get(k) and not x.get(k): x[k] = it[k]; actualizadas += 1
                         fc = [k for k in (it.get('fechaCorreo') or []) if x.get(k + 'Fecha') == it.get(k + 'Fecha')]
                         if fc and not x.get('fechaCorreo'): x['fechaCorreo'] = fc
-                    if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes'):
+                    if x.get('id') == it['id'] and x.get('origen') == 'correo' and not x.get('fuentes') and it.get('fuentes'):   # las tarjetas de factura/boleta (tipo 'dte') no tienen «fuentes»
                         x['fuentes'] = it['fuentes']; actualizadas += 1
                         if it.get('descripcion'): x['descripcion'] = it['descripcion']
         if agregados or actualizadas: pw.put('config', 'bandeja', {**band, 'items': items, 'actualizado': ahora.isoformat()})
