@@ -112,7 +112,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&am
 const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
 const K_SESS = 'edp_sess';   // sesión propia de EDP (no comparte la de POWER aunque estén en el mismo sitio)
 let sess = LS.get(K_SESS);
-const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, doc: 'ep', sii: {}, uf: null, ufFecha: '', cargado: false, err: ''};
+const S = {hojaCompleta: LS.get('edp_hoja') !== false, items: [], tab: 'pend', q: '', abiertos: new Set(LS.get('edp_abiertos') || []), sel: null, doc: 'ep', sii: {}, uf: null, ufFecha: '', ufT: 0, cargado: false, err: ''};
 const PDFS = new Map();   // id → Blob (solo en memoria)
 
 /* ---------------- números y fechas (formato chileno) ---------------- */
@@ -120,7 +120,9 @@ const uf = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('es-CL', {min
 const clp = v => '$' + Math.round(+v || 0).toLocaleString('es-CL');
 const fdate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso || ''); };
 const hoy = () => new Date().toLocaleDateString('sv-SE', {timeZone: 'America/Santiago'});
-const pesos = u => S.uf ? `<small>${clp(u * S.uf)}</small>` : '';
+const clp2 = v => '$' + Number(v).toLocaleString('es-CL', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+// pesos de uno o varios EP: se redondea cada EP y luego se suma, igual que Power (proyecto por proyecto), para que los totales calcen al peso
+const pesos = xs => S.uf ? `<small>${clp(xs.reduce((a, x) => a + Math.round(monto(x) * S.uf), 0))}</small>` : '';
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
 
 /* ---------------- nube (Supabase: tabla docs, colecciones edp y edp_pdf) ---------------- */
@@ -149,10 +151,11 @@ async function rest(method, path, body, prefer) {
 async function cargar(silencioso) {
   if (!silencioso) { S.err = ''; pintaEstado('⟳ Actualizando…'); }
   try {
-    const rows = await rest('GET', 'docs?select=id,data&col=eq.edp&order=id.asc&limit=5000');
+    await token();   // una sola renovación de sesión para las dos consultas
+    const [rows] = await Promise.all([rest('GET', 'docs?select=id,data&col=eq.edp&order=id.asc&limit=5000'), ufDePower()]);
     S.items = (rows || []).map(r => ({...r.data, id: r.id})); S.cargado = true; S.err = ''; S.hora = new Date();
   } catch (e) { if (e.code === 'auth') return; S.err = navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión'; }
-  pinta(); cargarSII();
+  pinta(); cargarSII(); ufDelDia(!silencioso);
 }
 /* copia del SII (factura o boleta emitida): la captura y la guarda Power (colección sii_pdf, id F-N° o B-N°). EDP solo la muestra.
    Vínculo con el EP: tipo + N° de la factura o boleta con que se marcó facturado (un proyecto puede tener varios EP: el proyecto solo no basta).
@@ -175,8 +178,24 @@ async function cargarSII() {
   if (JSON.stringify(sii) !== JSON.stringify(S.sii)) { S.sii = sii; pinta(); }
 }
 const siiDe = x => S.sii[claveSII(x)];
-async function cargarUF() {
-  try { const j = await (await fetch('../uf.json', {cache: 'no-store'})).json(); if (j && j.valor > 0) { S.uf = +j.valor; S.ufFecha = j.fecha || ''; } } catch (e) {}
+/* UF: la misma de Power (ING 2027-01-02). Se usa la de fecha más nueva entre la guardada por Power (config/params: ufRef y ufFecha) y las dos
+   fuentes que consulta Power (mindicador.cl y uf.json), así calza aunque Power no se haya abierto hoy. A igual fecha manda la de Power.
+   EDP solo la lee: no escribe los parámetros de Power. */
+function aplicaUF(valor, fecha, power) {
+  const v = +valor, f = String(fecha || '').slice(0, 10);
+  if (!(v > 0) || (S.uf && (f < S.ufFecha || (f === S.ufFecha && !power)))) return false;
+  const cambia = v !== S.uf || f !== S.ufFecha; S.uf = v; S.ufFecha = f; return cambia;
+}
+async function ufDePower() {   // sin permiso o sin respuesta: quedan las otras fuentes
+  try { const r = await rest('GET', 'docs?select=v:data->>ufRef,f:data->>ufFecha&col=eq.config&id=eq.params'); if (r && r[0]) aplicaUF(r[0].v, r[0].f, true); } catch (e) {}
+}
+// al abrir y con ⟳ siempre; en las actualizaciones automáticas, cada 1 hora, o cada 15 minutos si la UF que se tiene no es la de hoy
+async function ufDelDia(forzar) {
+  if (!forzar && Date.now() - S.ufT < (S.ufFecha === hoy() ? 60 : 15) * 60e3) return;
+  S.ufT = Date.now();
+  const lee = async (url, f) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
+    try { const r = await fetch(url, {cache: 'no-store', signal: c.signal}); if (r.ok && aplicaUF(...f(await r.json()))) pinta(); } catch (e) {} finally { clearTimeout(t); } };
+  await Promise.all([lee('https://mindicador.cl/api/uf', j => [j.serie[0].valor, j.serie[0].fecha]), lee('../uf.json?t=' + Date.now(), j => [j.valor, j.fecha])]);
 }
 async function pdfDe(x, doc) {   // doc: 'ep' = estado de pago · 'sii' = factura o boleta del SII
   const sii = doc === 'sii', ref = sii && siiDe(x), id = sii ? ref && ref.id : x.id, k = (sii ? 'sii:' : '') + id;
@@ -216,12 +235,13 @@ function inicio() {
     <div class="main"><div class="lista" id="lista"></div><div class="visor" id="visor"></div></div>`;
   $('#bSalir').onclick = () => { if (confirm('¿Cerrar la sesión en este equipo?')) salir(); };
   $('#bLock').onclick = lockPanel; lockMarca(); if (LK.get() && !recienActivado) lockPantalla(); recienActivado = false;
-  pinta(); cargarUF().then(pinta); cargar();
+  pinta(); cargar();
 }
 const dosPaneles = () => matchMedia('(min-width:900px) and (orientation:landscape)').matches;
 const esPend = x => x.estado !== 'facturado';
 // cifra común con Power (ING 2027-01-01): factura = neto · boleta = líquido (bruto − retención del EP)
-const monto = x => x.tipo === 'F' ? (+x.baseUF || 0) : (x.liqUF != null ? +x.liqUF : (+x.baseUF || 0) * (1 - (+x.retPct || 0)));
+// (se calcula con la tasa y no con liqUF, que viene redondeado a 4 decimales: así da el mismo peso que Power)
+const monto = x => x.tipo === 'F' ? (+x.baseUF || 0) : (x.retPct == null && x.liqUF != null ? +x.liqUF : (+x.baseUF || 0) * (1 - (+x.retPct || 0)));
 function filtrar() {
   const q = S.q.trim().toLowerCase();
   return S.items.filter(x => S.tab === 'todos' || (S.tab === 'pend') === esPend(x))
@@ -235,7 +255,7 @@ function pinta() {
     .forEach(x => { const k = x.cliente || 'SIN CLIENTE'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); });
   const clis = [...grupos.keys()].sort((a, b) => a.localeCompare(b, 'es'));
   const abierto = k => S.q || clis.length === 1 || S.abiertos.has(k);
-  const est = S.err ? '⚠ ' + S.err : !S.cargado ? 'Cargando…' : `Actualizado ${S.hora.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}${S.uf ? ` · UF del día ${clp(S.uf)}${S.ufFecha ? ' (' + fdate(S.ufFecha) + ')' : ''}; los pesos son referenciales` : ''}`;
+  const est = S.err ? '⚠ ' + S.err : !S.cargado ? 'Cargando…' : `Actualizado ${S.hora.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'})}${S.uf ? ` · UF ${clp2(S.uf)}${S.ufFecha ? ' (' + fdate(S.ufFecha) + ')' : ''}; los pesos son referenciales` : ''}`;
   L.innerHTML = `<div class="tabs"><button data-tab="pend" class="${S.tab === 'pend' ? 'on' : ''}">POR FACTURAR (${nP})</button><button data-tab="fact" class="${S.tab === 'fact' ? 'on' : ''}">FACTURADOS (${S.items.length - nP})</button><button data-tab="todos" class="${S.tab === 'todos' ? 'on' : ''}">TODOS (${S.items.length})</button></div>
     <div class="bus"><input id="q" type="search" placeholder="Buscar cliente, proyecto, OC o N° de EP" value="${esc(S.q)}"><button id="bAct" title="Actualizar">⟳</button></div>
     <div class="est" id="est">${esc(est)}</div>
@@ -243,10 +263,10 @@ function pinta() {
       const oc = [...P.values()].reduce((a, v) => a + v, 0), falta = items.some(x => x.ocNL == null);
       return `<div class="tg"><span>${items.length} EP · ${new Set(items.map(x => x.pid || x.id)).size} proyecto(s)<small>neto facturas + líquido boletas</small></span>
         <span class="tgv"><i>Total OC</i>${falta && !P.size ? '—' : uf(oc) + ' UF' + (falta ? '*' : '')}</span>
-        <b><i>${S.tab === 'pend' ? 'Por facturar' : S.tab === 'fact' ? 'Facturado' : 'Total EP'}</i>${uf(t)} UF${pesos(t)}</b></div>`; })() : ''}
+        <b><i>${S.tab === 'pend' ? 'Por facturar' : S.tab === 'fact' ? 'Facturado' : 'Total EP'}</i>${uf(t)} UF${pesos(items)}</b></div>`; })() : ''}
     ${!S.cargado ? '' : !clis.length ? `<div class="vacio">${S.q ? 'Sin resultados.' : S.tab === 'pend' ? 'No hay estados de pago por facturar.' : 'No hay estados de pago en esta vista.'}</div>` :
       clis.map(k => { const xs = grupos.get(k), t = xs.reduce((a, x) => a + monto(x), 0), ab = abierto(k);
-        return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(t)}</span><span class="cnt">${xs.length}</span></button>
+        return `<div class="cli"><button class="ch" data-cli="${esc(k)}"><span class="fl">${ab ? '▾' : '▸'}</span><b>${esc(k)}</b><span class="tot">${uf(t)} UF${pesos(xs)}</span><span class="cnt">${xs.length}</span></button>
           ${ab ? `<div class="eps">${xs.map(tarjeta).join('')}</div>` : ''}</div>`; }).join('')}`;
   L.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; pinta(); });
   const q = $('#q'); q.oninput = () => { S.q = q.value; const p = q.selectionStart; pinta(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
@@ -262,7 +282,7 @@ function tarjeta(x) {
   const cs = siiDe(x), otro = cs && cs.pids.length && !cs.pids.includes(String(x.pid));
   return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
     <div class="l1"><div class="ti"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span><div class="p">${esc(x.proyecto)}</div></div>
-      <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos(monto(x))}</span></div>
+      <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos([x])}</span></div>
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
     ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}${cs ? `<button class="sii" data-a="sii" data-id="${esc(x.id)}">👁 Ver ${f ? 'factura' : 'boleta'} SII</button>${otro ? '<small>Revise el N°: en Power figura en otro proyecto.</small>' : ''}` : ''}</div>`}
     <div class="bts"><button class="b pr" data-a="ver" data-id="${esc(x.id)}">👁 Ver PDF</button><button class="b" data-a="bajar" data-id="${esc(x.id)}">⬇ Bajar / compartir</button>
