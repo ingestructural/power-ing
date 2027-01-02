@@ -2064,7 +2064,7 @@ function pagarDialog(pid, sel) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return $('#err').textContent = 'Indique la fecha de pagado.';
     if (f > today()) return $('#err').textContent = 'La fecha de pagado no puede ser posterior a hoy.';
     $('#pgOk').disabled = true; const {id, ...old} = p;
-    try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, estado: 'Pagado', fechaPagado: f, pago: pagoResumen(id, f), fechaCancel: '', motivoCancel: ''});
+    try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, estado: 'Pagado', fechaPagado: f, pago: pagoResumen(id, f), pagoAuto: false, fechaCancel: '', motivoCancel: ''});
       const n = await pagarDocsProy(id, f); closeEditor();
       toast(`${p.codigo}: pagado el ${fdate(f)}${docsPagMsg(n)}`); }
     catch (er) { $('#pgOk').disabled = false; $('#err').textContent = 'No se pudo guardar (' + (er.code || er.message) + ')'; } };
@@ -2139,6 +2139,25 @@ async function toggleVerif(pid) { const p = proyById(pid); if (!p) return; const
 async function desarchivar(pid) { const p = proyById(pid); if (!p) return; const {id, ...old} = p;
   try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, archivo: 0, archivadoEl: ''}); toast(`${p.codigo} sacado del archivo histórico`); }
   catch (e) { toast('No se pudo sacar del archivo (' + (e.code || e.message) + ')'); } }
+/* Una sola vez (ING 2027-01-02, «completa todo»): proyectos Pagado sin fecha de pagado toman la fecha de pago más reciente
+   de sus facturas/boletas pagadas, y su resumen `pago` con esos documentos. Marca pagoAuto: true (fecha estimada desde documentos).
+   Solo llena vacíos; proyectos sin documentos pagados con fecha quedan sin fecha. */
+let migFP = false;
+function migrarFechaPagado() {
+  if (migFP || VISOR()) return; migFP = true;
+  const ps = S.proyectos.filter(p => p.estado === 'Pagado' && !p.fechaPagado); if (!ps.length) return;
+  (async () => { let n = 0;
+    for (const p of ps) {
+      const ds = [...S.facturas.map(d => [d, 'F']), ...S.boletas.map(d => [d, 'B'])].filter(([d]) => d.proyectoId === p.id && d.estado === 'Pagada' && d.fechaPago);
+      if (!ds.length) continue;
+      const f = ds.map(([d]) => d.fechaPago).sort().pop();
+      const docs = ds.map(([d, tipo]) => { const k = tipo === 'F' ? calcFactura(d) : calcBoleta(d);
+        return {tipo, numero: d.numero ?? '', fecha: d.fecha || '', montoUF: +(d.montoUF || 0), totalCLP: k.total, recibidoCLP: tipo === 'F' ? k.total : ((d.retiene || 'Receptor') === 'Receptor' ? k.liq : k.total), fechaPago: d.fechaPago}; });
+      const {id, ...old} = p;
+      try { await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento,
+        fechaPagado: f, pago: {fecha: f, codigo: p.codigo, docs, recibidoCLP: docs.reduce((a, x) => a + x.recibidoCLP, 0)}, pagoAuto: true}); n++; } catch (e) {} }
+    if (n) toast(`${n} proyecto${n === 1 ? '' : 's'} pagado${n === 1 ? '' : 's'}: fecha de pagado completada con la de su último documento pagado.`); })();
+}
 function migrarSuspendidos() {
   if (migST || VISOR()) return; migST = true;
   const ps = S.proyectos.filter(p => p.estado === EST_ST); if (!ps.length) return;
@@ -2176,7 +2195,7 @@ function render() {
   renderKpis();
   const ready = LOCAL || (S.loaded.proyectos && S.loaded.facturas && S.loaded.boletas && S.loaded.clientes);
   if (!ready) { $('#pane').innerHTML = '<div class="empty">Cargando registros…</div>'; return; }
-  migrarSuspendidos(); migrarClientesSII(); archivarAnio();
+  migrarSuspendidos(); migrarClientesSII(); archivarAnio(); migrarFechaPagado();
   try { coAuto(); } catch (e) {}
   try { bjAuto(); } catch (e) {}
   const fn = {proyectos: vProyectos, facturas: vFacturas, boletas: vBoletas, resumen: vResumen, cartera: vCartera, impuesto: vImpuesto, impemp: vImpEmpresa, socios: vSocios, clientes: vClientes, parametros: vParametros, codigos: vCodigos, estadisticas: vEstadisticas, bandeja: vBandeja, cotizaciones: vCotizaciones}[S.tab] || vProyectos;
