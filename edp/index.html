@@ -354,7 +354,7 @@ function tarjeta(x) {
   const det = f ? `Factura · neto ${uf(x.baseUF)} + IVA ${uf(x.ivaUF)} = total ${uf(x.totalUF)} UF` : `Boleta de honorarios · bruto ${uf(x.baseUF)} UF · líquido ${uf(x.liqUF)} UF`;
   const cs = siiDe(x), otro = cs && cs.pids.length && !cs.pids.includes(String(x.pid));
   return `<div class="ep${pend ? '' : ' fx'}${S.sel === x.id ? ' sel' : ''}">
-    <div class="l1"><div class="ti"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span><div class="p">${esc(x.proyecto)}</div></div>
+    <div class="l1"><div class="ti"><span class="n">EP N° ${esc(x.num)}${pend ? '<span class="tag">POR FACTURAR</span>' : '<span class="tag f">FACTURADO</span>'}${x.reemplazado && pend ? '<span class="tag c">REEMPLAZADO</span>' : x.corregido && pend ? '<span class="tag c">CORREGIDO</span>' : ''}</span><div class="p">${esc(x.proyecto)}</div></div>
       <span class="uf">${uf(monto(x))} UF<small class="nl">${f ? 'neto' : 'líquido'}</small>${pesos([x])}</span></div>
     <div class="m">${esc(x.codigo)}${nums ? ' · ' + nums : ''}<br>${det}<br>Emitido ${esc(fdate(x.fecha))} · avance acumulado ${String(x.avance ?? '').replace('.', ',')} %${x.obs ? '<br>Obs.: ' + esc(x.obs) : ''}</div>
     ${pend ? '' : `<div class="fa">${f ? 'Factura' : 'Boleta'} N° ${esc(fa.numero || '—')}${fa.fecha ? ' · ' + esc(fdate(fa.fecha)) : ''}${cs ? `<button class="sii" data-a="sii" data-id="${esc(x.id)}">👁 Ver ${f ? 'factura' : 'boleta'} SII</button>${otro ? '<small>Revise el N°: en Power figura en otro proyecto.</small>' : ''}` : ''}</div>`}

@@ -851,6 +851,9 @@ td.prop{color:var(--ok);font-weight:700}
 /* recuadro de factura/boleta para imprimir o enviar */
 #docOut .docout-bg{position:fixed;inset:0;background:rgba(15,25,40,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:calc(24px + env(safe-area-inset-top,0px)) 12px calc(24px + env(safe-area-inset-bottom,0px))}
 #docOut .docout-box{background:var(--bg,#fff);border-radius:10px;padding:14px;max-width:700px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#epPreg .docout-bg{position:fixed;inset:0;background:rgba(15,25,40,.45);z-index:10000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(60px + env(safe-area-inset-top,0px)) 12px 24px}
+#epPreg .docout-box{background:var(--bg,#fff);border-radius:10px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+#epPreg .btn{white-space:normal;line-height:1.3;padding:8px 12px}
 #docOut .docout-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
 @media print{
   body.print-doc > *:not(#docOut){display:none !important}
@@ -4653,10 +4656,10 @@ const epNumBase = p => { const s = String(p.codigo || '').split('-'); return s.l
 // corr = true: corrige el último EP emitido (se reemite con el mismo N°; el «EP anterior» pasa a ser el penúltimo y
 // las facturas/boletas emitidas después de la fecha del EP corregido no se descuentan, porque son posteriores a él).
 function epCalc(p, av, obs, corr) {
-  let fecha = hoyCL(); const all = p.eps || [], last = all[all.length - 1], cr = !!(corr && last);
+  let fecha = hoyCL(); const all = p.eps || [], last = all[all.length - 1], cr = !!(corr && last), rp = cr && corr === 'reemp';
   const prev = cr ? all.slice(0, -1) : all.filter(e => e.fecha !== fecha); let ant = prev.length ? (prev[prev.length - 1].av || {}) : {};
-  const corte = cr && last.fecha < fecha ? last.fecha : null;
-  if (cr) fecha = last.fecha;   // la corrección conserva el N° y la fecha del EP original
+  const corte = cr && !rp && last.fecha < fecha ? last.fecha : null;
+  if (cr && !rp) fecha = last.fecha;   // la corrección conserva el N° y la fecha del EP original; el reemplazo conserva solo el N° (fecha de hoy, datos actuales de la ficha)
   const A = epAlcances(p), isF = p.documento === 'F', iv = P().iva, M = isF ? (p.montoUF || 0) / (1 + iv) : (p.montoUF || 0);   // factura: monto con IVA → neto
   // EP anteriores emitidos con alcances de la cotización: el avance anterior de la fila única es su avance ponderado
   if (A.una && ant[A.items[0].k] == null && Object.keys(ant).length) { const k0 = A.items[0].k; ant = {...ant, [k0]: epAlcCot(p, A.cot).reduce((a, x) => a + x.w * (+ant[x.k] || 0), 0)}; }
@@ -4668,7 +4671,7 @@ function epCalc(p, av, obs, corr) {
     .map(d => ({...d, ufN: isF && d.t === 'Factura' ? (d.montoUF || 0) / (1 + iv) : (d.montoUF || 0)}));   // factura (con IVA) → neto; boleta: bruto
   const post = corte ? docsAll.filter(d => String(d.fecha) > corte) : [], docs = corte ? docsAll.filter(d => !(String(d.fecha) > corte)) : docsAll;
   const B = docs.reduce((a, d) => a + d.ufN, 0), C = ej - B, r = isF ? 0 : rateFor(+fecha.slice(0, 4));
-  return {p, pos: !!A.pos, fecha, n: cr ? last.n : prev.length + 1, num: cr ? last.num : epNumBase(p) + '-' + (prev.length + 1), corr: cr, fechaOrig: cr ? last.fecha : '', post, rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
+  return {p, pos: !!A.pos, fecha, n: cr ? last.n : prev.length + 1, num: cr ? last.num : epNumBase(p) + '-' + (prev.length + 1), corr: cr, reemp: rp, fechaOrig: cr ? last.fecha : '', post, rows, global: A.global, cot: A.cot, M, ej, avAc: M ? ej / M * 100 : 0, avAnt: M ? ejAnt / M * 100 : 0,
     docs, B, C, isF, iv, ivaUF: isF ? C * iv : 0, tot: isF ? C * (1 + iv) : C, r, ret: C * r, liq: C - C * r, saldo: M - ej, obs: (obs || '').trim(), av: Object.fromEntries(rows.map(x => [x.k, x.pc]))};
 }
 // --- ficha del proyecto: % de avance acumulado por alcance, observaciones y lista de EP emitidos (el último se puede corregir o anular)
@@ -4693,6 +4696,33 @@ function epFichaHtml(r, corr) {
     <div id="epSum" class="tercsum"></div>
     <div>${cr ? `<button type="button" class="btn" id="bEP">📄 Reemitir estado de pago N° ${esc(last.num)}</button> <button type="button" class="btn ghost" id="epCanc">Cancelar corrección</button>` : '<button type="button" class="btn" id="bEP">📄 Emitir estado de pago</button>'}</div>${cr ? '' : siiBoxHtml(cur)}</div>`;
 }
+// Pregunta al volver a emitir un EP de un proyecto que ya tiene uno: corregir (mismo N° y fecha, cambia los %), reemplazar
+// (mismo N°, todo lo demás rehecho con los datos actuales de la ficha y fecha de hoy; si estaba en EDP se cambia su PDF) o nuevo.
+// Reemplazar no se ofrece si el EP ya está facturado (en EDP o con factura/boleta registrada desde su fecha): ahí se usa Corregir.
+function epPregunta(p, u, E) {
+  return new Promise(res => {
+    const x = edpDe(p.id, u.n), hoy = u.fecha === E.fecha;
+    const doc = [...S.facturas, ...S.boletas].find(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(u.fecha || ''));
+    const noR = x && x.estado === 'facturado' ? 'ya está facturado en EDP' : doc ? `ya tiene la ${S.facturas.includes(doc) ? 'factura' : 'boleta'} N° ${doc.numero} (${fdate(doc.fecha)})` : '';
+    const est = x ? (x.estado === 'facturado' ? ' · facturado en EDP' : ` · enviado a EDP el ${fdate(x.dadoEl)}`) : '';
+    const h = document.createElement('div'); h.id = 'epPreg';
+    const bt = (k, t, d, dis) => `<button type="button" class="btn${k === 'reemp' ? '' : ' ghost'}" data-op="${k}"${dis ? ' disabled style="opacity:.5;cursor:not-allowed;text-align:left"' : ' style="text-align:left"'}><b>${t}</b><br><span class="small" style="font-weight:400;text-transform:none">${d}</span></button>`;
+    h.innerHTML = `<div class="docout-bg"><div class="docout-box" style="max-width:520px;height:auto;padding:18px 20px">
+      <b style="font-size:1.05rem">Este proyecto ya tiene el estado de pago N° ${esc(u.num)}</b>
+      <div class="small muted" style="margin:4px 0 12px">Emitido el ${esc(fdate(u.fecha))}${esc(est)}. ¿Qué desea hacer?</div>
+      <div style="display:grid;gap:8px">
+        ${bt('corr', '✎ Corregir el N° ' + esc(u.num), 'Cambia los % de avance. Conserva el número y la fecha del ' + esc(fdate(u.fecha)) + '.')}
+        ${bt('reemp', '⟳ Reemplazar el N° ' + esc(u.num), noR ? 'No disponible: ' + esc(noR) + '. Use Corregir.' : 'Lo rehace completo con los datos actuales de la ficha (nombre, HES, HAS, WE, %, observaciones) y fecha de hoy. Mismo número.' + (x ? ' El PDF en EDP se cambia por el nuevo.' : ''), !!noR)}
+        ${hoy ? '' : bt('nuevo', '➕ Emitir EP nuevo N° ' + esc(E.num), 'Un estado de pago adicional; el N° ' + esc(u.num) + ' queda como está.')}
+        <button type="button" class="btn ghost" data-op="">Cancelar</button>
+      </div></div></div>`;
+    document.body.appendChild(h);
+    const fin = v => { document.removeEventListener('keydown', k, true); h.remove(); res(v); };
+    const k = e => { if (e.key === 'Escape') { e.stopPropagation(); fin(''); } };
+    document.addEventListener('keydown', k, true);
+    h.onclick = e => { const b = e.target.closest('[data-op]'); if (b && !b.disabled) fin(b.dataset.op); else if (e.target.classList.contains('docout-bg')) fin(''); };
+  });
+}
 function leerEP() { const o = {}; document.querySelectorAll('.ep-pct').forEach(i => { const v = numIn(i.value); if (v != null) o[i.dataset.k] = v; }); return o; }
 let EP_REFRESH = null;   // vuelve a dibujar el bloque EP de la ficha abierta (tras registrar, corregir o anular)
 function wireEP(rec, corr) {
@@ -4706,17 +4736,22 @@ function wireEP(rec, corr) {
          <span class="muted">≈ ${clp(E.tot * P().ufRef)} con la UF del día (${clp2(P().ufRef)}); los pesos no van en el documento.</span>${E.C < 0 ? '<br><span class="warnt">Lo facturado supera lo ejecutado: revise el avance.</span>' : ''}${E.rows.some(x => x.pp < 0) ? '<br><span class="warnt">Hay alcances con avance menor al del estado de pago anterior.</span>' : ''}${E.post.length ? `<br><span class="warnt">No se descuentan ${E.post.map(d => d.t.toLowerCase() + ' N° ' + esc(d.numero) + ' (' + esc(fdate(d.fecha)) + ')').join(', ')}: son posteriores al EP que se corrige.</span>` : ''}`; };
   document.querySelectorAll('.ep-pct').forEach(i => i.addEventListener('input', pinta)); pinta();
   const b100 = $('#ep100'); if (b100) b100.onclick = () => { document.querySelectorAll('.ep-pct').forEach(i => { i.value = '100'; i.dispatchEvent(new Event('input', {bubbles: true})); }); pinta(); };
-  $('#bEP').onclick = () => { const av = leerEP(), dw = $('#bEP').closest('.drawer');
+  $('#bEP').onclick = async () => { const av = leerEP(), dw = $('#bEP').closest('.drawer');
     if (dw && dw.dataset.sucio) { const bs = $('#bSave'); if (bs) { bs.classList.add('pulso'); bs.scrollIntoView({block: 'nearest'}); setTimeout(() => bs.classList.remove('pulso'), 2400); }
       return toast('La ficha tiene cambios sin guardar. Presione Guardar y vuelva a emitir el estado de pago.'); }
     if (Object.values(av).some(v => v < 0 || v > 100)) return toast('El avance debe estar entre 0 y 100 %');
     if (plantasDe(cur().mandante) && !String(cur().planta || '').trim()) { const sp = $('#e-plantaSel'); if (sp) { sp.focus(); sp.scrollIntoView({block: 'nearest'}); }
       return toast('Falta la planta del proyecto: elíjala bajo la empresa mandante, guarde y vuelva a emitir el estado de pago.'); }
     const E = epCalc(cur(), av, val('epObs'), corr); if (!(E.M > 0)) return toast('El proyecto no tiene monto en UF');
-    // EP nuevo cuando ya hay uno anterior (otro día): se confirma, para no crear un N° nuevo cuando se quería corregir o reenviar el anterior
-    const eAnt = !E.corr && !(cur().eps || []).some(e => +e.n === +E.n) && (cur().eps || []).filter(e => +e.n < E.n).slice(-1)[0];
-    if (eAnt) { const xa = edpDe(cur().id, eAnt.n), est = xa ? (xa.estado === 'facturado' ? ', facturado en EDP' : ', enviado a EDP') : '';
-      if (!confirm(`Este proyecto ya tiene el EP N° ${eAnt.num} (${fdate(eAnt.fecha)}${est}).\n\nSe creará un estado de pago NUEVO, N° ${E.num}.\nPara cambiar el anterior use «✎ Corregir» en la lista de EP emitidos.\n\n¿Emitir el EP nuevo N° ${E.num}?`)) return; }
+    // Ya hay un EP emitido (de otro día o ya enviado a EDP): se pregunta si corregirlo, reemplazarlo o emitir uno nuevo (ING 2027-01-02)
+    const eps0 = cur().eps || [], uE = !E.corr && eps0[eps0.length - 1];
+    if (uE && (uE.fecha !== E.fecha || edpDe(cur().id, uE.n))) {
+      const op = await epPregunta(cur(), uE, E); if (!op) return;
+      if (op === 'corr') { redibuja(true); document.querySelectorAll('.ep-pct').forEach(i => { if (av[i.dataset.k] != null) { i.value = String(av[i.dataset.k]).replace('.', ','); i.dispatchEvent(new Event('input', {bubbles: true})); } });
+        const ob = $('#e-epObs'); if (ob && E.obs) ob.value = E.obs;
+        return toast(`Corrigiendo el EP N° ${uE.num}: revise los % y presione «Reemitir».`); }
+      if (op === 'reemp') return epSalida(epCalc(cur(), av, val('epObs'), 'reemp'));
+    }
     epSalida(E); };
   wireSII(rec);
   document.querySelectorAll('.ep-pmon').forEach(inp => inp.addEventListener('change', async () => { const v = numIn(inp.value); if (!(v > 0) || VISOR()) return;
@@ -4742,7 +4777,7 @@ const edpDe = (pid, n) => S.edp.find(x => x.id === String(pid) + '-' + n);
 function edpCelda(id) {
   const x = S.edp.find(q => q.id === id); if (!x) return '<span class="edp-tag edp-no" title="Se envía con «📤 Enviar para facturar» en la ventana del estado de pago">NO ENVIADO</span>';
   if (x.estado === 'facturado') { const f = x.fact || {}; return `<span class="edp-tag edp-f">FACTURADO</span> <span class="small">${esc([f.numero ? (x.tipo === 'F' ? 'factura ' : 'boleta ') + f.numero : '', f.fecha ? fdate(f.fecha) : ''].filter(Boolean).join(' · '))}</span>`; }
-  return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
+  return `<span class="edp-tag">ENVIADO ${esc(fdate(x.dadoEl))}</span> <span class="small muted">${x.reemplazado ? ' · reemplazado ' + esc(fdate(x.reemplazado).slice(0, 5)) : x.corregido ? ' · corregido' : ''}</span> <button type="button" class="btn ghost epb-s" data-edp-ret="${esc(id)}" title="Sacar este EP de la app EDP (no lo anula)">↩ Retirar</button>`;
 }
 // aviso breve del último EP en la lista de proyectos (sin abrir la ficha). Solo en la etapa Facturar:
 // al registrar la factura/boleta en Power el proyecto pasa a «En proceso de pago» y el aviso desaparece (la etapa ya lo dice).
@@ -4777,7 +4812,7 @@ async function edpDar(E, blob) {
     oc: p.oc || '', hes: p.hes || '', has: p.has || '', we: p.we || '', planta: UP(String(p.planta || '').trim()), tipo: E.isF ? 'F' : 'B', avance: Math.round(E.avAc * 10) / 10,
     baseUF: Math.round(E.C * 10000) / 10000, ivaUF: Math.round(E.ivaUF * 10000) / 10000, totalUF: Math.round(E.tot * 10000) / 10000,
     retPct: r, ocNL: edpOcNL(p, E.isF, r), retUF: Math.round(E.C * r * 10000) / 10000, liqUF: Math.round((E.C - E.C * r) * 10000) / 10000, obs: E.obs || '', nombre: epNombrePDF(E),
-    estado: 'por_facturar', dadoEl: (ant && ant.dadoEl) || hoyCL(), ...(ant ? {corregido: hoyCL()} : {}), actualizado: new Date().toISOString()};
+    estado: 'por_facturar', dadoEl: (!E.reemp && ant && ant.dadoEl) || hoyCL(), ...(ant ? (E.reemp ? {reemplazado: hoyCL()} : {corregido: hoyCL()}) : {}), actualizado: new Date().toISOString()};
   // la ficha se escribe directo en la nube (confirma que EDP ya la ve) y luego en la copia local de Power
   await db.putDirect('edp', id, ficha);
   await put('edp', id, ficha);
@@ -4849,7 +4884,7 @@ async function edpQuitar(id) { await db.delDirect('edp_pdf', id); await del('edp
 // --- registro del EP emitido en el proyecto (al descargar, guardar o enviar el PDF). El mismo día se reemplaza, no se duplica.
 async function epRegistrar(E) {
   const p = proyById(E.p.id) || E.p, {id, ...old} = p;
-  const eps = (p.eps || []).filter(e => (+e.n || 0) < E.n).concat([{n: E.n, num: E.num, fecha: E.fecha, av: E.av, aPagarUF: Math.round(E.tot * 10000) / 10000, [E.isF ? 'netoUF' : 'brutoUF']: Math.round(E.C * 10000) / 10000, obs: E.obs, ...(E.corr ? {corregido: hoyCL()} : {})}]);
+  const eps = (p.eps || []).filter(e => (+e.n || 0) < E.n).concat([{n: E.n, num: E.num, fecha: E.fecha, av: E.av, aPagarUF: Math.round(E.tot * 10000) / 10000, [E.isF ? 'netoUF' : 'brutoUF']: Math.round(E.C * 10000) / 10000, obs: E.obs, ...(E.reemp ? {reemplazado: hoyCL()} : E.corr ? {corregido: hoyCL()} : {})}]);
   await put('proyectos', id, {...old, montoUF: p._cot ? p._orig.montoUF : p.montoUF, documento: p._cot ? p._orig.documento : p.documento, eps, epAv: E.av, epObs: E.obs});
 }
 // --- anular el último EP: se quita de la lista y el avance de la ficha vuelve al del EP anterior
@@ -5037,7 +5072,7 @@ function epSalida(E) {
       <span style="font-size:1.15rem">≈ <b>${clp((E.isF ? E.tot : E.liq) * P().ufRef)}</b></span>
       <span class="small muted">con la UF del día ${clp2(P().ufRef)}${P().ufFecha ? ' (' + esc(fdate(P().ufFecha)) + ')' : ''} · solo en pantalla, no va en el PDF${E.isF ? ` · neto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}` : ` · bruto ${uf(E.C)} UF ≈ ${clp(E.C * P().ufRef)}`}</span></div>
     <iframe id="epView" title="Vista previa del estado de pago" style="width:100%;border:1px solid var(--line);border-radius:4px;background:#fff"></iframe>
-    <div class="small muted" id="dMsg" style="margin-top:8px">El estado de pago queda registrado en el proyecto al descargarlo, guardarlo o enviarlo ${E.corr ? `(reemplaza al N° ${esc(E.num)} emitido el ${esc(fdate(E.fechaOrig))}; conserva su fecha).` : '(si lo vuelve a emitir hoy, se reemplaza y conserva el número).'}</div>
+    <div class="small muted" id="dMsg" style="margin-top:8px">El estado de pago queda registrado en el proyecto al descargarlo, guardarlo o enviarlo ${E.reemp ? `(reemplaza por completo al N° ${esc(E.num)} emitido el ${esc(fdate(E.fechaOrig))}: mismo número, datos actuales de la ficha y fecha de hoy${edpDe(p.id, E.n) ? '; el PDF de EDP se cambia por este' : ''}).` : E.corr ? `(reemplaza al N° ${esc(E.num)} emitido el ${esc(fdate(E.fechaOrig))}; conserva su fecha).` : '(si lo vuelve a emitir hoy, se reemplaza y conserva el número).'}</div>
   </div></div>`;
   document.body.appendChild(host);
   const msg = t => { host.querySelector('#dMsg').textContent = t; };
@@ -5046,7 +5081,7 @@ function epSalida(E) {
   let edpHecho = false;
   const registrar = async () => { if (reg || VISOR()) return; try { await epRegistrar(E); reg = true;
     // si este EP ya estaba en EDP (p. ej. se corrigió), el PDF de EDP se reemplaza por el nuevo
-    if (!edpHecho && edpDe(p.id, E.n) && db && db.putDirect) getBlob().then(b => edpDar(E, b)).then(() => toast(`EDP: PDF del EP N° ${E.num} actualizado`)).catch(e => toast('EDP: no se pudo actualizar el PDF (' + (e.code || e.message) + ')')); toast(`Estado de pago N° ${E.num} ${E.corr ? 'corregido' : 'registrado'} en ${p.codigo}`); if (EP_REFRESH && document.querySelector('.epb')) setTimeout(EP_REFRESH, 300); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
+    if (!edpHecho && edpDe(p.id, E.n) && db && db.putDirect) getBlob().then(b => edpDar(E, b)).then(() => toast(`EDP: PDF del EP N° ${E.num} actualizado`)).catch(e => toast('EDP: no se pudo actualizar el PDF (' + (e.code || e.message) + ')')); toast(`Estado de pago N° ${E.num} ${E.reemp ? 'reemplazado' : E.corr ? 'corregido' : 'registrado'} en ${p.codigo}`); if (EP_REFRESH && document.querySelector('.epb')) setTimeout(EP_REFRESH, 300); } catch (e) { toast('No se pudo registrar el estado de pago (' + (e.code || e.message) + ')'); } };
   const conPDF = fn => async () => { try { const b = await getBlob(); if (await fn(b)) await registrar(); } catch (e) { msg('No se pudo generar el PDF: ' + (e.message || e)); } };
   const escK = e => { if (e.key === 'Escape' && document.body.lastElementChild === host) { e.stopPropagation(); cerrar(); } };   // Esc cierra solo el EP, no la ficha
   const cerrar = () => { document.removeEventListener('keydown', escK, true); host.remove(); if (url) URL.revokeObjectURL(url); };
