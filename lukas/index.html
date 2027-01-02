@@ -149,6 +149,9 @@ nav{padding:4px 4px calc(4px + env(safe-area-inset-bottom))}nav button{min-heigh
 .fl>span:last-child{white-space:nowrap;margin-left:8px}
 nav button{font-size:14px!important;letter-spacing:-.01em}
 .msg.err{background:#fde8e8;color:#b42318}.pwok{color:#1a7f37!important;font-size:12px}
+#pdfv{position:fixed;inset:0;z-index:50;background:#0b2340;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#pdfv .pdfbar{display:flex;gap:8px;align-items:center;padding:8px 10px;color:#fff}#pdfv .pdfbar b{flex:1;font-weight:500;white-space:nowrap}#pdfv .pdfbar .btn{flex:0 0 auto;padding:6px 12px;min-height:0;font-size:14px}
+#pdfv iframe{flex:1;border:0;background:#fff;width:100%}
 </style>
 </head>
 <body>
@@ -250,7 +253,7 @@ function render() {
     const cob = L.filter(x => x.src === 'lukas' || x.pagada), por = L.filter(x => x.src === 'power' && !x.pagada);
     const sinFecha = docsPower().filter(x => !x.mes), cf = D.config.get('app') || {};
     const tC = cob.reduce((s, x) => s + x.liquido, 0), tP = por.reduce((s, x) => s + x.liquido, 0);
-    const fila = x => `<button class="row" ${x.src === 'lukas' ? `data-i="${esc(x.id)}"` : !x.pagada && puedeEscribir ? `data-pw="${esc(x.docId)}"` : 'disabled'}><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}${x.proyecto ? ' · ' + esc(x.proyecto) : ''}</span><span class="m">${esc([x.cliente, x.fecha ? 'emitida ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(x.liquido)}</span><span class="ej">${x.ejemplo ? '*' : ''}</span><span class="st">${x.src === 'lukas' || x.pagada ? `<span class="pill p-ok">Pagada</span><small>${x.fechaC || x.fecha ? esc((x.fechaC || x.fecha).slice(8, 10) + '-' + (x.fechaC || x.fecha).slice(5, 7)) : ''}</small>` : !x.est ? '<span class="pill p-est">Sin fecha</span><small>toque para poner</small>' : `<span class="pill p-no">${x.atr ? 'Atrasada' : 'Por pagar'}</span><small>${x.fija ? '' : 'aprox. '}${esc(x.est.slice(8, 10) + '-' + x.est.slice(5, 7))}</small>`}</span></span></button>`;
+    const fila = x => `<button class="row" ${x.src === 'lukas' ? `data-i="${esc(x.id)}"` : x.src === 'power' ? `data-pw="${esc(x.docId)}"` : 'disabled'}><span><span class="n">${esc(x.tipo)} N° ${esc(x.numero)}${x.proyecto ? ' · ' + esc(x.proyecto) : ''}</span><span class="m">${esc([x.cliente, x.fecha ? 'emitida ' + x.fecha.slice(8, 10) + '-' + x.fecha.slice(5, 7) : ''].filter(Boolean).join(' · '))}</span></span><span class="r"><span class="v">${clp(x.liquido)}</span><span class="ej">${x.ejemplo ? '*' : ''}</span><span class="st">${x.src === 'lukas' || x.pagada ? `<span class="pill p-ok">Pagada</span><small>${x.fechaC || x.fecha ? esc((x.fechaC || x.fecha).slice(8, 10) + '-' + (x.fechaC || x.fecha).slice(5, 7)) : ''}</small>` : !x.est ? '<span class="pill p-est">Sin fecha</span><small>toque para poner</small>' : `<span class="pill p-no">${x.atr ? 'Atrasada' : 'Por pagar'}</span><small>${x.fija ? '' : 'aprox. '}${esc(x.est.slice(8, 10) + '-' + x.est.slice(5, 7))}</small>`}</span></span></button>`;
     $('#main').innerHTML = `<section class="hero"><div class="lbl">Ingresos ${esc(mesNom(mes).toLowerCase())}</div><div class="big">${clp(tC + tP)}</div>
       <div class="trio"><div><small>Pagados</small><b class="vd">${clp(tC)}</b></div><div><small>Por pagar</small><b class="rj">${clp(tP)}</b></div><div><small>Documentos</small><b>${L.length}</b></div></div></section>
       <div class="card"><h2>Desde POWER</h2><p class="note">Facturas por su neto (el IVA va al F29) y boletas por el líquido. Pagadas en su fecha de pago; las por pagar, en su fecha estimada de pago.</p>${pwEstado()}
@@ -275,16 +278,37 @@ function render() {
   $('#main').querySelectorAll('[data-g]').forEach(b => b.onclick = () => abrir(b.dataset.g));
   $('#main').querySelectorAll('[data-add]').forEach(b => b.onclick = () => abrir(null, b.dataset.add));
 }
+// PDF del SII: POWER lo guarda en la colección sii_pdf (id F-<N°> o B-<N°>) y lo enlaza en el campo pdf del documento; aquí solo se lee
+async function verPdf(x) {
+  const e = $('#fErr'); e.textContent = 'Buscando el PDF…';
+  try {
+    const ids = [...new Set([x.pdf && x.pdf.id, (x.tipo === 'Factura' ? 'F-' : 'B-') + x.numero].filter(Boolean))];
+    let d = null;
+    for (const i of ids) { const r = await rest('GET', 'docs?select=data&col=eq.sii_pdf&id=eq.' + encodeURIComponent(i)); if (r && r[0] && r[0].data && r[0].data.b64) { d = r[0].data; break; } }
+    if (!d) { e.textContent = 'Aún no hay PDF de este documento en POWER.'; return; }
+    const bin = atob(d.b64), u8 = Uint8Array.from(bin, c => c.charCodeAt(0));
+    const nom = d.nombre || ((x.tipo === 'Factura' ? 'Factura_' : 'Boleta_') + x.numero + '.pdf'), blob = new Blob([u8], {type: 'application/pdf'}), url = URL.createObjectURL(blob);
+    e.textContent = ''; $('#dlg').close();
+    const v = document.createElement('div'); v.id = 'pdfv';
+    v.innerHTML = `<div class="pdfbar"><b>${esc(x.tipo)} N° ${esc(x.numero)}</b><button class="btn g" id="pShare">Compartir</button><button class="btn" id="pClose">Cerrar</button></div><iframe src="${url}" title="PDF"></iframe>`;
+    document.body.appendChild(v);
+    v.querySelector('#pClose').onclick = () => { v.remove(); URL.revokeObjectURL(url); };
+    v.querySelector('#pShare').onclick = async () => { const f = new File([blob], nom, {type: 'application/pdf'});
+      if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: nom}); } catch (er) {} }
+      else { const a = document.createElement('a'); a.href = url; a.download = nom; a.click(); } };
+  } catch (er) { e.textContent = 'No se pudo leer el PDF.'; }
+}
 function fechaDoc(id) {
   const x = docsPower().find(d => d.docId === id); if (!x) return;
-  const cf = D.config.get('app') || {};
-  $('#frm').innerHTML = `<h3>${esc(x.tipo)} N° ${esc(x.numero)}</h3><p class="note" style="margin:0;color:var(--mut)">${esc([x.cliente, x.proyecto, clp(x.monto)].filter(Boolean).join(' · '))}. Fecha en que espera que la paguen. Cuando POWER la marque pagada, manda la fecha real.</p>
-    <label>Fecha de pago esperada<input id="cF" type="date" value="${esc(x.est || '')}"></label><div class="err" id="fErr"></div>
-    <div class="acts"><button class="btn" id="bSave">Guardar</button>${(cf.fechas || {})[id] ? '<button class="btn g" id="bDel">Usar plazo</button>' : ''}<button class="btn g" id="bClose">Cerrar</button></div>`;
+  const cf = D.config.get('app') || {}, edit = !x.pagada && puedeEscribir;
+  $('#frm').innerHTML = `<h3>${esc(x.tipo)} N° ${esc(x.numero)}</h3><p class="note" style="margin:0;color:var(--mut)">${esc([x.cliente, x.proyecto, clp(x.monto)].filter(Boolean).join(' · '))}.${x.pagada ? ' Pagada' + (x.fechaC ? ' el ' + esc(x.fechaC.slice(8, 10) + '-' + x.fechaC.slice(5, 7) + '-' + x.fechaC.slice(0, 4)) : '') + '.' : ' Fecha en que espera que la paguen. Cuando POWER la marque pagada, manda la fecha real.'}</p>
+    ${edit ? `<label>Fecha de pago esperada<input id="cF" type="date" value="${esc(x.est || '')}"></label>` : ''}<div class="err" id="fErr"></div>
+    <div class="acts">${edit ? '<button class="btn" id="bSave">Guardar</button>' : ''}${edit && (cf.fechas || {})[id] ? '<button class="btn g" id="bDel">Usar plazo</button>' : ''}<button class="btn g" id="bPdf">Ver PDF</button><button class="btn g" id="bClose">Cerrar</button></div>`;
   const guardar = async v => { const f = {...(cf.fechas || {})}; if (v) f[id] = v; else delete f[id];
     try { await put('config', 'app', {...cf, fechas: f}); $('#dlg').close(); } catch (er) { $('#fErr').textContent = 'No se pudo guardar.'; } };
   $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
-  $('#bSave').onclick = e => { e.preventDefault(); const v = $('#cF').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { $('#fErr').textContent = 'Elija una fecha.'; return; } guardar(v); };
+  $('#bPdf').onclick = e => { e.preventDefault(); verPdf(x); };
+  if ($('#bSave')) $('#bSave').onclick = e => { e.preventDefault(); const v = $('#cF').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { $('#fErr').textContent = 'Elija una fecha.'; return; } guardar(v); };
   if ($('#bDel')) $('#bDel').onclick = e => { e.preventDefault(); guardar(null); };
   $('#dlg').showModal();
 }
@@ -526,7 +550,7 @@ function docsPower() {
     if (pagada) fechaC = d.fechaPago || null;
     else { est = (cf.fechas || {})[d.id] || null; fija = !!est; if (!est && plazo) est = addDias(d.fecha, plazo);
       if (est) { prev = true; atr = est < hoyS; fechaC = atr ? hoyS : est; } }
-    out.push({id: 'pw_' + d.id, src: 'power', tipo, numero: d.numero, cliente: pr.mandante || '', proyecto: pr.codigo || '', monto, fecha: d.fecha, fechaC, est, fija, atr, docId: d.id, pagada, prev, mes: fechaC ? mesDe(fechaC) : null});
+    out.push({id: 'pw_' + d.id, src: 'power', tipo, numero: d.numero, cliente: pr.mandante || '', proyecto: pr.codigo || '', monto, fecha: d.fecha, fechaC, est, fija, atr, docId: d.id, pdf: d.pdf || null, pagada, prev, mes: fechaC ? mesDe(fechaC) : null});
   };
   PW.fac.forEach(d => uno(d, 'Factura')); PW.bol.forEach(d => uno(d, 'Boleta'));
   return out;
@@ -643,7 +667,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0330';
+const VERSION = '20270102-0400';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
