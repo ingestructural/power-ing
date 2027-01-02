@@ -1985,7 +1985,7 @@ function pillEstado(e) { const m = {'Pagada':'e-pag','Pendiente':'e-pen','Pago p
 // "Facturar" se muestra como FACTURAR (factura) o EMITIR BOLETA (boleta) según el documento del proyecto
 function estadoTxt(e, doc) {
   if (e === 'Facturar') return doc === 'B' ? 'Emitir boleta' : doc === 'F' ? 'Facturar' : 'Facturar / Emitir boleta';
-  if (e === 'Facturado') return doc === 'B' ? 'Boleta emitida' : doc === 'F' ? 'Facturado' : 'Facturado / Boleta emitida';
+  if (e === 'Facturado') return 'En proceso de pago';   // estado interno «Facturado» (Lukas lo lee así); en pantalla, nombre de su etapa (ING 2027-01-02)
   return e; }
 /* Etapas (alternativa B, dic-2026): los 10 estados se agrupan en 5 etapas que funcionan como pestañas sobre la tabla de proyectos.
    Solo ordenan la vista; los estados y sus reglas no cambian. */
@@ -2057,7 +2057,7 @@ function resumenEstados(act) {
     const grupos = e === 'Facturar' || e === 'Facturado' ? [['F', ps.filter(p => p.documento === 'F')], ['B', ps.filter(p => p.documento !== 'F')]] : [[null, ps]];
     grupos.forEach(([doc, gr]) => { if (!gr.length) return;
       const ufT = gr.reduce((a, p) => a + (p.montoUF || 0), 0);
-      items.push(`<button type="button" class="rs-chip${S.fEstado === e ? ' on' : ''}" data-festado="${e}" title="Filtrar: ${esc(estadoTxt(e, doc))}">${pillProy(e, doc)}<b>${gr.length}</b><span class="rs-m">${uf(ufT)} UF · ${clp(Math.round(ufT * P().ufRef))}</span></button>`); });
+      items.push(`<button type="button" class="rs-chip${S.fEstado === e ? ' on' : ''}" data-festado="${e}" title="Filtrar: ${esc(estadoTxt(e, doc) + (doc ? (doc === 'F' ? ' · facturas' : ' · boletas') : ''))}">${pillProy(e, doc)}<b>${gr.length}</b><span class="rs-m">${uf(ufT)} UF · ${clp(Math.round(ufT * P().ufRef))}</span></button>`); });
   });
   { const L = S.proyectos.map(p => { const m = proyMetrics(p); return {p, m, c: cobroPend(p, m), t: pagarTerc(p, m)}; });
     const C = L.filter(x => x.c && x.c.tipo === 'cob'), PG = L.filter(x => x.t);
@@ -4638,7 +4638,7 @@ function edpEnvioTag(p) {
   if ([...S.facturas, ...S.boletas].some(d => d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(e.fecha || ''))) return '';
   const x = edpDe(p.id, e.n), n = esc(e.num), lin = (cls, t, tit) => `<span class="edp-lin"><span class="edp-tag${cls}" title="${esc(tit)}">EP ${n} · ${t}</span></span>`;
   if (!x) return lin(' edp-no', 'SIN ENVIAR', 'Este estado de pago no se ha enviado para facturar (botón «📤 Enviar para facturar» al emitirlo)');
-  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Falta registrar la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' en Power para que el proyecto pase a En proceso de pago.'); }
+  if (x.estado === 'facturado') { const f = x.fact || {}; return lin(' edp-f', 'FACTURADO EN EDP' + (f.numero ? ' · ' + (x.tipo === 'F' ? 'F ' : 'B ') + esc(f.numero) : ''), 'Marcado en EDP' + (f.fecha ? ' el ' + fdate(f.fecha) : '') + '. Power registra sola la ' + (x.tipo === 'F' ? 'factura' : 'boleta') + ' y pasa el proyecto a En proceso de pago; si este aviso sigue, revise que el N° no esté ya usado en otro proyecto o regístrela a mano.'); }
   return lin('', 'ENVIADO ' + esc(fdate(x.dadoEl).slice(0, 5)), 'Enviado para facturar el ' + fdate(x.dadoEl));
 }
 function edpPintaCeldas() { document.querySelectorAll('td[data-edp]').forEach(td => { td.innerHTML = edpCelda(td.dataset.edp); }); }
@@ -4678,12 +4678,55 @@ async function edpSincronizar() {
       const p = proyById(x.pid), e = p && (p.eps || []).find(q => +q.n === +x.n);
       if (!p || !e) continue;   // no se borra nada automáticamente (anular el EP ya lo quita de EDP)
       const doc = [...S.facturas.filter(f => f.proyectoId === p.id && f.estado !== 'Anulada').map(f => ({...f, t: 'F'})), ...S.boletas.filter(b => b.proyectoId === p.id && b.estado !== 'Anulada').map(b => ({...b, t: 'B'}))]
-        .filter(d => String(d.fecha || '') >= String(e.fecha || '')).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))[0];
+        .filter(d => d.edpId !== x.id && String(d.fecha || '') >= String(e.fecha || '')).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))[0];   // la creada desde este mismo EP no cuenta (si se desmarcó en EDP, se quita)
       if (doc) { const {id, ...d} = x; await put('edp', id, {...d, estado: 'facturado', fact: {numero: String(doc.numero), fecha: doc.fecha, el: new Date().toISOString(), por: 'Power'}}).catch(() => {}); }
       else { const oc = edpOcNL(p, x.tipo === 'F', +x.retPct || 0);   // valor de la OC al día (EP enviados antes no lo traían, o cambió el monto del proyecto)
         if (Math.abs((+x.ocNL || 0) - oc) > 0.00005) { const {id, ...d} = x; await put('edp', id, {...d, ocNL: oc}).catch(() => {}); } }
     }
+    await edpRegistrarDocs();
   } finally { edpSincOcup = false; }
+}
+/* EP marcado «✓ Facturado» en EDP (ING 2027-01-02): Power registra sola la factura o boleta con el N°, la fecha y el monto del EP
+   y el proyecto pasa a «En proceso de pago» (misma regla que al registrarla a mano, proyTrasDoc). Id fijo 'edp-' + id del EP:
+   dos equipos abiertos a la vez escriben el mismo registro, no dos. Si ese N° ya está registrado en Power (a mano o desde el PDF
+   del SII), no se crea nada; el PDF del SII que llegue después queda en esta misma ficha (Bandeja, N° ya registrado).
+   Desmarcado en EDP («↩ Por facturar»): si la factura/boleta creada aquí sigue Pendiente y sin PDF del SII, se quita y el proyecto
+   vuelve a «Facturar»; si ya tiene pago o PDF, no se toca. N° o fecha corregidos en EDP: se corrigen en la ficha pendiente. */
+const EDP_DOC = x => 'edp-' + x.id;
+async function edpRegistrarDocs() {
+  for (const x of S.edp) {
+    const kind = x.tipo === 'F' ? 'facturas' : 'boletas', did = EDP_DOC(x), ya = S[kind].find(d => d.id === did);
+    const f = x.estado === 'facturado' && x.fact ? x.fact : null, num = f ? +String(f.numero || '').replace(/[^\d]/g, '') : 0;
+    const p = proyById(x.pid);
+    if (!f || f.por === 'Power') {   // por facturar (o marcado por el registro de Power): quitar lo creado desde EDP si nadie lo ha tocado
+      if (ya && !f && ya.estado === 'Pendiente' && !ya.pdf) {
+        await del(kind, did).catch(() => {});
+        if (p && p.estado === 'Facturado' && ![...S.facturas, ...S.boletas].some(d => d.id !== did && d.proyectoId === p.id && d.estado !== 'Anulada' && String(d.fecha || '') >= String(x.fecha || ''))) {
+          const {id, ...pd} = p; await put('proyectos', id, {...pd, estado: 'Facturar'}).catch(() => {}); }
+      }
+      continue;
+    }
+    if (!p || !num || !f.fecha) continue;
+    if (ya) {   // ya creado: seguir las correcciones de N°/fecha hechas en EDP mientras siga pendiente
+      if (ya.estado === 'Pendiente' && (+ya.numero !== num || ya.fecha !== f.fecha) && !S[kind].some(d => d.id !== did && +d.numero === num)) {
+        const {id, ...d} = ya; await put(kind, did, {...d, numero: num, fecha: f.fecha}).catch(() => {}); }
+      continue;
+    }
+    if (S[kind].some(d => +d.numero === num)) continue;   // ese N° ya está en Power: nada que crear
+    const F = kind === 'facturas';
+    const montoUF = Math.round((F ? (x.totalUF != null ? +x.totalUF : (+x.baseUF || 0) * (1 + P().iva)) : (+x.baseUF || 0)) * 10000) / 10000;
+    if (!(montoUF > 0)) continue;
+    const saldoDesp = saldoProy(p).sal - montoUF, ultimo = !(p.eps || []).some(q => +q.n > +x.n);
+    const data = {fecha: f.fecha, numero: num, proyectoId: p.id, glosa: 'Estado de pago N° ' + x.num + (x.avance != null ? ' · avance ' + String(x.avance).replace('.', ',') + ' %' : ''),
+      tipoCobro: saldoDesp <= 0.005 && (p.eps || []).length <= 1 ? 'Total' : 'Estado de pago', montoUF, valorUF: P().ufRef, estado: 'Pendiente', fechaPago: '',
+      obs: 'Registrada sola desde EDP (marcada facturada' + (f.por ? ' por ' + f.por : '') + ')', origen: 'edp', edpId: x.id};
+    if (!F) { data.retiene = 'Receptor'; data.ingreso = 'UF'; data.montoCLP = null; }
+    try {
+      await put(kind, did, data);
+      const m = ultimo ? await proyTrasDoc(proyById(p.id) || p, saldoDesp) : '';
+      toast((F ? 'Factura' : 'Boleta') + ' N° ' + num + ' registrada desde EDP' + (m || ' · ' + p.codigo));
+    } catch (err) {}
+  }
 }
 async function edpQuitar(id) { await db.delDirect('edp_pdf', id); await del('edp', id); }
 // --- registro del EP emitido en el proyecto (al descargar, guardar o enviar el PDF). El mismo día se reemplaza, no se duplica.
@@ -4928,6 +4971,15 @@ function epSalida(E) {
   vista();
 }
 const TIPOS_COBRO = ['Total', 'Anticipo', 'Estado de pago', 'Saldo final'];
+// al emitir la factura/boleta, el proyecto pasa a «Facturado» = etapa «En proceso de pago» (si estaba en una etapa anterior).
+// Cobro parcial (anticipo / estado de pago) de un proyecto aún no entregado y con saldo por facturar: mantiene su estado.
+// Misma regla al guardar la ficha de la factura/boleta y al registrarla sola desde EDP.
+async function proyTrasDoc(pr, saldo) {
+  if (!pr || !['En oferta', 'Solicitar ODC', 'En ejecución', 'Solicitar HES/WE/HAS', 'Facturar'].includes(pr.estado)) return '';
+  const parcial = !['Solicitar HES/WE/HAS', 'Facturar'].includes(pr.estado) && saldo > 0.005;
+  if (parcial) return ' · cobro parcial: el proyecto sigue «' + pr.estado + '» (saldo ' + uf(saldo) + ' UF)';
+  const {id: pid, ...pd} = pr; await put('proyectos', pid, {...pd, estado: 'Facturado'}); return ' · proyecto ' + pr.codigo + ' → En proceso de pago';
+}
 function saldoProy(p, rec) { // saldo por facturar sin contar el documento que se edita
   const m = proyMetrics(p); let sal = m.porFacturar;
   if (rec && rec.proyectoId === p.id && rec.estado !== 'Anulada') sal += rec.montoUF || 0;
@@ -5203,15 +5255,7 @@ async function save(kind, rec) {
       const prA = proyById(data.proyectoId), saldoDesp = prA ? saldoProy(prA, rec).sal - (data.estado === 'Anulada' ? 0 : (m || 0)) : 0;   // saldo por facturar tras este documento
       await put(kind, rec ? rec.id : uid(), data);
       if (dtp) { S.dtePend = null; try { await bjMark(dtp.item, 'Registrada ' + (kind === 'facturas' ? 'factura' : 'boleta') + ' N° ' + numero + (proyById(data.proyectoId) ? ' · ' + proyById(data.proyectoId).codigo : '') + ' · ' + fdate(today()), {_apl: data.proyectoId, _auto: {el: today(), reg: true, txt: 'registrada en Power con su PDF del SII'}}); } catch (e) {} }
-      let msgEst = '';
-      { // al emitir la factura/boleta, el proyecto pasa a «Facturado» (si estaba en una etapa anterior).
-        // Cobro parcial (anticipo / estado de pago) de un proyecto aún no entregado y con saldo por facturar: mantiene su estado.
-        const pr = proyById(data.proyectoId);
-        if (pr && data.estado !== 'Anulada' && ['En oferta', 'Solicitar ODC', 'En ejecución', 'Solicitar HES/WE/HAS', 'Facturar'].includes(pr.estado)) {
-          const saldo = saldoDesp, parcial = !['Solicitar HES/WE/HAS', 'Facturar'].includes(pr.estado) && saldo > 0.005;
-          if (!parcial) { const {id: pid, ...pd} = pr; await put('proyectos', pid, {...pd, estado: 'Facturado'}); msgEst = ' · proyecto ' + pr.codigo + ' → Facturado'; }
-          else msgEst = ' · cobro parcial: el proyecto sigue «' + pr.estado + '» (saldo ' + uf(saldo) + ' UF)';
-        } }
+      const msgEst = data.estado !== 'Anulada' ? await proyTrasDoc(proyById(data.proyectoId), saldoDesp) : '';
       toast((kind === 'facturas' ? 'Factura guardada' : 'Boleta guardada') + msgEst);
     }
     closeEditor();
