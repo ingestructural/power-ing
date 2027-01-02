@@ -10,6 +10,97 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<style id="pfCss">/* Ficha del proyecto compacta (ING 2027-01-02): PC primero, letra e interlineado juntos, dos columnas */
+.drawer.pfw{width:min(1060px,100%);padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(18px + env(safe-area-inset-bottom,0px));font-size:13px;line-height:1.2}
+.drawer.pfw .topact{margin:calc(-12px - env(safe-area-inset-top,0px)) -14px 0;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 6px;top:calc(-12px - env(safe-area-inset-top,0px))}
+.drawer.pfw .topact .btn{padding:5px 14px}
+.pf-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:start;margin:0 -14px;padding:7px 14px 7px 12px;border-left:8px solid var(--st);background:color-mix(in srgb,var(--st) 12%,var(--panel))}
+.drawer.pfw .pf-head h3{margin:0;font:700 .92rem var(--ff-m);color:var(--ing,#0060c1)}
+.pf-fch{font:500 .74rem var(--ff-b);color:var(--muted)}
+.pf-man{font:800 .9rem/1.15 var(--ff-d);text-transform:uppercase;letter-spacing:.01em}
+.pf-pro{font:700 1.02rem/1.2 var(--ff-d)}
+.pf-meta{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:.78rem;color:var(--muted);margin-top:3px}
+.pf-meta b{color:var(--ink)} .pf-meta .ocb{padding:0 4px}
+#pfPill .pill.pe{width:160px;height:24px;font-size:10.5px}
+.pf-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 -14px 8px;border-bottom:1px solid var(--line);background:var(--panel)}
+.pf-k{display:flex;flex-direction:column;padding:5px 10px;border-right:1px solid var(--line);min-width:0}
+.pf-k:last-child{border-right:0}
+.pf-k .l{font:600 .66rem var(--ff-d);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-k .v{font:700 .98rem/1.15 var(--ff-m);font-variant-numeric:tabular-nums}
+.pf-k .s{font:500 .72rem var(--ff-m);color:var(--muted)}
+.pf-k.ok .v{color:var(--ok,#15803d)} .pf-k.wa .v{color:#b45309}
+.pf-bar{display:block;height:4px;background:var(--soft);border-radius:2px;margin-top:3px;overflow:hidden}.pf-bar i{display:block;height:100%;background:#2F6FDB}
+form.pf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:start}
+.pf-col{display:grid;gap:8px;min-width:0}
+form.pf:has(>.pf-col:only-child){grid-template-columns:minmax(0,1fr)}
+.pfc{border:1px solid var(--line);border-radius:6px;background:var(--panel);min-width:0;--c1:#0060c1;--c2:#eef5fc}
+.pfc h4{display:flex;align-items:center;gap:8px;margin:0;padding:4px 9px;font:700 .72rem var(--ff-d);text-transform:uppercase;letter-spacing:.05em;color:var(--c1);background:color-mix(in srgb,var(--c1) 7%,var(--panel));border-left:4px solid var(--c1);border-radius:5px 5px 0 0;min-height:26px}
+.pfc h4 .r{margin-left:auto;font:600 .74rem var(--ff-b);text-transform:none;letter-spacing:0;color:var(--muted);text-align:right}
+details.pfc>summary{list-style:none;cursor:pointer} details.pfc>summary::-webkit-details-marker{display:none}
+details.pfc>summary h4::before{content:'▸';font-size:.8rem} details.pfc[open]>summary h4::before{content:'▾'}
+details.pfc:not([open]) h4{border-radius:5px}
+.pfb{padding:6px 9px 7px}
+.c-ref{--c1:#0b3d91} .c-ter{--c1:#c2410c} .c-obs{--c1:#6b6b6b} .c-doc{--c1:#1c2230} .drawer.pfw .epb{--c1:#15803d}
+.pf label{display:flex;flex-direction:column;gap:1px;font:600 .68rem var(--ff-d);color:var(--muted);text-transform:uppercase;letter-spacing:.03em;min-width:0}
+.pf input,.pf select,.pf textarea{font:400 .86rem/1.2 var(--ff-b);color:var(--ink);padding:3px 6px;text-transform:none;letter-spacing:0;min-height:26px}
+.pf input[type=date]{font-family:var(--ff-m);font-size:.8rem}
+.pf textarea{resize:vertical}
+.pf-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px}
+.pf-g .s2{grid-column:span 2} .pf .full{grid-column:1/-1}
+.pf-g [hidden]{display:none!important}
+.pf .newcli{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;padding:5px;border-radius:4px}
+.pf label.chk{flex-direction:row;align-items:center;gap:6px;text-transform:none;font-weight:400;color:var(--ink);font-size:.8rem}
+.pf-h{font:400 .72rem var(--ff-b);color:var(--muted);text-transform:none;letter-spacing:0}
+.pf .refs{border:0;background:none;border-radius:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 8px;padding:6px 9px 7px}
+.pf .refs input.rfec{margin-top:2px;font-size:.72rem;padding:2px 5px;min-height:22px}
+.pf .refs label.smf input{font-size:.8rem;padding:3px 6px}
+.pf .refs .pf-oc{font-family:var(--ff-m);font-weight:700;color:#0b3d91}
+.pf .refs .mp-on{font:600 .76rem var(--ff-b);text-transform:none;letter-spacing:0;color:var(--ink)}
+.pf .refs .carpnote,.pf .refs .cpbox{font-size:.76rem;margin:0}
+.pf-drop.bja-drop{display:inline-flex;align-items:center;gap:3px;margin:0 0 0 auto;padding:1px 8px;border-width:1px;border-radius:4px;font:600 .74rem var(--ff-b);text-transform:none;letter-spacing:0;color:#0b3d91}
+.pf .terc{border:0;background:none;border-radius:0;padding:6px 9px 7px;gap:4px}
+.pf .trow input,.pf .trow select{font-size:.78rem;padding:2px 4px;min-height:24px}
+.pf .tercsum{font-size:.76rem}
+.c-obs textarea{width:100%}
+.drawer.pfw .epb{grid-template-columns:minmax(0,1fr);min-width:0;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:0 9px 7px;gap:5px}
+.drawer.pfw .epb>.rt{margin:0 -9px;padding:5px 9px;font:700 .72rem var(--ff-d);text-transform:uppercase;letter-spacing:.05em;color:var(--c1);background:color-mix(in srgb,var(--c1) 7%,var(--panel));border-left:4px solid var(--c1);border-radius:5px 5px 0 0}
+.drawer.pfw .epb.epb-corr{border-color:#C55A11} .drawer.pfw .epb.epb-corr>.rt{--c1:#C55A11}
+.drawer.pfw .epb table{font-size:.8rem} .drawer.pfw .epb th{font-size:.64rem;padding:2px 4px} .drawer.pfw .epb td{padding:2px 4px}
+.drawer.pfw .epb .ep-pct,.drawer.pfw .epb .ep-pmon{padding:2px 5px;min-height:24px}
+.drawer.pfw .epb .btn{padding:5px 12px}
+.drawer.pfw .epb textarea{min-height:0}
+.pf-dt{width:100%;border-collapse:collapse;font-size:.8rem}
+.pf-dt td{padding:3px 4px;border-bottom:1px solid var(--soft);vertical-align:top}
+.pf-dt td.n{text-align:right;font-family:var(--ff-m);white-space:nowrap} .pf-dt td.mono{font-family:var(--ff-m);white-space:nowrap}
+.pf-dt small{display:block;font-size:.7rem;color:var(--muted)}
+.pf-dt tr.click:hover td{background:var(--soft);cursor:pointer}
+.pf-tag{display:inline-block;font:700 .62rem var(--ff-d);padding:1px 5px;border-radius:3px;text-transform:uppercase}
+.pf-tag.pe{background:#fee2e2;color:#991b1b} .pf-tag.ok{background:#dcfce7;color:#166534} .pf-tag.an{background:var(--soft);color:var(--muted)}
+.pf-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px} .pf-row .btn{padding:5px 12px}
+.drawer.pfw .actions{margin-top:8px}
+.pf-drop.bja-drop{flex-direction:row!important;white-space:nowrap}
+.pf-meta .ocb{border:1px solid #0b3d91;border-radius:3px;color:#0b3d91;font-family:var(--ff-m);font-weight:700}
+.drawer.pfw .epb>.small.muted{display:none}
+.drawer.pfw .epl td{white-space:nowrap} .drawer.pfw .epb-s{padding:2px 6px;font-size:.72rem}
+.drawer.pfw #e-epObs{height:30px;min-height:26px}
+.drawer.pfw .sii-box{margin-top:2px;padding:5px 8px}
+.drawer.pfw .sii-box ul{display:flex;flex-wrap:wrap;gap:0 16px;margin:2px 0 0 16px}
+.drawer.pfw .sii-box .warnt{font-size:.72rem}
+@media (max-width:760px){
+  .drawer.pfw{padding-left:8px;padding-right:8px}
+  .drawer.pfw .topact{margin-left:-8px;margin-right:-8px;padding-left:10px;padding-right:10px}
+  .pf-head{grid-template-columns:minmax(0,1fr);margin:0 -8px;padding:6px 10px}
+  #pfPill .pill.pe{width:100%}
+  .pf-kpis{grid-template-columns:1fr 1fr;margin:0 -8px 8px}
+  .pf-k{border-bottom:1px solid var(--line)} .pf-k:nth-child(2n){border-right:0} .pf-k:last-child:nth-child(odd){grid-column:1/-1}
+  .drawer.pfw .epl td,.pf-dt td.mono{white-space:normal} .drawer.pfw .epb-s{padding:2px 6px;font-size:.72rem} .drawer.pfw .epb>.rt{font-size:.66rem} .drawer.pfw .sii-box ul{display:block}
+  form.pf{grid-template-columns:minmax(0,1fr)}
+  .pf-g{grid-template-columns:1fr 1fr} .pf .refs{grid-template-columns:1fr 1fr}
+  .pf .refs label.full2{grid-column:1/-1}
+  .pf-lg,.c-dat h4 .r{display:none}
+  .pf input,.pf select,.pf textarea{font-size:16px}
+}
+</style>
 </head><body>
 <!-- norma de emisión PDF ING: fuente única en mesa-ing/norma/ing-norma.js; lo que sigue es el respaldo -->
 <script src="/mesa-ing/norma/ing-norma.js"></script>
@@ -3906,45 +3997,62 @@ function openEditor(kind, id, preProy, pre) {
   if (kind === 'proyectos') {
     const r = rec || {anio: new Date().getFullYear(), documento: 'F', estado: 'En oferta', ...(pre || {})};
     const clientes = S.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
-    html = `<h3>${rec ? 'Proyecto ' + esc(rec.codigo) : 'Nuevo proyecto'}</h3><p class="small muted">${rec ? 'Si cambia la empresa mandante o el año, el código se reasigna al guardar: <span id="prevCode" class="code"></span>' + (rec.historial && rec.historial.length ? '<br>Códigos anteriores: ' + rec.historial.map(h => `<span class="code">${esc(h.codigo)}</span> (${fdate(h.fecha)}${h.de ? ', en ' + esc(h.de) : ''})`).join(' · ') : '') : 'El código se asigna al guardar: <span id="prevCode" class="code"></span>'}</p>
-    <form class="form" id="frm">
-      <label>Empresa mandante<select id="e-mandante" required><option value="">Elegir…</option><option value="__new">+ Nuevo cliente…</option>${clientes.map(c=>`<option ${c.nombre===r.mandante?'selected':''}>${esc(c.nombre)}</option>`).join('')}${r.mandante && !clientes.some(c=>c.nombre===r.mandante)?`<option selected>${esc(r.mandante)}</option>`:''}</select></label>
-      <label>RUT del cliente<input id="e-rut" data-noupper placeholder="12.345.678-9" value="${esc(rutDe(r.mandante))}" inputmode="text" autocomplete="off"></label>
+    /* Ficha del proyecto compacta (ING 2027-01-02): cabecera con el color del estado, fila de cifras (calcBox) y tarjetas en dos columnas
+       en PC (izq.: datos, referencias, terceros, observaciones; der.: estado de pago y documentos). Mismos campos e id de siempre. */
+    const sv = estColor(r.estado, r.documento), stc = sv && EST_VIS[sv.k] ? EST_VIS[sv.k].f : '#0060c1';
+    const refsTop = rec ? [['HES', rec.hes], ['HAS', rec.has], ['WE', rec.we]].filter(x => x[1]).map(x => `<span>${x[0]} <b>${esc(x[1])}</b></span>`).join('') : '';
+    const head = `<div class="pf-head" id="pfHead" style="--st:${stc}"><div class="pf-hl"><h3>${rec ? esc(rec.codigo) : 'Nuevo proyecto'}${rec ? ` <span class="pf-fch">${r.creado ? 'emisión ' + esc(fdate(r.creado)) : ''}${r.fechaAdj ? ' · adjudicado ' + esc(fdate(r.fechaAdj)) : ''}</span>` : ''}</h3>
+        ${rec ? `<div class="pf-man">${esc(rec.mandante || '')}</div><div class="pf-pro">${esc(projNameVis(rec))}</div>` : '<div class="pf-pro">Complete los datos; el código se asigna al guardar.</div>'}
+        ${rec ? `<div class="pf-meta">${rec.oc ? `<span>OC <b class="ocb">${esc(rec.oc)}</b></span>` : ''}${refsTop}<span>${rec.documento === 'B' ? 'Boleta Germán Aguilera' : 'Factura ING Estructural'}</span>${rec.contacto ? `<span>Contacto <b>${esc(TITLE(rec.contacto))}</b></span>` : ''}${rec.historial && rec.historial.length ? `<span title="Códigos anteriores">Antes: ${rec.historial.map(h => `<span class="code">${esc(h.codigo)}</span>`).join(' · ')}</span>` : ''}</div>` : ''}</div>
+      <div id="pfPill">${pillProy(r.estado, r.documento)}</div></div>`;
+    const docsP = rec ? [...S.boletas.map(d => ['boletas', d]), ...S.facturas.map(d => ['facturas', d])].filter(x => x[1].proyectoId === rec.id).sort((x, y) => String(x[1].fecha || '').localeCompare(String(y[1].fecha || ''))) : [];
+    const docTag = e => `<span class="pf-tag ${e === 'Pagada' ? 'ok' : e === 'Anulada' ? 'an' : 'pe'}">${esc(e || '—')}</span>`;
+    const docsHtml = rec ? `<section class="pfc c-doc"><h4>Boletas y facturas <span class="r">${docsP.length ? docsP.length + (docsP.length === 1 ? ' documento' : ' documentos') : 'ninguno'}</span></h4><div class="pfb">
+        ${docsP.length ? `<table class="pf-dt"><tbody>${docsP.map(([k, d]) => { const F = k === 'facturas', u = (F ? d.montoUF / (1 + P().iva) : d.montoUF) || 0, v = d.valorUF || P().ufRef;
+          return `<tr class="click" data-pfdoc="${k}" data-id="${d.id}" title="Abrir"><td>${F ? 'Factura' : 'Boleta'} N° <b>${esc(d.numero ?? '')}</b></td><td class="mono">${esc(fdate(d.fecha) || '')}</td><td class="n">${uf(u)} UF${F ? ' neto' : ''}<small>${clp(u * v)}</small></td><td>${docTag(d.estado)}</td></tr>`; }).join('')}</tbody></table>` : ''}
+        <div class="pf-row"><button type="button" class="btn g" id="bNewB">+ Nueva boleta</button><button type="button" class="btn i" id="bNewF">+ Nueva factura</button>${LOCAL && FS.supported ? `<button type="button" class="btn ghost" id="bMove">Mover a otra carpeta…</button>` : ''}</div></div></section>` : '';
+    const tercN = (r.terceros || []).length, tercUF = (r.terceros || []).reduce((x, t) => x + (+t.montoUF || 0), 0);
+    const datos = `<details class="pfc c-dat" id="pfDat" open><summary><h4>Datos del proyecto <span class="r" title="Si cambia la empresa mandante o el año, el código se reasigna al guardar">Código: <span id="prevCode" class="code"></span></span></h4></summary><div class="pfb pf-g">
+      <label class="s2">Empresa mandante<select id="e-mandante" required><option value="">Elegir…</option><option value="__new">+ Nuevo cliente…</option>${clientes.map(c=>`<option ${c.nombre===r.mandante?'selected':''}>${esc(c.nombre)}</option>`).join('')}${r.mandante && !clientes.some(c=>c.nombre===r.mandante)?`<option selected>${esc(r.mandante)}</option>`:''}</select></label>
+      <label>RUT<input id="e-rut" data-noupper placeholder="12.345.678-9" value="${esc(rutDe(r.mandante))}" inputmode="text" autocomplete="off"></label>
       <div class="newcli full" id="w-newcli" hidden><label>Nombre del nuevo cliente<input id="e-newCli" placeholder="Ej. CODELCO"></label><label>Sigla (3 letras, opcional)<input id="e-newSig" maxlength="3" placeholder="automática"></label>${LOCAL && FS.supported && FS.dir ? `<label class="chk"><input type="checkbox" id="e-newDir" checked> Crear también su carpeta en ${esc(FS.dir.name || 'la carpeta base')}</label>` : ''}</div>
+      <label class="full">Proyecto (nombre y descripción)<textarea id="e-proyecto" rows="1" required>${esc(projName(r))}</textarea></label>
       <label>Año<input id="e-anio" type="number" value="${r.anio}" required></label>
-      <label class="full">Proyecto (nombre y descripción)<textarea id="e-proyecto" rows="2" required>${esc(projName(r))}</textarea></label>
-      <label>Fecha de emisión (elaboración) del proyecto<input id="e-creado" type="date" value="${r.creado || (rec ? '' : today())}"></label>
-      ${LOCAL && FS.supported ? `<div class="carpnote">📁 Carpeta: <b id="carpCli">${FS.dir ? esc(FS.dir.name) + ' / ' + esc(UP(r.mandante || '…')) : '(elija la carpeta base en «Carpeta…»)'}</b> <span class="muted">— la carpeta del cliente; se crea si no existe.</span></div>` : ''}
-      ${LOCAL ? '' : cpFichaHtml(rec, r)}
-      <label>Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
-      <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING Estructural</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta Germán Aguilera</option></select></label>
-      <label><span id="l-montoUF">${r.documento === 'B' ? 'Monto bruto (UF) · boleta, sin IVA' : 'Monto neto sin IVA (UF)'}</span><input id="e-montoUF" data-k="proyectos" inputmode="decimal" value="${mIniP(rec, r)}" data-ini="${mIniP(rec, r)}" data-orig="${r.montoUF ?? ''}" data-f="${r.documento !== 'B' ? '1' : ''}" data-cot="${rec && rec._cot ? '1' : ''}" required>${rec && rec._cot ? `<span class="small muted">Valor de la cotización ${esc(rec._cot.numero || '')}${rec._cot.rev ? ' Rev. ' + esc(rec._cot.rev) : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, neto sin IVA'}, según el documento del proyecto). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.</span>` : '<span class="small muted">Con 0 se toma el valor de la cotización del proyecto.</span>'}</label>
-      <label>Fecha de entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
-      <label title="Se anota sola cuando el proyecto deja «En oferta». Puede corregirla. Se usa en Estadísticas para medir la duración real (adjudicación → primera factura o boleta).">Fecha de adjudicación<input id="e-fechaAdj" type="date" value="${r.fechaAdj||''}"></label>
-      <label>Estado del proyecto<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
+      <label>Documento<select id="e-documento"><option value="F" ${r.documento==='F'?'selected':''}>Factura ING</option><option value="B" ${r.documento==='B'?'selected':''}>Boleta G. Aguilera</option></select></label>
+      <label title="${rec && rec._cot ? esc(`Valor de la cotización ${rec._cot.numero || ''}${rec._cot.rev ? ' Rev. ' + rec._cot.rev : ''} (${rec.documento === 'B' ? 'boleta, bruto' : 'factura, neto sin IVA'}). Sigue a la cotización mientras no lo cambie; si escribe otro monto, queda fijo.`) : 'Con 0 se toma el valor de la cotización del proyecto.'}"><span id="l-montoUF">${r.documento === 'B' ? 'Monto bruto (UF)' : 'Monto neto (UF)'}</span><input id="e-montoUF" data-k="proyectos" inputmode="decimal" value="${mIniP(rec, r)}" data-ini="${mIniP(rec, r)}" data-orig="${r.montoUF ?? ''}" data-f="${r.documento !== 'B' ? '1' : ''}" data-cot="${rec && rec._cot ? '1' : ''}" required>${rec && rec._cot ? `<span class="pf-h">de cotización ${esc(rec._cot.numero || '')}</span>` : ''}</label>
+      <label title="Fecha de elaboración del proyecto">Emisión<input id="e-creado" type="date" value="${r.creado || (rec ? '' : today())}"></label>
+      <label title="Se anota sola cuando el proyecto deja «En oferta». Puede corregirla. Se usa en Estadísticas para medir la duración real (adjudicación → primera factura o boleta).">Adjudicación<input id="e-fechaAdj" type="date" value="${r.fechaAdj||''}"></label>
+      <label>Entrega comprometida<input id="e-entrega" type="date" value="${r.entrega||''}"></label>
+      <label class="s2">Contacto<input id="e-contacto" value="${esc(TITLE(r.contacto||''))}"></label>
+      <label>Estado<select id="e-estado">${estadosSel(r.estado).map(e=>`<option value="${e}" ${e===r.estado?'selected':''}>${estadoTxt(e, r.documento)}</option>`).join('')}</select></label>
       <label id="w-fp" title="Día en que el mandante pagó. Lo leen otras aplicaciones (flujo de ingresos).">Fecha de pagado<input id="e-fechaPagado" type="date" value="${r.fechaPagado||''}"></label>
       <label id="w-fc">Fecha de cancelación<input id="e-fechaCancel" type="date" value="${r.fechaCancel||''}"></label>
       <label id="w-mc">Motivo de cancelación<select id="e-motivoCancel"><option value="">Elegir…</option>${MOTIVOS.map(m=>`<option ${m===r.motivoCancel?'selected':''}>${m}</option>`).join('')}</select></label>
-      <div class="terc full"><div class="rt">Pagos a terceros — monto fijo (lo que debes pagar de este proyecto)</div>
-        <div id="tercRows"></div>
-        <div><button type="button" class="btn ghost mini" id="bAddTerc">+ Agregar tercero</button></div>
-        <div id="tercSum" class="tercsum"></div></div>
-      <div class="refs full"><div class="rt">Referencias del cliente (informativo)</div>
-        <label class="bja-drop" id="epDrop" style="grid-column:1/-1">📄 Arrastre aquí los PDF de HES, HAS, WE u OC (uno o varios a la vez) para llenar los números, o <u>elíjalos</u><input type="file" id="epFile" accept=".pdf,application/pdf" multiple hidden></label>
+    </div></details>`;
+    const refs = `<section class="pfc c-ref"><h4>Referencias del cliente <label class="bja-drop pf-drop" id="epDrop" title="Arrastre aquí los PDF de HES, HAS, WE u OC (uno o varios a la vez) para llenar los números">📄 Leer PDF <span class="pf-lg">de OC / HES / HAS / WE</span><input type="file" id="epFile" accept=".pdf,application/pdf" multiple hidden></label></h4><div class="pfb refs">
         <p class="small" id="epLeido" style="margin:0;grid-column:1/-1"></p>
-        <label title="Número de orden de compra, orden de servicio u ODC">N° OC / OS / ODC<input id="e-oc" value="${esc(r.oc||'')}"><input id="e-ocTipo" type="hidden" value="${esc(r.ocTipo||'')}"><input id="e-ocFecha" class="rfec" type="date" value="${r.ocFecha||''}" title="Fecha de emisión de la OC"></label>
+        <label title="Número de orden de compra, orden de servicio u ODC">N° OC / OS / ODC<input id="e-oc" class="pf-oc" value="${esc(r.oc||'')}"><input id="e-ocTipo" type="hidden" value="${esc(r.ocTipo||'')}"><input id="e-ocFecha" class="rfec" type="date" value="${r.ocFecha||''}" title="Fecha de emisión de la OC"></label>
         <label id="w-hes" ${r.multiPos?'hidden':''}>HES<input id="e-hes" value="${esc(r.hes||'')}" title="Hoja de entrada de servicio"><input id="e-hesFecha" class="rfec" type="date" value="${r.hesFecha||''}" title="Fecha de emisión de la HES"></label>
         <label>HAS<input id="e-has" value="${esc(r.has||'')}" title="Hoja de aceptación de servicio"><input id="e-hasFecha" class="rfec" type="date" value="${r.hasFecha||''}" title="Fecha de emisión de la HAS"></label>
         <label id="w-we" ${r.multiPos?'hidden':''}>WE<input id="e-we" value="${esc(r.we||'')}"><input id="e-weFecha" class="rfec" type="date" value="${r.weFecha||''}" title="Fecha de emisión de la WE"></label>
-        <label class="full2 mp-on"><input type="checkbox" id="e-multiPos" ${r.multiPos?'checked':''}> OC con varias posiciones (una HES o HAS, y su WE, por posición; máx. ${POS_MAX}). Se marca sola al leer un PDF con N° de posición</label>
+        <label class="full2 mp-on" title="Una HES o HAS, y su WE, por posición; máx. ${POS_MAX}. Se marca sola al leer un PDF con N° de posición"><input type="checkbox" id="e-multiPos" ${r.multiPos?'checked':''}> OC con varias posiciones</label>
         <div id="posBox" class="pos-box full2" ${r.multiPos?'':'hidden'}><div class="pos-row pos-h"><span>Pos.</span><span>HES · fecha</span><span>HAS · fecha</span><span>WE · fecha</span><span></span></div><div id="posRows"></div><button type="button" class="btn ghost mini" id="bAddPos">+ Agregar posición</button></div>
         <label class="smf">Planta / sede<input id="e-planta" value="${esc(r.planta||'')}" placeholder="Ej. Mulchen, Nacimiento"></label>
-        <label class="smf full2">Carpeta del proyecto<input id="e-carpetaRuta" data-noupper value="${esc(r.carpetaRuta||'')}" placeholder="Ej. 1PLANOS\Cmpc\Mulchen\Ampliación Nave Drymill"></label></div>
-      ${rec ? epFichaHtml(rec) : ''}
-      <label class="full">Observaciones<textarea id="e-obs" rows="2">${esc(r.obs||'')}</textarea></label>
-      <div class="calc" id="calcBox"></div>
-    </form>
-    ${rec ? `<div class="bar" style="margin-top:10px"><button type="button" class="btn i" id="bNewF">+ Nueva factura de este proyecto</button><button type="button" class="btn g" id="bNewB">+ Nueva boleta de este proyecto</button>${LOCAL && FS.supported ? `<button type="button" class="btn ghost" id="bMove">Mover a otra carpeta / archivo…</button>` : ''}</div>` : ''}`;
+        <label class="smf full2">Carpeta del proyecto<input id="e-carpetaRuta" data-noupper value="${esc(r.carpetaRuta||'')}" placeholder="Ej. 1PLANOS\Cmpc\Mulchen\Ampliación Nave Drymill"></label>
+        ${LOCAL && FS.supported ? `<div class="carpnote full">📁 Carpeta: <b id="carpCli">${FS.dir ? esc(FS.dir.name) + ' / ' + esc(UP(r.mandante || '…')) : '(elija la carpeta base en «Carpeta…»)'}</b> <span class="muted">— la carpeta del cliente; se crea si no existe.</span></div>` : ''}
+        ${LOCAL || !rec ? '' : `<div class="full">${cpFichaHtml(rec, r)}</div>`}</div></section>`;
+    const cpNuevo = !rec && !LOCAL ? cpFichaHtml(rec, r) : '';
+    const terc = `<details class="pfc c-ter"${rec ? '' : ' open'}><summary><h4>Pagos a terceros <span class="r">${tercN ? tercN + ' · ' + uf(tercUF) + ' UF · ' + clp(tercUF * P().ufRef) : 'ninguno'}</span></h4></summary><div class="pfb terc">
+        <div class="pf-h">Monto fijo que debes pagar de este proyecto</div>
+        <div id="tercRows"></div>
+        <div><button type="button" class="btn ghost mini" id="bAddTerc">+ Agregar tercero</button></div>
+        <div id="tercSum" class="tercsum"></div></div></details>`;
+    const obs = `<section class="pfc c-obs"><h4>Observaciones</h4><div class="pfb"><textarea id="e-obs" rows="2">${esc(r.obs||'')}</textarea></div></section>`;
+    html = `${head}<div class="pf-kpis" id="calcBox"></div>
+    <form class="pf" id="frm">
+      ${rec ? `<div class="pf-col">${datos}${refs}${terc}${obs}</div><div class="pf-col">${epFichaHtml(rec)}${docsHtml}</div>`
+        : `<div class="pf-col">${datos}${cpNuevo}</div><div class="pf-col">${refs}${terc}${obs}</div>`}
+    </form>`;
   } else {
     const isF = kind === 'facturas';
     const r = rec || {fecha: today(), estado: 'Pendiente', retiene: 'Receptor', proyectoId: preProy || ''};
@@ -3973,7 +4081,7 @@ function openEditor(kind, id, preProy, pre) {
   }
   const top = true;   // Guardar/Cerrar arriba en todas las fichas
   const saveBtns = `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${cls}" id="bSave">Guardar</button><button class="btn ghost" id="bCancel">Cerrar</button>${kind !== 'proyectos' ? `<button type="button" class="btn ghost" id="bDocOut" title="Ver el recuadro del documento para imprimirlo o enviarlo">🖨 Imprimir / Enviar</button>` : ''}</div>`;
-  root.innerHTML = `<div class="overlay" id="ov"><div class="drawer ${cls}" role="dialog" aria-modal="true">${top ? `<div class="topact">${saveBtns}<div class="err" id="err"></div></div>` : ''}${html}
+  root.innerHTML = `<div class="overlay" id="ov"><div class="drawer ${cls}${kind === 'proyectos' ? ' pfw' : ''}" role="dialog" aria-modal="true">${top ? `<div class="topact">${saveBtns}<div class="err" id="err"></div></div>` : ''}${html}
     ${top ? '' : '<div class="err" id="err"></div>'}
     <div class="actions">${top ? '<span></span>' : saveBtns}
     ${rec ? `<button class="btn danger" id="bDel">Eliminar</button>` : ''}</div>
@@ -3989,6 +4097,7 @@ function openEditor(kind, id, preProy, pre) {
     if (document.getElementById('cpFx')) { Object.assign(CPX, {doc: null, ini: null}); ['e-mandante', 'e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('change', () => { CPX.doc = null; CPX.ini = null; cpFxDraw(); }); }); { const pr = document.getElementById('e-proyecto'); if (pr) pr.addEventListener('input', () => { if (CPX.doc) cpFxDraw(); }); } cpFxDraw(); }
     document.querySelectorAll('[data-cpdocbtn],[data-cpplbtn]').forEach(b => b.onclick = async () => { const L = CP_LADOS[b.dataset.cpplbtn ? 1 : 0]; await cpModal(rec.id, L); openEditor('proyectos', rec.id); }); { const ri = $('#e-rut'), ms = $('#e-mandante'); wireRut(ri); if (ri && ms) ms.addEventListener('change', () => { ri.value = ms.value === '__new' ? '' : rutDe(ms.value); }); } liveCase($('#e-newCli'), UP); liveCase($('#e-newSig'), UP); liveCase($('#e-proyecto'), UP); liveCase($('#e-contacto'), TITLE); { const cc = $('#carpCli'); const upd2 = () => { if (cc && FS.dir) cc.textContent = FS.dir.name + ' / ' + (mandanteSel() ? UP(mandanteSel()) : '…'); }; ['e-mandante','e-newCli'].forEach(x => { const el = document.getElementById(x); if (el) el.addEventListener('input', upd2); }); } const bb = $('#bCarpBase'); if (bb) bb.onclick = async () => { await fsPickFolder(true); if (FS.dir) openEditor('proyectos', rec ? rec.id : null); }; }
   if (kind === 'proyectos' && pre) { const ms = $('#e-mandante'); if (pre._newCli && ms) { ms.value = '__new'; ms.dispatchEvent(new Event('change')); const nc = $('#e-newCli'); if (nc) { nc.value = pre._newCli; nc.dispatchEvent(new Event('input')); } } const ri = $('#e-rut'); if (ri && pre._rut && !ri.value) ri.value = pre._rut; }
+  if (kind === 'proyectos' && rec) { root.querySelectorAll('[data-pfdoc]').forEach(tr => tr.onclick = () => openEditor(tr.dataset.pfdoc, tr.dataset.id)); const pd = $('#pfDat'); if (pd && matchMedia('(max-width:760px)').matches) pd.open = false; }
   if (kind === 'proyectos' && rec) { wireEP(rec); $('#bNewF').onclick = () => openEditor('facturas', null, rec.id); $('#bNewB').onclick = () => openEditor('boletas', null, rec.id); const bm = $('#bMove'); if (bm) bm.onclick = () => moveProject(rec.id); }
   upd();
   $('#bSave').onclick = () => save(kind, rec);
@@ -4881,12 +4990,23 @@ function updateCalc(kind, rec) {
     { const pag = val('estado') === 'Pagado', fp = $('#e-fechaPagado'); $('#w-fp').hidden = !pag; if (pag && fp && !fp.value) fp.value = today(); }
     { const isNew = val('mandante') === '__new'; const wn = $('#w-newcli'); if (wn) wn.hidden = !isNew;
       const man = mandanteSel(), an = +val('anio'); const pc = $('#prevCode');
-      if (pc) pc.textContent = !rec ? (man && an ? nextCodigo(man, an).codigo : '(elija mandante)') : (man === rec.mandante && an === rec.anio ? rec.codigo + ' (sin cambio)' : (man && an ? rec.codigo + ' → ' + nextCodigo(man, an, rec.id, an === rec.anio ? rec.nGen : 0).codigo : '')); }
-    { const F = val('documento') === 'F', u = P().ufRef, y = +val('anio') || new Date().getFullYear(), l = $('#l-montoUF'); if (l) l.textContent = F ? 'Monto neto sin IVA (UF)' : 'Monto bruto (UF) · boleta, sin IVA';
-      box.innerHTML = (m == null ? `<span>Monto hoy ($)</span><span>—</span>` : F
-        ? `<span>Neto hoy ($)</span><span><b>${clp(m / (1 + P().iva) * u)}</b></span><span>IVA (${pct(P().iva)})</span><span>${clp(m * u - m / (1 + P().iva) * u)}</span><span>Total con IVA ($) · ${uf(m)} UF</span><span>${clp(m * u)}</span>`
-        : `<span>Bruto hoy ($)</span><span><b>${clp(m * u)}</b></span><span>Retención (${pct(rateFor(y))})</span><span>${clp(m * u * rateFor(y))}</span><span>Líquido ($)</span><span>${clp(m * u * (1 - rateFor(y)))}</span>`) + `<span class="muted">UF del día</span><span class="muted">${clp(u)}</span>`; }
-    box.innerHTML += `${rec ? (() => { const mm = proyMetrics({...rec, estado: val('estado')}), F = val('documento') === 'F', n = x => F ? x / (1 + P().iva) : x, t = F ? ' neto' : ''; return `<span>Facturado${t} (UF)</span><span>${uf(n(mm.facturadoUF))}</span><span>Por facturar${t} (UF)</span><span>${uf(n(mm.porFacturar))}</span><span>Status: pagado${F ? ' (c/IVA)' : ''}</span><span>${clp(mm.pagado)}</span><span>Status: por pagar${F ? ' (c/IVA)' : ''}</span><span>${clp(mm.porPagar)}</span>`; })() : ''}`;
+      if (pc) pc.textContent = !rec ? (man && an ? nextCodigo(man, an).codigo : '(elija mandante)') : (man === rec.mandante && an === rec.anio ? rec.codigo : (man && an ? rec.codigo + ' → ' + nextCodigo(man, an, rec.id, an === rec.anio ? rec.nGen : 0).codigo : '')); }
+    /* Fila de cifras de la ficha (reemplaza el cuadro de cálculo del final): cada UF lleva debajo su valor en $ (UF del día). */
+    { const F = val('documento') === 'F', u = P().ufRef, y = +val('anio') || new Date().getFullYear(), l = $('#l-montoUF'), iva = P().iva, r = rateFor(y);
+      if (l) l.textContent = F ? 'Monto neto (UF)' : 'Monto bruto (UF)';
+      const K = (lb, ufv, sub, cls, extra) => `<div class="pf-k ${cls || ''}"><span class="l">${lb}</span><span class="v">${ufv}</span><span class="s">${sub}</span>${extra || ''}</div>`;
+      const U = x => uf(x) + ' UF', C = x => clp(x * u);
+      let h = m == null ? K(F ? 'Monto neto' : 'Monto bruto', '—', 'UF del día ' + clp(u))
+        : K(F ? 'Monto neto' : 'Monto bruto', U(F ? m / (1 + iva) : m), C(F ? m / (1 + iva) : m))
+          + (F ? K('Total con IVA', U(m), C(m) + ' · IVA ' + clp(m * u - m / (1 + iva) * u)) : K(`Líquido (−${pct(r)})`, U(m * (1 - r)), C(m * (1 - r)), 'ok'));
+      if (rec) { const mm = proyMetrics({...rec, estado: val('estado')}), n = x => F ? x / (1 + iva) : x, t = F ? ' neto' : '', tot = n(mm.facturadoUF) + n(mm.porFacturar), pc = tot > 0 ? Math.min(100, n(mm.facturadoUF) / tot * 100) : 0;
+        h += K('Facturado' + t, U(n(mm.facturadoUF)), C(n(mm.facturadoUF)), '', `<span class="pf-bar"><i style="width:${pc.toFixed(0)}%"></i></span>`)
+          + K('Por facturar' + t, U(n(mm.porFacturar)), C(n(mm.porFacturar)), n(mm.porFacturar) > 0.005 ? 'wa' : '')
+          + K('Pagado · por pagar' + (F ? ' (c/IVA)' : ''), clp(mm.pagado), 'por pagar ' + clp(mm.porPagar)); }
+      box.innerHTML = h; box.title = 'UF del día ' + clp(u);
+      const sv = estColor(val('estado'), val('documento')), hd = $('#pfHead'), pl = $('#pfPill');
+      if (hd && sv && EST_VIS[sv.k]) hd.style.setProperty('--st', EST_VIS[sv.k].f);
+      if (pl) pl.innerHTML = pillProy(val('estado'), val('documento')); }
     return;
   }
   const d = {montoUF: m || 0, valorUF: v || (rec ? null : P().ufRef), fecha: val('fecha')};
