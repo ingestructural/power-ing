@@ -256,12 +256,12 @@ function render() {
       <div class="card"><h2>Desde POWER</h2><p class="note">Facturas por su neto (el IVA va al F29) y boletas por el líquido. Pagadas en su fecha de pago; las por pagar, en su fecha estimada de pago.</p>${pwEstado()}
       <table class="fx col itot"><tr><th></th><th>Pagados</th><th>Por pagar</th><th>Total</th></tr><tr class="tot"><td>Suma</td><td>${clp(tC)}</td><td>${clp(tP)}</td><td>${clp(tC + tP)}</td></tr></table>
       ${cob.map(fila).join('')}${por.map(fila).join('') || (cob.length ? '' : '<p class="note">No hay ingresos en este mes.</p>')}
-      <button class="fl" id="bPlazo"><span>Fecha estimada de pago<small>días tras la emisión, para lo no pagado · toque para cambiar</small></span><span>${cf.plazo ? cf.plazo + ' días' : 'sin definir'}</span></button>
+      <button class="fl" id="bPlazo"><span>Plazos de pago por cliente<small>${esc((cf.plazos || []).map(p => p.c + ' ' + p.d + ' d').join(' · ') || 'sin clientes')} · otros: ${cf.plazo ? cf.plazo + ' días' : 'no se cuentan'}</small></span><span>editar</span></button>
       ${puedeEscribir ? '<button class="add" data-addi="1">+ Agregar ingreso a mano</button>' : ''}</div>
-      ${sinFecha.length ? `<div class="card"><h2>Sin fecha</h2><p class="note">${sinFecha.length} documentos: pagados sin fecha de pago en POWER, o por cobrar sin plazo. Suman ${clp(sinFecha.reduce((s, x) => s + x.monto, 0))} y no entran al flujo.</p></div>` : ''}`;
+      ${sinFecha.length ? `<div class="card"><h2>Sin fecha</h2><p class="note">${sinFecha.length} documentos: emitidos y aún no pagados, o pagados sin fecha de pago en POWER. Suman ${clp(sinFecha.reduce((s, x) => s + x.monto, 0))} y no entran al flujo.</p></div>` : ''}`;
     $('#main').querySelectorAll('[data-i]').forEach(x => x.onclick = () => abrirIng(x.dataset.i));
     $('#main').querySelectorAll('[data-addi]').forEach(x => x.onclick = () => abrirIng(null));
-    $('#bPlazo').onclick = () => editarCfg('plazo', 'Plazo de cobro (días)', cf.plazo || '', 'Días desde la emisión en que se espera el pago de lo facturado y aún no pagado. 0 = no contarlo en el flujo.');
+    $('#bPlazo').onclick = editarPlazos;
   } else {
     const tit = (document.querySelector(`#nav button[data-t="${tab}"]`) || {}).textContent || '';
     $('#main').innerHTML = `<section class="hero"><div class="lbl">${esc(tit.trim())} ${esc(mesNom(mes).toLowerCase())}</div></section>` + TAB[tab].map(s => { const x = lista.filter(g => g.seccion === s).sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.nombre.localeCompare(b.nombre));
@@ -273,6 +273,19 @@ function render() {
   }
   $('#main').querySelectorAll('[data-g]').forEach(b => b.onclick = () => abrir(b.dataset.g));
   $('#main').querySelectorAll('[data-add]').forEach(b => b.onclick = () => abrir(null, b.dataset.add));
+}
+function editarPlazos() {
+  const cf = D.config.get('app') || {};
+  $('#frm').innerHTML = `<h3>Plazos de pago</h3><p class="note" style="margin:0;color:var(--mut)">Una línea por cliente: nombre = días. Basta una parte del nombre como aparece en POWER. Lo emitido y no pagado entra al flujo en la fecha de emisión más esos días.</p>
+    <label>Clientes<textarea id="cPl" rows="6" style="width:100%;font:inherit">${esc((cf.plazos || []).map(p => p.c + ' = ' + p.d).join('\n'))}</textarea></label>
+    <label>Otros clientes (días; vacío = no contarlos)<input id="cOt" inputmode="numeric" value="${cf.plazo || ''}"></label><div class="err" id="fErr"></div>
+    <div class="acts"><button class="btn" id="bSave">Guardar</button><button class="btn g" id="bClose">Cerrar</button></div>`;
+  $('#bClose').onclick = e => { e.preventDefault(); $('#dlg').close(); };
+  $('#bSave').onclick = async e => { e.preventDefault();
+    const pl = $('#cPl').value.split('\n').map(l => l.split(/[=:]/)).filter(a => a.length > 1 && a[0].trim()).map(a => ({c: a[0].trim(), d: num(a[1])}));
+    const n = {...cf, plazos: pl, plazo: num($('#cOt').value) || null};
+    try { await put('config', 'app', n); $('#dlg').close(); } catch (er) { $('#fErr').textContent = 'No se pudo guardar.'; } };
+  $('#dlg').showModal();
 }
 function editarCfg(k, titulo, val, nota) {
   $('#frm').innerHTML = `<h3>${esc(titulo)}</h3><p class="note" style="margin:0;color:var(--mut)">${esc(nota)}</p>
@@ -450,7 +463,7 @@ async function cargar(silencioso) {
     await cargarPower();
     guardarCopia(); listo = true; derivar(); render();
     estado('Al día · ' + new Date().toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'}) + ' · ' + new Date().toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}) + ' · v' + VERSION.slice(-4));
-    await importarSiHay();
+    await importarSiHay(); await plazosSiHay();
   } catch (e) { if (e.code === 'auth') return; estado(navigator.onLine ? 'No se pudo leer: ' + e.message : 'Sin conexión: se muestra la última copia'); }
 }
 const estado = t => { const e = document.getElementById('estado'); if (e) e.textContent = t; };
@@ -478,14 +491,21 @@ function pwEstado() {
   if (PW.ok) return `<p class="note pwok">Leído de POWER ${fh}: ${PW.fac.length} facturas y ${PW.bol.length} boletas en total.</p>`;
   return '';
 }
+// plazos por cliente: config.plazos = [{c: 'texto del mandante', d: días}]; calza si el mandante en POWER contiene ese texto
+const normTxt = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function plazoDe(mandante, general) {
+  const m = normTxt(mandante), L = (D.config.get('app') || {}).plazos || [];
+  const x = m && L.find(p => p.c && m.includes(normTxt(p.c)));
+  return x ? +x.d : general;
+}
 function docsPower() {
-  const cf = D.config.get('app') || {}, plazo = cf.plazo == null ? null : +cf.plazo, hoyS = hoy(), mHoy = mesDe(hoyS), out = [];
+  const cf = D.config.get('app') || {}, plazoG = cf.plazo == null ? null : +cf.plazo, hoyS = hoy(), mHoy = mesDe(hoyS), out = [];
   const uno = (d, tipo) => {
     if (d.estado === 'Anulada' || !d.fecha) return;
     const v = +d.valorUF || PW.uf; let monto;
     if (tipo === 'Factura') monto = Math.round(Math.round((+d.montoUF || 0) * v) / 1.19);
     else { const tot = d.ingreso === 'CLP' && +d.montoCLP ? +d.montoCLP : Math.round((+d.montoUF || 0) * v); const r = RET_ANIO[+d.fecha.slice(0, 4)] || RET; monto = (d.retiene || 'Receptor') === 'Receptor' ? tot - Math.round(tot * r) : tot; }
-    const pr = PW.proy.get(d.proyectoId) || {}, pagada = d.estado === 'Pagada';
+    const pr = PW.proy.get(d.proyectoId) || {}, pagada = d.estado === 'Pagada', plazo = plazoDe(pr.mandante, plazoG);
     let fechaC = null, prev = false;
     if (pagada) fechaC = d.fechaPago || null;
     else if (plazo) { fechaC = addDias(d.fecha, plazo); prev = true; if (mesDe(fechaC) < mHoy) fechaC = hoyS; }
@@ -496,6 +516,13 @@ function docsPower() {
 }
 
 /* ---------- carga inicial por enlace (#cargar=…): los datos viajan en el enlace, nunca en el repositorio ---------- */
+if (/^#plazos=/.test(location.hash)) { try { sessionStorage.setItem('lukas_plazos', decodeURIComponent(location.hash.slice(8))); } catch (e) {} history.replaceState(null, '', location.pathname); }
+async function plazosSiHay() {
+  let t; try { t = sessionStorage.getItem('lukas_plazos'); sessionStorage.removeItem('lukas_plazos'); } catch (e) {} if (!t) return;
+  const pl = t.split(',').map(x => x.split(':')).filter(a => a.length > 1 && a[0].trim()).map(a => ({c: a[0].trim(), d: num(a[1])}));
+  if (!pl.length) return;
+  try { await put('config', 'app', {...(D.config.get('app') || {}), plazos: pl}); alert('Plazos de pago guardados: ' + pl.map(p => p.c + ' ' + p.d + ' días').join(', ')); } catch (e) { alert('No se pudieron guardar los plazos.'); }
+}
 if (/^#cargar=/.test(location.hash)) { try { sessionStorage.setItem('lukas_cargar', location.hash.slice(8)); } catch (e) {} history.replaceState(null, '', location.pathname); }
 async function importarSiHay() {
   let t; try { t = sessionStorage.getItem('lukas_cargar'); } catch (e) {} if (!t) return;
@@ -599,7 +626,7 @@ if ('serviceWorker' in navigator) {
 }
 
 /* ---------- versión: si hay una más nueva publicada, se limpia la copia guardada y se recarga ---------- */
-const VERSION = '20270102-0242';
+const VERSION = '20270102-0250';
 async function revisarVersion() {
   try {
     const j = await (await fetch('version.json?t=' + Date.now(), {cache: 'no-store'})).json();
